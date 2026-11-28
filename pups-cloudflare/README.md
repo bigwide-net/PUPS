@@ -42,6 +42,23 @@ Then:
 3. **Check discovery**: `https://<your domain>/.well-known/host-meta.json` should link to `https://<your domain>/personal-storage.json`.
 4. **Manage apps** at `/pups/apps` and change your password at `/pups/password`.
 
+### More domains
+
+A Worker serves one domain: it has one owner, one Durable Object and one bucket, and answers other hosts with *Unknown host*. For another domain, deploy another Worker with its own config, named `wrangler.local.<something>.jsonc` so that git ignores it too:
+
+```sh
+cp wrangler.local.jsonc wrangler.local.second.jsonc
+# in wrangler.local.second.jsonc: a new "name" (a new Worker with its own Durable Object),
+# a new bucket_name for FILES, and the domain as OWNER_HOST
+npx wrangler r2 bucket create pups-second-files
+npx wrangler secret put BOOTSTRAP_SECRET -c wrangler.local.second.jsonc
+npx wrangler deploy -c wrangler.local.second.jsonc
+```
+
+Then attach the domain to the new Worker and set it up as above. The domains share nothing: not the files, not the login, not the secrets. An update needs one `deploy` per config.
+
+Don't move a Worker that is set up to another domain by changing `OWNER_HOST`: passkeys belong to the domain they were registered on, so you could no longer log in with them (see [Lost passkey](#lost-passkey)).
+
 ## Owner pages
 
 | Page | What it does |
