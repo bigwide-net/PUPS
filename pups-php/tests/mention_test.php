@@ -19,6 +19,16 @@ function receiver(array $config = []): T
     return new T($config + ['mentions' => true, 'comments' => true]);
 }
 
+/** The URL with its key swapped for `$key`. The key is read from the query, not matched by a pattern:
+ *  it is base64url and may start with `-` or `_`. Fails if the URL has no key. */
+function withKey(string $url, string $key): string
+{
+    parse_str(parse_url($url, PHP_URL_QUERY) ?? '', $q);
+    $old = is_string($q['key'] ?? null) ? $q['key'] : '';
+    ok($old !== '' && substr_count($url, "key=$old") === 1, "one key in $url");
+    return str_replace("key=$old", 'key=' . rawurlencode($key), $url);
+}
+
 function jsonFeedDoc(array $items, array $extra = []): string
 {
     return json_encode(['version' => 'https://jsonfeed.org/version/1.1', 'title' => 'A feed'] + $extra + ['items' => $items], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
@@ -401,7 +411,7 @@ test('dismiss: the RFC-9 action with the inbox key, and the fallback page that a
     [$a, $b] = [$bySource['https://bob.example/f.json#a'], $bySource['https://bob.example/f.json#b']];
     $action = str_replace('{id}', rawurlencode($a['id']), inbox($t)['_actions']['templates']['dismiss']['action']);
     $path = substr($action, strlen(ORIGIN));
-    eq($t->req('POST', preg_replace('/key=[^&]+/', 'key=wrong', $path), ['content-type' => 'application/json'], '{}')->status, 403);
+    eq($t->req('POST', withKey($path, 'wrong'), ['content-type' => 'application/json'], '{}')->status, 403);
     eq($t->req('OPTIONS', $path, ['access-control-request-headers' => 'content-type'])->header('access-control-allow-origin'), '*');
     $res = $t->req('POST', $path, ['content-type' => 'application/json'], json_encode(['id' => $a['id']]));
     eq([$res->status, $res->json()['actions'], $res->header('access-control-allow-origin')], [200, [['type' => 'display', 'text' => 'Dismissed']], '*']);
@@ -418,7 +428,7 @@ test('dismiss: the RFC-9 action with the inbox key, and the fallback page that a
     $done = $t->post('/pups/inbox/dismiss', ['id' => hidden($page->text, 'id'), 'key' => hidden($page->text, 'key')]);
     contains($done->text, 'The item was removed from your inbox.');
     eq(inbox($t)['items'], []);
-    eq($t->get(preg_replace('/key=[^&"]+/', 'key=nope', $link))->status, 403);
+    eq($t->get(withKey($link, 'nope'))->status, 403);
 });
 
 test('inbox: the owner\'s reader reads it with a read scope; another writer\'s inbox is left alone', function () {
