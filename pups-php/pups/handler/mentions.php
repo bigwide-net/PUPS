@@ -546,7 +546,8 @@ function processComment(Ctx $ctx, array $job)
         $found = findItem($ctx, $source);
         $gone = !$found['item'] && $found['complete'];
     } catch (FetchError $e) {
-        if (!$e->gone)
+        // Only a 410 deletes; a 404 or any other error changes nothing (RFC-4 "Edits and deletes").
+        if ($e->status !== 410)
             return $fail('fetch-failed', $e->getMessage());
         $gone = true;
     }

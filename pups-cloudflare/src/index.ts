@@ -1,10 +1,10 @@
 import { commentEndpoint, commentStatusEndpoint, dismissPage, inboxActionEndpoint, mentionEndpoint, type Receiver } from 'pups-inbox'
-import { errorPage, JWKS_PATH, themeThumbnail, webpupResponse } from 'pups-ui'
+import { errorPage, JWKS_PATH, ownHomepageResponse, themeThumbnail, webpupResponse } from 'pups-ui'
 import { filesEndpoint, isPrivateRaw, postEndpoint, serve } from './files'
 import { ensureMentionLink, hostMetaEndpoint, readHostMeta, serveHostMeta } from './hostmeta'
 import { cors, HttpError, htmlErrors, json, methodNotAllowed } from './http'
 import { authorize, configDocument, jwks, oauthMetadata, revoke, token } from './oauth'
-import { apps, commentSettings, feedSettings, homepage, homepageState, login, logout, password, setup, start } from './owner'
+import { apps, commentSettings, feedSettings, homepage, homepageState, login, logout, OWN_INDEX_KEY, password, setup, start } from './owner'
 import { receiver, work } from './receiver'
 import { hubEndpoint } from './websub'
 import { HUB_PATH } from 'pups-feeds'
@@ -80,12 +80,17 @@ function receiverRoutes(req: Request, path: string, s: Settings, env: Env, ctx: 
   if (path == '/pups/inbox/reject') return receiver(s, env).then(async r => approving(r, await dismissPage(req, r, s.ownerHost, 'reject')))
 }
 
-/** The homepage: webpup while it is installed, else / forwards to the owner pages. An existing website behind this server keeps /. */
+/**
+ * The homepage: the owner's own index.html, else webpup while it is installed, else / forwards to the owner pages. An existing
+ * website behind this server keeps /.
+ */
 async function homeRoutes(req: Request, path: string, s: Settings, env: Env): Promise<Response | undefined> {
   if (s.originFallback || (req.method != 'GET' && req.method != 'HEAD')) return
   const webpup = ['/', '/index.html', '/webpups.js', '/webpup.css', '/theme.css', '/webpup-config.json'].includes(path) ||
     path.startsWith('/p/') || path.startsWith('/webpup-themes/')
   if (!webpup) return
+  const own = await env.FILES.get(OWN_INDEX_KEY)
+  if (own) return path == '/' || path == '/index.html' ? ownHomepageResponse(req, await own.text()) : undefined
   const state = await homepageState(env)
   if (!state) return path == '/' ? seeOther(s.subdomainMode ? `${s.issuer}/pups/` : '/pups/') : undefined
   return webpupResponse(req, path, state, {

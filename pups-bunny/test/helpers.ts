@@ -18,10 +18,10 @@ export async function settle() {
 
 /** The environment of the tests; each test file has its own fake storage zone. Work after the response runs until settle(). */
 export function testEnv(vars: Record<string, string> = {}): Env {
-  const env = envFrom(k => ({
+  const env = envFrom({
     OWNER_HOST: 'tim.example.com', BOOTSTRAP_SECRET: 'test-bootstrap-secret', WRITES_PER_MINUTE: '1000', MAX_UPLOAD_BYTES: '1048576',
     POST_FALLBACK: 'true', STORAGE_ZONE: ZONE, STORAGE_HOST, STORAGE_ACCESS_KEY: ACCESS_KEY, ...vars,
-  } as Record<string, string>)[k])
+  })
   env.waitUntil = work => void pending.push(work)
   return env
 }

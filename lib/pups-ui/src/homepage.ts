@@ -25,8 +25,11 @@ export interface HomepageState {
   themeSelector: boolean
 }
 
-/** Who owns /: webpup, an existing website behind this server, or nobody (it forwards to /pups/). */
-export type HomepageKind = 'webpup' | 'website' | 'none'
+/**
+ * Who owns /: webpup, the owner's own index.html (put into the storage by the owner, never by an app: PUPS doesn't accept
+ * HTML), an existing website behind this server, or nobody (it forwards to /pups/).
+ */
+export type HomepageKind = 'webpup' | 'own' | 'website' | 'none'
 
 /** The themes that come with webpup: id → [title, description]. */
 export function webpupThemes(): Record<string, [string, string]> {
@@ -131,6 +134,9 @@ export async function webpupResponse(req: Request, path: string, state: Homepage
     return siteFile(req, theme.type, theme.base64 ? decode(theme.base64) : theme.text!)
 }
 
+/** GET / and /index.html while the owner has an index.html of their own: that file, revalidated on every request. */
+export const ownHomepageResponse = (req: Request, html: string) => siteFile(req, 'text/html', html)
+
 /** /pups/assets/themes/<id>.jpg: the theme thumbnails for the homepage page. */
 export function themeThumbnail(name: string): Response | undefined {
   const f = /^[a-z0-9-]+$/.test(name) ? WEBPUP_FILES[`/webpup-themes/${name}.jpg`] : undefined
@@ -152,6 +158,7 @@ export interface HomepageSite {
 export function homepageSummary(site: HomepageSite, kind: HomepageKind): string {
   const home = `${h(site.ownerOrigin)}/`
   return kind == 'webpup' ? `<p>Your homepage is <a href="${home}">webpup</a>. <a href="/pups/homepage">Change its theme, or remove it</a>.</p>`
+    : kind == 'own' ? `<p>Your homepage is your own <a href="${home}"><code>index.html</code></a>.</p>`
     : kind == 'website' ? `<p>Your homepage is your own website at <a href="${home}">${h(site.ownerHost)}</a>, behind this server.</p>`
     : `<p>Your domain has no homepage yet: <a href="${home}">${h(site.ownerHost)}</a> forwards to these pages. <a href="/pups/homepage">Install webpup</a>,
 a homepage that shows your profile, posts and pages from the files your apps write.</p>`
@@ -168,7 +175,21 @@ export interface HomepagePage {
   nav: string
   message?: string
   error?: string
+  /** Where the owner puts an index.html of their own (HTML, completes "put a file index.html into …"). Without, the page doesn't offer it. */
+  ownIndex?: string
+  /** How to put an existing website behind this server (HTML, a sentence or more). */
+  website?: string
 }
+
+/** The section about a homepage of the owner's own, below webpup's settings. */
+const ownSection = (site: HomepageSite, o: HomepagePage) => o.ownIndex ? `
+<h2>Your own page</h2>
+<p>Instead of webpup, your domain can show a page that you made yourself: put a file <code>index.html</code> into ${o.ownIndex}.
+From then on it is your homepage${o.kind == 'webpup' ? ', in place of webpup' : ''}; delete the file to come back here. Apps can't write it:
+PUPS never accepts HTML from apps.</p>
+<p>Put styles and scripts into the file itself. Images that you put next to it are at <code>${h(site.ownerOrigin)}/files/</code>
+followed by their name, e.g. <code>/files/me.jpg</code>.</p>${o.website ? `
+<p>A website that you already have elsewhere can be your homepage, too: ${o.website}</p>` : ''}` : ''
 
 /** /pups/homepage before the owner confirmed (same-domain mode without a page session). */
 export const homepageUnlockPage = (site: HomepageSite, confirm: ConfirmOptions, nav: string, error?: string) => page('Homepage', `<h1>Homepage</h1>
@@ -186,6 +207,9 @@ export function homepagePage(site: HomepageSite, o: HomepagePage): Response {
   if (o.kind == 'website')
     return page('Homepage', `<h1>Homepage</h1>\n${status(o.message)}\n${INTRO}
 <p>Your domain already has its own website, behind this server. To use webpup instead, turn off the forwarding to that website in the server's configuration.</p>`, opts)
+  if (o.kind == 'own')
+    return page('Homepage', `<h1>Homepage</h1>\n${status(o.message)}\n${INTRO}
+<p>Your homepage is your own <a href="${home}"><code>index.html</code></a>${o.ownIndex ? `, in ${o.ownIndex}` : ''}. To use webpup instead, delete that file.</p>`, opts)
   const installed = o.kind == 'webpup'
   const current = o.state?.theme ?? 'default'
   const themes: Record<string, [string, string]> = { default: ['Default', 'webpup’s own look, light or dark like the visitor’s system'], ...webpupThemes() }
@@ -209,7 +233,7 @@ so that you and your visitors can try them</span></label>
 </fieldset>
 ${confirmFields(o.confirm)}
 <p><button type="submit" name="webpup" value="install">${installed ? 'Save' : 'Install webpup'}</button>${installed ? ' <button type="submit" name="webpup" value="remove">Remove webpup</button>' : ''}</p>
-</form>`, opts)
+</form>${ownSection(site, o)}`, opts)
 }
 
 export interface StartPage {
@@ -226,7 +250,7 @@ export const startPage = (site: HomepageSite, o: StartPage) => page(`Personal Up
 ${o.hasOwner ? homepageSummary(site, o.homepage) : '<p role="note">This server has no owner yet. <a href="/pups/setup">Set it up</a>.</p>'}
 <ul>
 <li><a href="/pups/apps">Your apps</a>: see which apps have access, and remove them.</li>
-<li><a href="/pups/homepage">Homepage</a>: install webpup as the homepage of your domain, choose its theme, or remove it.</li>
+<li><a href="/pups/homepage">Homepage</a>: install webpup as the homepage of your domain and choose its theme, or use a page of your own.</li>
 <li><a href="/pups/feed-settings">Feeds</a>: real-time updates for feed readers (WebSub).</li>
 ${site.comments ? '<li><a href="/pups/comment-settings">Comments</a>: the comments waiting for you, and auto-moderation.</li>\n' : ''}<li>Discovery: <a href="${h(site.ownerOrigin)}/.well-known/host-meta.json">/.well-known/host-meta.json</a> → <a href="${h(o.configUrl)}">${h(o.configUrl)}</a>
 · <a href="/.well-known/oauth-authorization-server">OAuth metadata</a></li>

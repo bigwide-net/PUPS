@@ -341,5 +341,19 @@ so that you and your visitors can try them</span></label>
 ' . ownerConfirm($ctx) . '
 <p><button type="submit" name="webpup" value="install">' . ($installed ? 'Save' : 'Install webpup') . '</button>'
         . ($installed ? ' <button type="submit" name="webpup" value="remove">Remove webpup</button>' : '') . '</p>
-</form>', $opts);
+</form>' . ownHomepageSection($c, $installed), $opts);
+}
+
+/** How to use a page of the owner's own instead of webpup, below webpup's settings. */
+function ownHomepageSection(Config $c, bool $installed): string
+{
+    if ($c->siteDir === null)
+        return '';
+    return '
+<h2>Your own page</h2>
+<p>Instead of webpup, your domain can show a page that you made yourself: put a file <code>index.html</code> into <code>' . h($c->siteDir) . '</code>,
+next to <code>index.php</code>, e.g. by FTP' . ($installed ? ', after removing webpup: webpup is that file now' : '') . '. From then on it is your homepage,
+and PUPS never replaces it; delete the file to come back here. Apps can\'t write it: PUPS never accepts HTML from apps.</p>
+<p>Put styles and scripts into the file itself. Images that you put into <code>' . h("$c->dataDir/files") . '</code> are at <code>'
+        . h($c->storageBase) . '</code> followed by their name, e.g. <code>' . h($c->storageBase . 'me.jpg') . '</code>.</p>';
 }

@@ -351,10 +351,20 @@ test('comments: only on posts of feeds that name the endpoint; edits and deletes
     $edited = inbox($t)['items'][0];
     eq([$edited['id'], $edited['date_published']], [$first['id'], $first['date_published']], 'same item, same arrival');
     contains($edited['content_html'], '<p>Edited.</p>');
-    serve($t, 'https://bob.example/comments.json', []);
-    $res = webmention($t, COMMENTS, $src, ORIGIN . '/feed.json#p-12');
-    processQueue($t->ctx);
-    eq([$t->get(substr($res->header('location'), strlen(ORIGIN)))->json()['status'], inbox($t)['items']], ['deleted', []]);
+    $resend = function () use ($t, $src) {
+        $t->offset += 60_000;
+        $res = webmention($t, COMMENTS, $src, ORIGIN . '/feed.json#p-12');
+        processQueue($t->ctx);
+        return $t->get(substr($res->header('location'), strlen(ORIGIN)))->json();
+    };
+    // A 404, or any other error but 410, deletes nothing (RFC-4 "Edits and deletes"); the empty feed is in comment_feed_test.php.
+    foreach ([404, 403, 500] as $status) {
+        $t->web['https://bob.example/comments.json']['status'] = $status;
+        $s = $resend();
+        eq([$s['status'], $s['code'], count(inbox($t)['items'])], ['failure', 'fetch-failed', 1], "HTTP $status");
+    }
+    $t->web['https://bob.example/comments.json']['status'] = 410;
+    eq([$resend()['status'], inbox($t)['items']], ['deleted', []]);
     eq($t->get('/pups/comments/status/s-AAAAAAAAAAAAAAAA')->status, 404);
 });
 

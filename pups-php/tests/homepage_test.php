@@ -34,6 +34,8 @@ test('homepage: the page needs the owner, and lists the themes with their thumbn
     contains($page, '<input type="checkbox" name="theme_selector" value="1">');
     contains($page, 'Install webpup');
     notContains($page, 'Remove webpup');
+    contains($page, '<h2>Your own page</h2>');
+    contains($page, 'put a file <code>index.html</code> into <code>');
     $jpg = $t->get('/pups/assets/themes/night.jpg');
     eq([$jpg->status, $jpg->header('content-type')], [200, 'image/jpeg']);
     eq($t->get('/pups/assets/themes/..%2Fnight.jpg')->status, 404);

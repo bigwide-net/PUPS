@@ -171,6 +171,29 @@ describe('the homepage', () => {
     expect((await (await call('/.well-known/host-meta.json')).json() as any).properties?.[prop]).toBeUndefined()
   })
 
+  it("serves the owner's own index.html from the storage zone instead, and explains how", async () => {
+    expect(await (await homepage({ show: '1' })).text()).toContain('put a file <code>index.html</code> into the top level of this server’s storage zone')
+    await homepage({ webpup: 'install', theme: 'night' })
+    putFile('index.html', '<h1>Tim</h1>')
+    try {
+      const home = await call('/')
+      expect([await home.text(), home.headers.get('content-type')]).toEqual(['<h1>Tim</h1>', 'text/html; charset=utf-8'])
+      expect(await (await call('/index.html')).text()).toBe('<h1>Tim</h1>')
+      expect((await call('/p/feed/post/1')).status).toBe(404)
+      expect((await call('/theme.css')).status).toBe(404)
+      expect((await call('/files/index.html')).status).not.toBe(200)
+      expect(await (await call('/pups/')).text()).toContain('Your homepage is your own')
+      const page = await (await homepage({ show: '1' })).text()
+      expect(page).toContain('To use webpup instead, delete that file.')
+      expect(page).not.toContain('name="theme"')
+      expect((await homepage({ webpup: 'install', theme: 'paper' })).status).toBe(200)
+    } finally {
+      storage.delete('index.html')
+    }
+    expect(await (await call('/theme.css')).text()).toMatch(/^\/\* webpup theme: night\./)
+    await homepage({ webpup: 'remove' })
+  })
+
   it('leaves the owner link out with WEBPUP_OWNER_LINK=false, and / to an existing website with ORIGIN_URL', async () => {
     await homepage({ webpup: 'install', theme: 'paper' })
     useEnv(testEnv({ WEBPUP_OWNER_LINK: 'false' }))

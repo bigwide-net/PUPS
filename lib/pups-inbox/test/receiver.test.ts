@@ -303,11 +303,21 @@ describe('comments', () => {
     const edited = inbox(files).items[0]
     expect([edited.id, edited.date_published]).toEqual([first.id, first.date_published])
     expect(edited.content_html).toContain('<p>Edited.</p>')
-    web.set('https://bob.example/comments.json', feedDoc([]))
-    const res = (await commentEndpoint(webmention(COMMENTS, src, `${ORIGIN}/feed.json#p-12`), r))!
-    await processQueue(r)
-    const statusUrl = res.headers.get('location')!
-    expect((await (await commentStatusEndpoint(new Request(statusUrl), statusUrl.split('/').pop()!, r))!.json()).status).toBe('deleted')
+    const resend = async () => {
+      t.now += 60_000
+      const res = (await commentEndpoint(webmention(COMMENTS, src, `${ORIGIN}/feed.json#p-12`), r))!
+      await processQueue(r)
+      const statusUrl = res.headers.get('location')!
+      return (await commentStatusEndpoint(new Request(statusUrl), statusUrl.split('/').pop()!, r))!.json()
+    }
+    // A 404, or any other error but 410, deletes nothing (RFC-4 "Edits and deletes"); the empty feed is in comments.test.ts.
+    for (const status of [404, 403, 500]) {
+      web.get('https://bob.example/comments.json')!.status = status
+      expect(await resend()).toMatchObject({ status: 'failure', code: 'fetch-failed' })
+      expect(inbox(files).items).toHaveLength(1)
+    }
+    web.get('https://bob.example/comments.json')!.status = 410
+    expect((await resend()).status).toBe('deleted')
     expect(inbox(files).items).toEqual([])
     expect((await commentStatusEndpoint(new Request(`${COMMENTS}/status/s-AAAAAAAAAAAAAAAA`), 's-AAAAAAAAAAAAAAAA', r))!.status).toBe(404)
   })

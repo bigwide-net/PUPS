@@ -186,6 +186,7 @@ On the page *Homepage* (`/pups/homepage`) you can make **webpup** the homepage o
 - **Markdown browsers.** Markdown browsers like [bonBon](https://github.com/scripting/bonBon) don't run webpup's script. For them, `index.html` links the Markdown file that the page shows, with `<link rel="alternate" type="text/markdown" href="…">`: at `/`, the page that `host-meta.json` marks as the home page (link property `https://bigwide.net/ns/webpup-homepage`); at `/p/md/<path>`, that file.
 - **Post pages.** Every post has a page of its own, e.g. `/p/feed/post/47`. While webpup is installed, `host-meta.json` declares these URLs with the site property `https://bigwide.net/ns/post-url-template` (`https://tim.example.com/p/{feed}/post/{index}`), so apps link new posts to their page (RFC-7). Removing webpup removes the property, unless you changed it.
 - With `ORIGIN_FALLBACK`, your existing website keeps `/`, and the page *Homepage* says so. On a route setup, add `/` and `/p/*` and webpup's files to the Worker's routes if you want webpup.
+- **Your own page.** Instead of webpup, upload a file `index.html` to the top level of the R2 bucket in the Cloudflare dashboard (*R2 object storage* → the bucket → *Upload*). The Worker serves it at `/` and `/index.html` (`no-cache` with an ETag, no sandbox), in place of webpup, whose URLs then answer `404`; delete it to go back. Apps can't write it, because PUPS never accepts HTML. Styles and scripts go into the file itself; images uploaded next to it are served at `/files/<name>`. The page *Homepage* explains this, and says so while the file is there.
 
 ## Endpoints
 
@@ -200,7 +201,7 @@ On the page *Homepage* (`/pups/homepage`) you can make **webpup** the homepage o
 | owner | `/pups/mention`, `/pups/comments`, `/pups/comments/status/s-…` | The receiver: webmentions, comments and their status (see [Inbox](#inbox)) | yes |
 | owner | `/pups/inbox/action` | Dismissing, publishing and rejecting inbox items (RFC-9 action) | yes |
 | owner | `/pups/inbox/dismiss`, `/pups/inbox/approve`, `/pups/inbox/reject` | The pages that ask before dismissing an item, publishing or rejecting a comment | no |
-| owner | `/`, `/p/…`, `/index.html`, `/webpups.js`, `/webpup.css`, `/theme.css`, `/webpup-config.json`, `/webpup-themes/…` | webpup while it is installed; otherwise `/` forwards to `/pups/` | no |
+| owner | `/`, `/p/…`, `/index.html`, `/webpups.js`, `/webpup.css`, `/theme.css`, `/webpup-config.json`, `/webpup-themes/…` | your own `index.html` from the bucket (`/` and `/index.html`), else webpup while it is installed; otherwise `/` forwards to `/pups/` | no |
 | auth | `/.well-known/oauth-authorization-server` | RFC 8414 metadata | yes |
 | auth | `/oauth/authorize` | Authorization and consent | no |
 | auth | `/oauth/token`, `/oauth/revoke` | Token and revocation endpoints; the token endpoint also issues identity tokens (RFC-10) | yes |

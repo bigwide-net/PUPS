@@ -56,10 +56,15 @@ export interface Feed {
   items: Post[]
 }
 
-/** A document that can't be read. `gone`: it answered 404 or 410. */
+/** A document that can't be read. `status`: the HTTP status it answered, 404 for a missing file of the owner. */
 export class FetchError extends Error {
-  constructor(message: string, public gone = false) {
+  constructor(message: string, public status?: number) {
     super(message)
+  }
+
+  /** It answered 404 or 410: enough to withdraw a mention (RFC-11), but only 410 deletes a comment (RFC-4). */
+  get gone() {
+    return this.status == 404 || this.status == 410
   }
 }
 
@@ -160,7 +165,7 @@ export async function fetchDoc(src: FeedSource, url: string): Promise<{ url: str
     }
     if (res.status != 200) {
       await res.body?.cancel()
-      throw new FetchError(`${url} answered HTTP ${res.status}`, res.status == 404 || res.status == 410)
+      throw new FetchError(`${url} answered HTTP ${res.status}`, res.status)
     }
     const bytes = await readLimited(res.body, FEED_MAX_BYTES).catch(e => {
       throw new FetchError(`${url} could not be read: ${(e as Error).message}`)
@@ -179,7 +184,7 @@ export async function loadFeed(src: FeedSource, url: string): Promise<Feed> {
   let doc: { url: string; contentType: string; body: string }
   if (path != undefined) {
     const body = await src.readOwnerFile(path)
-    if (body == undefined) throw new FetchError(`${url} doesn't exist`, true)
+    if (body == undefined) throw new FetchError(`${url} doesn't exist`, 404)
     doc = { url, contentType: '', body }
   } else doc = await fetchDoc(src, url)
   const feed = parseFeed(doc.body) ??

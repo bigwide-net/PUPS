@@ -21,38 +21,53 @@ This creates one file, `dist/index.js`. That file is the whole server.
 
 ## 2. Create a storage zone
 
-1. In the Bunny dashboard, open **Storage** and click **Add Storage Zone**.
+1. In the Bunny dashboard, click **+ Add** at the bottom of the menu and choose **Storage Zone** (under *Delivery*).
 2. Pick a name, e.g. `tim-pups`, and a main region close to you. Leave replication off.
-3. Open the zone's **FTP & API Access** page and note:
-   - the **password**, which is the storage zone password, not the read-only one;
-   - the **hostname**, e.g. `storage.bunnycdn.com` or `ny.storage.bunnycdn.com`.
 
-Don't connect this storage zone to a pull zone. The server's own data lives in it.
+Don't click **Connect Pull Zone** on the zone's pages, and leave the zone out of every pull zone: the server's own data lives in it, and a pull zone would make it readable.
 
 ## 3. Create the Edge Script
 
-1. Open **Edge Scripting** and click **Add Script**.
-2. Choose **Standalone** and give it a name, e.g. `pups`.
-3. Replace the example code with the contents of `dist/index.js`, then save and publish.
+1. Click **+ Add** again and choose **Script** (under *Edge Platform*).
+2. Choose **Deploy and edit on Bunny.net** (**Deploy With bunny.net**).
+3. Fill in the form:
+   - **Script name**: e.g. `pups`;
+   - **Type**: **Standalone**;
+   - **Bunny Database**: **No database**;
+   - **Bunny Storage**: **Use existing**, and pick the storage zone from step 2. Bunny then gives the script the zone's name, region, hostname and access key;
+   - **Script Template**: any, e.g. *Default standalone*. Its code gets replaced.
+4. Click **Add Script**. In the code editor that opens, replace the example code with the contents of `dist/index.js`, then save and publish.
 
 ## 4. Configure the script
 
-In the script's environment settings (**Env Configuration**), add these **variables**:
+In the script's environment settings (**Env Configuration**) you see the storage zone's variables and its access key, which Bunny added in step 3. Leave them as they are, and add the **variable**
 
 | Name | Value |
 | --- | --- |
 | `OWNER_HOST` | your domain, e.g. `tim.example.com` |
-| `STORAGE_ZONE` | the storage zone name, e.g. `tim-pups` |
-| `STORAGE_HOST` | the hostname from step 2, e.g. `storage.bunnycdn.com` |
 
-And these **secrets**:
+and the **secret**
 
 | Name | Value |
 | --- | --- |
-| `STORAGE_ACCESS_KEY` | the storage zone password from step 2 |
 | `BOOTSTRAP_SECRET` | a random text of at least 16 characters. You need it once, in step 6 |
 
 Publish the script again so it picks up the settings.
+
+<details>
+<summary>Without the connection to the storage zone</summary>
+
+If you chose **No storage** in step 3, set the storage zone yourself. Its **Access** page, tab **API / HTTP**, shows what you need:
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `STORAGE_ZONE` | variable | the storage zone name, e.g. `tim-pups` |
+| `STORAGE_HOST` | variable | the hostname of the **Storage Zone Region Endpoint**: for `https://storage.bunnycdn.com/tim-pups` (Frankfurt) that is `storage.bunnycdn.com`, for New York `ny.storage.bunnycdn.com` |
+| `STORAGE_ACCESS_KEY` | secret | the **Password** under **Access Key**, not the *Read-only password* |
+
+These take precedence over the variables of a connected zone.
+
+</details>
 
 ## 5. Connect your domain
 
@@ -82,15 +97,15 @@ Done. The setup page then links to two checks:
 
 You can now connect apps. Manage them at `https://tim.example.com/pups/apps`.
 
-Your domain has no homepage yet: `https://tim.example.com/` forwards to the owner pages. On the page **Homepage** (`https://tim.example.com/pups/homepage`) you can install webpup, a homepage that shows your profile, posts and pages. Mentions and comments from other sites land in your inbox; the page *Apps* shows how many there are.
+Your domain has no homepage yet: `https://tim.example.com/` forwards to the owner pages. On the page **Homepage** (`https://tim.example.com/pups/homepage`) you can install webpup, a homepage that shows your profile, posts and pages, or read how to use a page of your own. Mentions and comments from other sites land in your inbox; the page *Apps* shows how many there are.
 
 ## If something doesn't work
 
 | Symptom | Fix |
 | --- | --- |
-| "Server misconfigured" | `STORAGE_ZONE`, `STORAGE_HOST` or `STORAGE_ACCESS_KEY` is missing. Check step 4 and publish again. |
+| "Server misconfigured" | The script found no storage zone. Check that it is connected (the script's **Bunny Storage** settings) or set it yourself (step 4), and publish again. The page lists the variables with `STORAGE` in their name that the script sees; if the zone is connected and this still happens, please report that list. |
 | "Setup not possible" | `BOOTSTRAP_SECRET` is missing or shorter than 16 characters. |
-| Errors mentioning Bunny Storage and HTTP 401 | Wrong storage password or hostname. Use the zone's main password and its region's hostname. |
+| Errors mentioning Bunny Storage and HTTP 401 | Wrong access key or hostname. If you set them yourself: use the zone's *Password*, not the read-only one, and the hostname of its region endpoint. If the zone is connected, please report it, with the names of the storage variables. |
 | The page keeps redirecting | Please report it: the pull zone doesn't pass on that the request used HTTPS ([Open questions](README.md#open-questions)). |
 | Apps can't upload | Please report it with the app's error message. PUT and DELETE through the pull zone aren't tested on Bunny yet. |
 
@@ -98,7 +113,9 @@ This version hasn't been tested on Bunny yet; see [Open questions](README.md#ope
 
 ## Updating
 
-Run `git pull`, then `npm install && npm run build`, paste the new `dist/index.js` into the script and publish. Your data and settings stay.
+Run `git pull`, then `npm install && npm run build`, paste the new `dist/index.js` into the script's code editor and publish. Your data and settings stay.
+
+With the [Bunny CLI](https://docs.bunny.net/cli), `bunny scripts deploy dist/index.js <script id>` uploads and publishes it instead of the copy and paste.
 
 ## More options
 

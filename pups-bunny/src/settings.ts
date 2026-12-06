@@ -35,6 +35,8 @@ export interface Env {
   MENTIONS?: string
   COMMENTS?: string
   WEBPUP_OWNER_LINK?: string
+  /** Without a storage zone: the names of the variables with STORAGE in them, for the error page. */
+  storageVars?: string[]
   /** Runs work after the response (Bunny.v1.waitUntil, passed in by main.ts). */
   waitUntil?: (work: Promise<unknown>) => void
 }
@@ -221,12 +223,36 @@ export function settings(env: Env, url: URL): Settings {
   return s
 }
 
-/** Reads the environment: Deno.env on Bunny (and in Deno), process.env in Node. */
-export function envFrom(get: (key: string) => string | undefined): Env {
-  const env: Env = Object.fromEntries(ENV_KEYS.map(k => [k, get(k)]).filter(([, v]) => v != undefined))
-  if (env.STORAGE_ZONE && env.STORAGE_ACCESS_KEY)
-    env.files = new Files(env.STORAGE_HOST?.trim() || 'storage.bunnycdn.com', env.STORAGE_ZONE.trim(), env.STORAGE_ACCESS_KEY.trim())
+/** Reads the environment, all variables and secrets of the script: Deno.env on Bunny (and in Deno), process.env in Node. */
+export function envFrom(vars: Record<string, string | undefined>): Env {
+  const env: Env = Object.fromEntries(ENV_KEYS.map(k => [k, vars[k]]).filter(([, v]) => v != undefined))
+  const zone = env.STORAGE_ZONE && env.STORAGE_ACCESS_KEY
+    ? { zone: env.STORAGE_ZONE.trim(), key: env.STORAGE_ACCESS_KEY.trim(), host: env.STORAGE_HOST?.trim() || 'storage.bunnycdn.com' }
+    : connectedZone(vars)
+  if (zone) env.files = new Files(zone.host, zone.zone, zone.key)
+  else env.storageVars = Object.keys(vars).filter(k => k.includes('STORAGE')).sort()
   return env
+}
+
+/** Hosts of the storage regions (https://docs.bunny.net/storage/typescript-sdk); Falkenstein is storage.bunnycdn.com. */
+const REGIONS: Record<string, string> = {
+  london: 'uk', newyork: 'ny', losangeles: 'la', singapore: 'sg', stockholm: 'se', saopaulo: 'br', johannesburg: 'jh', sydney: 'syd',
+}
+export function regionHost(region = '') {
+  const r = region.normalize('NFD').toLowerCase().replace(/[^a-z]/g, ''), code = REGIONS[r] ?? r
+  return Object.values(REGIONS).includes(code) ? `${code}.storage.bunnycdn.com` : 'storage.bunnycdn.com'
+}
+
+/**
+ * The storage zone that the dashboard connected to the script ("Bunny Storage" when adding it): Bunny adds its name, region
+ * and hostname as variables and its access key as a secret, under names it doesn't document. They are recognized by their
+ * endings, among the variables with STORAGE in their name.
+ */
+export function connectedZone(vars: Record<string, string | undefined>) {
+  const find = (re: RegExp) => Object.entries(vars).find(([k, v]) => k.includes('STORAGE') && re.test(k) && !/READ/.test(k) && v?.trim())?.[1]!.trim()
+  const zone = find(/(ZONE|ZONE_NAME|STORAGE_NAME)$/), key = find(/(ACCESS_KEY|PASSWORD|API_KEY|SECRET)$/)
+  const host = find(/HOST(NAME)?$/)?.replace(/^https?:\/\//, '').replace(/\/.*/, '').toLowerCase()
+  return zone && key ? { zone, key, host: host?.endsWith('storage.bunnycdn.com') ? host : regionHost(find(/REGION(_CODE)?$/)) } : undefined
 }
 
 const stores = new WeakMap<Files, Store>()

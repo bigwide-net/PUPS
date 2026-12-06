@@ -539,7 +539,8 @@ async function processComment(r: Receiver, job: Job) {
     gone = !found.item && found.complete
   } catch (e) {
     if (!(e instanceof FetchError)) throw e
-    if (!e.gone) return fail('fetch-failed', e.message)
+    // Only a 410 deletes; a 404 or any other error changes nothing (RFC-4 "Edits and deletes").
+    if (e.status != 410) return fail('fetch-failed', e.message)
     gone = true
   }
   if (gone) {

@@ -26,12 +26,18 @@ const NS_ATOM = 'http://www.w3.org/2005/Atom';
 const NS_DC = 'http://purl.org/dc/elements/1.1/';
 const NS_CONTENT = 'http://purl.org/rss/1.0/modules/content/';
 
-/** A document that can't be read. `gone`: it answered 404 or 410. */
+/**
+ * A document that can't be read. `status`: the HTTP status it answered, 404 for a missing file of the owner. `gone`: it
+ * answered 404 or 410, enough to withdraw a mention (RFC-11); only 410 deletes a comment (RFC-4).
+ */
 final class FetchError extends \Exception
 {
-    public function __construct(string $message, public bool $gone = false)
+    public readonly bool $gone;
+
+    public function __construct(string $message, public readonly ?int $status = null)
     {
         parent::__construct($message);
+        $this->gone = $status === 404 || $status === 410;
     }
 }
 
@@ -131,10 +137,8 @@ function fetchDoc(Ctx $ctx, string $url): array
             $url = resolveUrl($url, $location);
             continue;
         }
-        if ($r['status'] === 404 || $r['status'] === 410)
-            throw new FetchError("$url answered HTTP {$r['status']}", true);
         if ($r['status'] !== 200)
-            throw new FetchError("$url answered HTTP {$r['status']}");
+            throw new FetchError("$url answered HTTP {$r['status']}", $r['status']);
         if ($r['body'] === null)
             throw new FetchError("$url is larger than " . FEED_MAX_BYTES . ' bytes');
         return ['url' => $url, 'contentType' => strtolower(trim(explode(';', $r['headers']['content-type'] ?? '')[0])), 'body' => $r['body']];
@@ -148,7 +152,7 @@ function loadFeed(Ctx $ctx, string $url): array
     if ($path !== null) {
         $body = $ctx->files->read($path);
         if ($body === null)
-            throw new FetchError("$url doesn't exist", true);
+            throw new FetchError("$url doesn't exist", 404);
         $doc = ['url' => $url, 'contentType' => '', 'body' => $body];
     } else
         $doc = fetchDoc($ctx, $url);

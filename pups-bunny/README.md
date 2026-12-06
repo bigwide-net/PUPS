@@ -68,11 +68,9 @@ Because the pull zone ignores `Vary` (see [Fresh reads](#fresh-reads)), add an e
 
 Step by step, for owners: [INSTALL.md](INSTALL.md). In short:
 
-1. **Storage zone.** Create one under *Storage*. Note its name, its primary region's API host (e.g. `storage.bunnycdn.com` for Falkenstein, `ny.storage.bunnycdn.com` for New York) and its *password* under *FTP & API Access*. Don't connect it to a pull zone: the server's state would become readable. Replication regions are optional, because the script always reads from the primary region.
+1. **Storage zone.** Create one with *+ Add → Storage Zone*. Don't connect it to a pull zone: the server's state would become readable. Replication regions are optional, because the script always reads from the primary region.
 2. **Build** the script: `npm install && npm run build`, with [pups-ui](../lib/pups-ui) (the owner pages, shared with pups-cloudflare) in `../lib/`, as in the repository. This writes `dist/index.js`, a single file.
-3. **Edge Script.** Create a *standalone* script under *Edge Scripting*, and paste or upload `dist/index.js`. The GitHub Action `BunnyWay/actions/deploy-script` can automate this. Then set, under *Env Configuration*:
-   - the variables `OWNER_HOST`, `STORAGE_ZONE` and `STORAGE_HOST`;
-   - the secrets `STORAGE_ACCESS_KEY` (the storage zone password) and `BOOTSTRAP_SECRET` (at least 16 characters, used once at setup).
+3. **Edge Script.** Create one with *+ Add → Script → Deploy and edit on Bunny.net*: type *Standalone*, *No database*, *Bunny Storage: Use existing* with the zone of step 1, any template. Replace the code with `dist/index.js` in the editor. The [Bunny CLI](https://docs.bunny.net/cli) (`bunny scripts deploy dist/index.js <script id>`) or the GitHub Action `BunnyWay/actions/deploy-script` can do this for you. Then set, under *Env Configuration*, the variable `OWNER_HOST` and the secret `BOOTSTRAP_SECRET` (at least 16 characters, used once at setup). Bunny already added the zone's name, region, hostname and access key; see [Configuration](#configuration) for setting them yourself.
 4. **Pull zone.** The script's pull zone is created with it.
    - Add your domain as a custom hostname, activate the free certificate, and enable *Force SSL*.
    - Set cache expiration to *respect the origin's Cache-Control*: files are sent with `no-cache` (`private, no-store` for [fresh reads](#fresh-reads)), pages with `no-store`. Don't override it for files.
@@ -88,9 +86,9 @@ The same variables as the Cloudflare version, set as Edge Script environment var
 | --- | --- | --- |
 | `OWNER_HOST` | host of the request | The owner's domain (the identity, `me`). Set it. |
 | `AUTH_HOST` | | Auth subdomain for OAuth and the owner pages, e.g. `id.tim.example.com`. Add it to the pull zone too. |
-| `STORAGE_ZONE` | | Name of the storage zone. |
-| `STORAGE_HOST` | `storage.bunnycdn.com` | API host of the storage zone's primary region. |
-| `STORAGE_ACCESS_KEY` | | Storage zone password (**secret**). |
+| `STORAGE_ZONE` | connected zone | Name of the storage zone. Needed only for a zone that isn't connected to the script (see below). |
+| `STORAGE_HOST` | `storage.bunnycdn.com` | API host of the storage zone's primary region (*Storage Zone Region Endpoint*). |
+| `STORAGE_ACCESS_KEY` | connected zone | Storage zone password (**secret**), not the read-only one. |
 | `BOOTSTRAP_SECRET` | | One-time setup secret (**secret**). |
 | `RECOVERY_SECRET` | | Set only when you lost your passkey (**secret**, any length): open `/pups/recover` and choose a new passkey or password, which replaces all passkeys and the password. Then remove it; each value works once. While you have a passkey, the password is not accepted. |
 | `PUBLIC_BASE` | `https://<OWNER_HOST>/files/` | Public base URL for reads. Never a pull zone on the storage zone itself. |
@@ -105,6 +103,8 @@ The same variables as the Cloudflare version, set as Edge Script environment var
 | `COMMENTS` | `true` | Receive comments on your feeds (RFC-4) at `/pups/comments`. |
 | `WEBPUP_OWNER_LINK` | `true` | `false`: webpup without the link to the owner pages at the bottom of the page. |
 | `DEV_ALLOW_HTTP` | `false` | Local development only. |
+
+**The storage zone** is best connected to the script in the dashboard (*Bunny Storage → Use existing* when adding the script). Bunny then adds the zone's name, region and hostname as variables and its access key as a secret. Their names aren't documented, so the script recognizes them by their endings among the variables with `STORAGE` in their name: `…ZONE` or `…ZONE_NAME`, `…ACCESS_KEY` or `…PASSWORD` (never a read-only one), `…HOSTNAME` (used if it is a `storage.bunnycdn.com` host) and `…REGION` (otherwise mapped to its host). `STORAGE_ZONE` and `STORAGE_ACCESS_KEY`, with `STORAGE_HOST`, take precedence. If no zone is found, every page says so and lists the names of the variables with `STORAGE` in them.
 
 ## Feeds
 
@@ -129,6 +129,8 @@ The script has the same small built-in receiver as the PHP and Cloudflare versio
 ## Homepage
 
 On the page *Homepage* (`/pups/homepage`) you can make **webpup** the homepage of your domain, choose its theme and the theme browser, or remove it again; then `/` forwards to the owner pages at `/pups/`. webpup's files are part of the script, nothing is copied to the storage zone. `/` and `/p/…` serve its `index.html`; `/webpups.js`, `/webpup.css`, `/theme.css`, `/webpup-themes/…` and `/webpup-config.json` the rest, revalidated on every request. For Markdown browsers like [bonBon](https://github.com/scripting/bonBon), which don't run webpup's script, `index.html` links the Markdown file that the page shows (`<link rel="alternate" type="text/markdown">`): at `/`, the page that `host-meta.json` marks as the home page; at `/p/md/<path>`, that file. While webpup is installed, `host-meta.json` declares its post pages with the property `https://bigwide.net/ns/post-url-template` (`https://tim.example.com/p/{feed}/post/{index}`). With `ORIGIN_URL`, your existing website keeps `/`.
+
+**Your own page.** Instead of webpup, upload a file `index.html` to the top level of the storage zone in the Bunny dashboard (*Storage* → the zone → *File manager* → *Upload*). The script serves it at `/` and `/index.html` (`no-cache` with an ETag, no sandbox), in place of webpup, whose URLs then answer `404`; delete it to go back. Apps can't write it, because PUPS never accepts HTML. Styles and scripts go into the file itself; images uploaded next to it are served at `/files/<name>`. The page *Homepage* explains this, and says so while the file is there.
 
 ## Security notes
 
@@ -158,6 +160,7 @@ These are undocumented by Bunny. Check them on the first deployment:
 8. Can a script reach private addresses (`10.0.0.1`, `169.254.169.254`)?
 9. Does work passed to `Bunny.v1.waitUntil()` run to its end after the response, and do the CPU and subrequest limits of the request apply to it?
 10. Does a request of the script to its own domain (`/pups/websub/work`) reach the script again, as a request with its own limits?
+11. Under which names does a storage zone connected in the dashboard reach the script, and does `Deno.env.toObject()` list them? Is the hostname variable the region's API host?
 
 ## Development
 

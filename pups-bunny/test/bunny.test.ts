@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { parseRange } from '../src/files'
-import { parseWellKnown } from '../src/settings'
+import { envFrom, parseWellKnown, regionHost } from '../src/settings'
 import { isPublicAddress } from '../src/ssrf'
 import { store } from '../src/settings'
 import { etagOf } from '../src/storage'
@@ -131,9 +131,39 @@ describe('transport behind the pull zone', () => {
 describe('misconfiguration', () => {
   it('explains a missing storage zone', async () => {
     const { handle } = await import('../src/index')
-    const r = await handle(new Request('https://tim.example.com/'), { OWNER_HOST: 'tim.example.com' })
+    const r = await handle(new Request('https://tim.example.com/'), envFrom({ OWNER_HOST: 'tim.example.com', BUNNY_STORAGE_ZONE: 'tim-pups' }))
     expect(r.status).toBe(500)
-    expect(await r.text()).toContain('STORAGE_ACCESS_KEY')
+    const text = await r.text()
+    expect(text).toContain('STORAGE_ACCESS_KEY')
+    expect(text).toContain('Variables with STORAGE in their name: BUNNY_STORAGE_ZONE.')
+  })
+})
+
+describe('a storage zone connected in the dashboard', () => {
+  const zone = (vars: Record<string, string>) => {
+    const f = envFrom(vars).files as any
+    return f && [f.base, f.accessKey]
+  }
+
+  it('is found by the endings of its variables, whatever their prefix', () => {
+    expect(zone({ BUNNY_STORAGE_ZONE_NAME: 'tim-pups', BUNNY_STORAGE_ACCESS_KEY: 'k', BUNNY_STORAGE_HOSTNAME: 'https://ny.storage.bunnycdn.com/' }))
+      .toEqual(['https://ny.storage.bunnycdn.com/tim-pups/', 'k'])
+    expect(zone({ STORAGE_ZONE: 'tim-pups', STORAGE_PASSWORD: 'k', STORAGE_READ_ONLY_PASSWORD: 'r', STORAGE_REGION: 'SE' }))
+      .toEqual(['https://se.storage.bunnycdn.com/tim-pups/', 'k'])
+    expect(zone({ STORAGE_ZONE_NAME: 'tim-pups', STORAGE_ACCESS_KEY: 'k', STORAGE_HOSTNAME: 'tim-pups.b-cdn.net', STORAGE_REGION: 'Falkenstein' }))
+      .toEqual(['https://storage.bunnycdn.com/tim-pups/', 'k'])
+    expect(zone({ STORAGE_ZONE: 'tim-pups' })).toBeUndefined()
+  })
+
+  it('gives way to STORAGE_ZONE, STORAGE_HOST and STORAGE_ACCESS_KEY', () => {
+    expect(zone({ STORAGE_ZONE: 'a', STORAGE_ACCESS_KEY: 'k', STORAGE_HOST: 'storage.test', BUNNY_STORAGE_ZONE: 'b', BUNNY_STORAGE_ACCESS_KEY: 'x' }))
+      .toEqual(['https://storage.test/a/', 'k'])
+  })
+
+  it('maps regions to their hosts', () => {
+    expect(['DE', 'Falkenstein', 'London', 'New York', 'syd', 'São Paulo', '', 'xx'].map(regionHost)).toEqual([
+      'storage.bunnycdn.com', 'storage.bunnycdn.com', 'uk.storage.bunnycdn.com', 'ny.storage.bunnycdn.com', 'syd.storage.bunnycdn.com',
+      'br.storage.bunnycdn.com', 'storage.bunnycdn.com', 'storage.bunnycdn.com'])
   })
 })
 

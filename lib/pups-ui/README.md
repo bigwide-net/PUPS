@@ -5,7 +5,7 @@ The pages of the **Personal Upload Server** ([RFC-6](https://github.com/bigwide-
 ## What it does
 
 - **Owner pages**: the consent screen apps send the owner to, setup, login, the apps page (with the mentions in the inbox), the feeds page (WebSub), the comments page (the comments in the inbox, and auto-moderation), the password page, the start page `/pups/` and the page *Homepage*.
-- **The homepage**: [webpup](../../webpup), built and bundled as a module, served at `/` and `/p/…` while the owner has installed it, with its themes and `webpup-config.json`.
+- **The homepage**: [webpup](../../webpup), built and bundled as a module, served at `/` and `/p/…` while the owner has installed it, with its themes and `webpup-config.json`; or the owner's own `index.html`, which the servers read from their storage (`ownHomepageResponse`), and the page that explains both.
 - **Inbox pages**: the page that dismisses an inbox item, for readers without RFC-9 actions (used by [pups-inbox](../pups-inbox)).
 - **Shared rules**: the sanitizer for untrusted text (client metadata, scopes, paths, host-meta.json), `isPrivate()` and the wording of scopes, and `texts.json`.
 

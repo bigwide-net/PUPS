@@ -2,7 +2,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { homepagePage, isTheme, startPage, themeThumbnail, webpupResponse, webpupThemes } from '../src'
+import { homepagePage, isTheme, ownHomepageResponse, startPage, themeThumbnail, webpupResponse, webpupThemes } from '../src'
 import { WEBPUP_FILES } from '../src/webpup-files'
 
 const site = { ownerHost: 'tim.example.com', ownerOrigin: 'https://tim.example.com', subdomainMode: false }
@@ -55,6 +55,24 @@ describe('pages', () => {
     expect(page).toContain('<input type="radio" name="theme" value="paper" checked>')
     expect(page).toContain('Remove webpup')
     expect(page).toContain('<code>https://tim.example.com/p/{feed}/post/{index}</code>')
+    expect(page).not.toContain('Your own page')
+  })
+
+  it('explain how to use a page of your own, and say when there is one', async () => {
+    const o = { confirm, nav: '', ownIndex: 'the <strong>bucket</strong>', website: 'set <code>ORIGIN</code>.' }
+    const none = await homepagePage(site, { kind: 'none', ...o }).text()
+    expect(none).toContain('<h2>Your own page</h2>')
+    expect(none).toContain('put a file <code>index.html</code> into the <strong>bucket</strong>.')
+    expect(none).toContain('<code>https://tim.example.com/files/</code>')
+    expect(none).toContain('can be your homepage, too: set <code>ORIGIN</code>.')
+    expect(await homepagePage(site, { kind: 'webpup', state: { theme: 'default', themeSelector: false }, ...o }).text()).toContain('in place of webpup')
+    const own = await homepagePage(site, { kind: 'own', ...o }).text()
+    expect(own).toContain('Your homepage is your own <a href="https://tim.example.com/"><code>index.html</code></a>, in the <strong>bucket</strong>.')
+    expect(own).not.toContain('name="theme"')
+    expect(await startPage(site, { hasOwner: true, homepage: 'own', configUrl: '', nav: '' }).text()).toContain('Your homepage is your own')
+    const res = await ownHomepageResponse(get('/'), '<h1>Tim</h1>')
+    expect([await res.text(), res.headers.get('content-type'), res.headers.get('content-security-policy')]).toEqual(['<h1>Tim</h1>', 'text/html; charset=utf-8', null])
+    expect((await ownHomepageResponse(get('/', { 'if-none-match': res.headers.get('etag')! }), '<h1>Tim</h1>')).status).toBe(304)
   })
 })
 

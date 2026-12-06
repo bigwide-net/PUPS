@@ -335,10 +335,15 @@ async function passwordPage(s: Settings, env: Env, o: { message?: string; error?
 
 // --- Start page and homepage -------------------------------------------------------------
 
-/** Who owns the domain's homepage: an existing website behind this server, webpup, or nobody. */
+/** Who owns the domain's homepage: an existing website behind this server, the owner's own index.html, webpup, or nobody. */
 export async function homepageKind(s: Settings, env: Env): Promise<HomepageKind> {
-  return s.originUrl ? 'website' : await homepageState(env) ? 'webpup' : 'none'
+  return s.originUrl ? 'website' : await env.files!.stat(OWN_INDEX_KEY) ? 'own' : await homepageState(env) ? 'webpup' : 'none'
 }
+
+/** The owner's own homepage, put into the storage zone in the Bunny dashboard. Apps can't write it: PUPS refuses HTML. */
+export const OWN_INDEX_KEY = 'index.html'
+const OWN_INDEX = 'the top level of this server’s storage zone, in the Bunny dashboard (<em>Storage</em> → the zone → <em>File manager</em> → <em>Upload</em>)'
+const WEBSITE = 'set the script’s variable <code>ORIGIN_URL</code> to its address, e.g. the address of a pull zone that serves it.'
 
 export const homepageState = async (env: Env) => await store(env).setting('homepage') as HomepageState | undefined
 
@@ -354,7 +359,7 @@ export async function homepage(req: Request, s: Settings, env: Env): Promise<Res
   if (stop) return stop
   const nav = ownerNav(s, '/pups/homepage')
   const page = async (o: { message?: string; error?: string } = {}) => ui.homepagePage(s, {
-    kind: await homepageKind(s, env), state: await homepageState(env), confirm: await confirmOptions(s, env), nav, ...o,
+    kind: await homepageKind(s, env), state: await homepageState(env), confirm: await confirmOptions(s, env), nav, ownIndex: OWN_INDEX, website: WEBSITE, ...o,
   })
   const session = await ownerSession(req, s, env)
   if (req.method == 'GET') return session.reply(session.active ? page() : ui.homepageUnlockPage(s, await confirmOptions(s, env), nav))
@@ -364,7 +369,7 @@ export async function homepage(req: Request, s: Settings, env: Env): Promise<Res
   if (err) return session.reply(session.active ? page({ error: err }) : ui.homepageUnlockPage(s, await confirmOptions(s, env), nav, err))
   const action = form.get('webpup')
   const kind = await homepageKind(s, env)
-  if (!action || kind == 'website') return session.reply(page())
+  if (!action || kind == 'website' || kind == 'own') return session.reply(page())
   const db = store(env)
   if (action == 'remove') {
     await db.setSetting('homepage', undefined)
