@@ -1,0 +1,8 @@
+[
+  {"name":"a comment on a post: the feed's title, linked to the post's url","target":"https://tim.example/feed.json#p-12","title":"Notes","url":"https://tim.example/2026/12/notes","expect":"<p class=\"without-extension-source-inreplyto\">In reply to <a href=\"https://tim.example/2026/12/notes\">Notes</a></p>"},
+  {"name":"without a url, the link goes to the target","target":"https://tim.example/feed.json#p-12","title":"Notes","url":null,"expect":"<p class=\"without-extension-source-inreplyto\">In reply to <a href=\"https://tim.example/feed.json#p-12\">Notes</a></p>"},
+  {"name":"without a title, the link is its own text","target":"https://tim.example/feed/comments/0.json#s-x","title":null,"url":"https://bob.example/c/17","expect":"<p class=\"without-extension-source-inreplyto\">In reply to <a href=\"https://bob.example/c/17\">https://bob.example/c/17</a></p>"},
+  {"name":"a url that isn't http(s) is not linked","target":"https://tim.example/feed.json#p-12","title":"Notes","url":"javascript:alert(1)","expect":"<p class=\"without-extension-source-inreplyto\">In reply to <a href=\"https://tim.example/feed.json#p-12\">Notes</a></p>"},
+  {"name":"title and link are escaped","target":"https://tim.example/feed.json#p-1","title":"Tim's <b>\"Notes\"</b> & more","url":"https://tim.example/?a=1&b=\"2\"","expect":"<p class=\"without-extension-source-inreplyto\">In reply to <a href=\"https://tim.example/?a=1&amp;b=&quot;2&quot;\">Tim's &lt;b&gt;&quot;Notes&quot;&lt;/b&gt; &amp; more</a></p>"},
+  {"name":"a new post in a group answers no one","target":"https://groups.example/two/posts.json","title":"Two Waves","url":null,"expect":null}
+]

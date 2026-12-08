@@ -38,13 +38,15 @@ export const parseHtml = (html: string) => parseDocument(wellFormed(html)).child
 export const normalizeSpace = (s: string) => stripUnsafe(wellFormed(s), ' ').replace(/\s+/g, ' ').trim()
 
 /**
- * Whether an element is RFC-9's fallback HTML for feed actions (`class="without-extension-actions"`, RFC-8): links to the
- * actions of the system a post comes from. They are no part of the post, and only that system's own actions, so a
- * received post is shown and published without them.
+ * Whether an element is fallback HTML (RFC-8) that a received post is shown and published without, with all it contains:
+ * that of feed actions (RFC-9, `without-extension-actions`), links to the actions of the system the post comes from,
+ * which are no part of the post and only that system's own; and the "In reply to …" line (RFC-1, `without-extension-source-inreplyto`),
+ * as the receiver knows what the post answers (RFC-4 "What is republished"). Other fallbacks stay.
  */
-export const isActionsFallback = (className: string | undefined) => !!className && /(?:^|\s)without-extension-actions(?:\s|$)/.test(className)
+export const isRemovedFallback = (className: string | undefined) =>
+  !!className && /(?:^|\s)without-extension-(?:actions|source-inreplyto)(?:\s|$)/.test(className)
 
-/** The visible text of HTML, without RFC-9's action fallbacks. `skipCode` leaves out `code` and `pre`, as handles there don't count. */
+/** The visible text of HTML, without the fallbacks of isRemovedFallback(). `skipCode` leaves out `code` and `pre`, as handles there don't count. */
 export function visibleText(html: string, skipCode = false): string {
   let out = ''
   const walk = (nodes: ChildNode[]) => {
@@ -52,7 +54,7 @@ export function visibleText(html: string, skipCode = false): string {
       if (n.type == 'text') out += n.data
       else if (isElement(n)) {
         const tag = n.name.toLowerCase()
-        if (isActionsFallback(n.attribs.class)) continue
+        if (isRemovedFallback(n.attribs.class)) continue
         const block = BLOCK_TAGS.has(tag)
         if (block) out += ' '
         if (!HIDDEN_TAGS.has(tag) && !(skipCode && (tag == 'code' || tag == 'pre'))) walk(n.children)

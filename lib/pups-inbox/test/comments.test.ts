@@ -9,6 +9,11 @@ const SOURCE_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-1-Source-
 const ids = (doc: any) => doc.items.map((i: any) => i.id)
 const ownFeed = (items: unknown[]) => ({ version: 'https://jsonfeed.org/version/1.1', title: 'Mine', items })
 
+
+/** The line that the server starts a comment on the post p-12 of the feed "Notes" with (RFC-4 "What is republished"). */
+const BOB_LINE = '<p class="without-extension-source-inreplyto">In reply to <a href="https://bob.example/c/c-17">https://bob.example/c/c-17</a></p>'
+const LINE = `<p class="without-extension-source-inreplyto">In reply to <a href="${ORIGIN}/feed.json#p-12">Notes</a></p>`
+
 describe('comment feeds', () => {
   it('posts carry _source.comments while the feed takes comments here', async () => {
     const { app, post, stored } = await setupComments()
@@ -56,7 +61,8 @@ describe('comment feeds', () => {
     const feed = stored('/feed/comments/0.json')
     expect([feed.title, feed.feed_url, feed.home_page_url]).toEqual(['Comments on “Is RSS the better social network?”', `${ORIGIN}/feed/comments/0.json`, `${ORIGIN}/`])
     expect(feed.items).toEqual([{
-      id: item.id, url: 'https://bob.example/c/c-17', content_html: '<p>Agreed, but discovery is <strong>hard</strong>.</p>',
+      id: item.id, url: 'https://bob.example/c/c-17',
+      content_html: `${LINE}<p>Agreed, but discovery is <strong>hard</strong>.</p>`,
       date_published: item._inbox.postDate, authors: [{ name: 'Bob' }],
       _source: {
         about: SOURCE_SPEC, inReplyTo: { value: `${ORIGIN}/feed.json#p-12`, feedUrl: `${ORIGIN}/feed.json`, feedTitle: 'Notes' },
@@ -91,7 +97,7 @@ describe('comment feeds', () => {
     expect(stored('/feed/comments/0.json').items[1].content_html).toContain('but discovery')
     await action(edit.id, 'approve')
     const c = stored('/feed/comments/0.json').items[1]
-    expect([c.content_html, c.date_published, !!c.date_modified]).toEqual(['<p>Agreed, discovery is hard.</p>', item._inbox.postDate, true])
+    expect([c.content_html, c.date_published, !!c.date_modified]).toEqual([`${LINE}<p>Agreed, discovery is hard.</p>`, item._inbox.postDate, true])
     expect(post()._source.comments.count).toBe(2)
 
     // Sent again unchanged: nothing to approve.
@@ -176,7 +182,20 @@ describe('comment feeds', () => {
     expect(item.content_html).not.toContain('bob.example/moderate')
     expect(item.content_html.startsWith('<p>Agreed.</p><p class="without-extension-actions">')).toBe(true)
     await action(item.id, 'approve')
-    expect(stored('/feed/comments/0.json').items[0].content_html).toBe('<p>Agreed.</p>')
+    expect(stored('/feed/comments/0.json').items[0].content_html).toBe(`${LINE}<p>Agreed.</p>`)
+  })
+
+  it('removes the "In reply to …" line of a submission (RFC-1 fallback HTML), and starts the published comment with its own', async () => {
+    const { files, app, stored, comment, action } = await setupComments()
+    await app.post({ id: 'p-12', content_text: 'I think so.' })
+    await comment('c-17', `<p class="without-extension-source-inreplyto">In reply to <a href="${ORIGIN}/feed.json#p-12">Alice</a></p><p>Agreed.</p>`)
+    const item = inbox(files).items[0]
+    expect(item.content_html).not.toContain('In reply to')
+    expect(item.content_html.startsWith('<p>Agreed.</p><p class="without-extension-actions">')).toBe(true)
+    await action(item.id, 'approve')
+    const published = stored('/feed/comments/0.json').items[0]
+    expect(published.content_html).toBe(`${LINE}<p>Agreed.</p>`)
+    expect(published._source.inReplyTo.value ?? published._source.inReplyTo).toBe(`${ORIGIN}/feed.json#p-12`)
   })
 
   it('takes inReplyTo in the object form, and names its own feed and title, or the answered comment\'s, in the comment it publishes', async () => {
@@ -218,12 +237,15 @@ describe('comment feeds', () => {
     const s = await mine('<p>Thanks, Bob!</p>', `${ORIGIN}/feed/comments/0.json#${bob}`)
     expect([inbox(files).items, s.status, s.pubUrl]).toEqual([[], 'success', `${ORIGIN}/feed/comments/0/${bob}.json#${s.guid}`])
     const reply = stored(`/feed/comments/0/${bob}.json`).items[0]
-    expect([reply.content_html, reply.authors]).toEqual(['<p>Thanks, Bob!</p>', [{ name: 'Alice' }]])
+    // A reply to a comment without a title: the line names the comment's link, and links to it.
+    expect([reply.content_html, reply.authors]).toEqual([
+      `${BOB_LINE}<p>Thanks, Bob!</p>`,
+      [{ name: 'Alice' }]])
     expect(post()._source.comments.total).toBe(2)
 
     // An edit is published at once, too.
     await mine('<p>Thanks a lot, Bob!</p>', `${ORIGIN}/feed/comments/0.json#${bob}`)
-    expect([inbox(files).items, stored(`/feed/comments/0/${bob}.json`).items[0].content_html]).toEqual([[], '<p>Thanks a lot, Bob!</p>'])
+    expect([inbox(files).items, stored(`/feed/comments/0/${bob}.json`).items[0].content_html]).toEqual([[], `${BOB_LINE}<p>Thanks a lot, Bob!</p>`])
 
     // A feed that only delivers comments: nothing to publish, and nothing for the inbox.
     const u = await setupComments({}, 'no')

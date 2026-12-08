@@ -144,18 +144,41 @@ function newCommentFeed(host: FeedHost, t: Thread): JsonObject {
   }
 }
 
+/** The class of the "In reply to …" line for readers without `inReplyTo` (RFC-1 "Fallback HTML", RFC-8). */
+export const REPLY_LINE_CLASS = 'without-extension-source-inreplyto'
+/** The line at the start of a comment's HTML, as the server adds it. */
+export const REPLY_LINE = new RegExp(`^<p class="${REPLY_LINE_CLASS}">[\\s\\S]*?</p>`)
+
+const h = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+const httpUrl = (u: unknown) => typeof u == 'string' && /^https?:\/\/[^\s]+$/i.test(u) ? u : undefined
+
+/**
+ * The "In reply to …" line for readers without `inReplyTo` (RFC-4 "What is republished", RFC-1 "Fallback HTML"):
+ * the title of what a comment answers as the link text, else the link itself; the link goes to the answered post's or
+ * comment's `url` if it has one, else to the target. A post in a group, whose target has no `#id`, answers no one.
+ */
+export function replyLine(target: string, title: string | undefined, url: unknown): string | undefined {
+  if (splitRef(target)[1] == undefined) return
+  const href = httpUrl(url) ?? target
+  return `<p class="${REPLY_LINE_CLASS}">In reply to <a href="${h(href)}">${h(title ?? href)}</a></p>`
+}
+
 /**
  * Turns the target in a comment's `_source.inReplyTo` into RFC-1's object form, with the feed that holds what it answers
  * (the target without its `#id`) and a title, which a reader shows as "In reply to …": for a comment on a post, the
  * title of the post's feed; for a reply, the title of the comment it answers, if it has one, else none, so that the
- * reader names it.
+ * reader names it. The comment's HTML, already normalized as Comment HTML, then starts with the line for readers
+ * without `inReplyTo` (replyLine()), replacing one it has; the Markdown and the plain text of an abstract get none.
  */
 function setInReplyTo(comment: JsonObject, t: Thread) {
   const source = comment._source
   if (!isObject(source) || typeof source.inReplyTo != 'string') return
   const named = t.depth > 1 ? t.parent.title : t.feed.doc.title
   const title = typeof named == 'string' && named ? named : undefined
-  source.inReplyTo = { value: source.inReplyTo, feedUrl: splitRef(source.inReplyTo)[0], ...title != undefined && { feedTitle: title } }
+  const target = source.inReplyTo
+  source.inReplyTo = { value: target, feedUrl: splitRef(target)[0], ...title != undefined && { feedTitle: title } }
+  if (typeof comment.content_html == 'string')
+    comment.content_html = (replyLine(target, title, t.parent.url) ?? '') + comment.content_html.replace(REPLY_LINE, '')
 }
 
 /** The counts of a comment feed for `_source.comments` (RFC-1): its items, and with all replies to them, as far as the items say. */

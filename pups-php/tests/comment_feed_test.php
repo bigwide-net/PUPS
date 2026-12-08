@@ -20,6 +20,10 @@ function submissions(array $policy = [], string $republish = 'full'): array
 }
 
 /** Bob's comment on the post `p` at https://bob.example/comments.json#<id>, submitted and processed. Returns the status URL path. */
+/** The line that the server starts a comment on the post p-12 of the feed "Notes" with (RFC-4 "What is republished"). */
+const BOB_LINE = '<p class="without-extension-source-inreplyto">In reply to <a href="https://bob.example/c/c-17">https://bob.example/c/c-17</a></p>';
+const LINE = '<p class="without-extension-source-inreplyto">In reply to <a href="' . ORIGIN . '/feed.json#p-12">Notes</a></p>';
+
 function comment(T $t, string $id = 'c-17', string $html = '<p>Agreed, but discovery is <strong>hard</strong>.</p>', string $p = 'p-12', array $more = []): string
 {
     $mine = ['id' => $id, 'authors' => [['name' => 'Bob']], 'url' => "https://bob.example/c/$id", 'content_html' => $html,
@@ -52,6 +56,17 @@ function post(T $t, string $id = 'p-12'): array
 {
     return array_values(array_filter(stored($t, '/feed.json')['items'], fn($i) => $i['id'] === $id))[0];
 }
+
+test('comment feeds: the "In reply to …" line is built as pups-feeds builds it, for every case, if it is checked out', function () {
+    $file = __DIR__ . '/../../lib/pups-feeds/test/reply-line-cases.json';
+    if (!is_file($file))
+        return;
+    foreach (json_decode(file_get_contents($file), true) as $c)
+        eq(\Pups\replyLine($c['target'], $c['title'], $c['url']), $c['expect'], $c['name']);
+    $line = \Pups\replyLine(ORIGIN . '/feed.json#p-12', 'Notes', null);
+    eq(preg_replace(\Pups\REPLY_LINE, '', $line . '<p>Agreed.</p>'), '<p>Agreed.</p>', 'replaced, never added twice');
+    eq(preg_replace(\Pups\REPLY_LINE, '', '<p>Agreed.</p>' . $line), '<p>Agreed.</p>' . $line, 'only at the start');
+});
 
 test('comment feeds: posts carry _source.comments while the feed takes comments here', function () {
     [$t, $tok] = commentSetup();
@@ -102,7 +117,7 @@ test('comment feeds: Publish Comment publishes the comment, counts it, and tells
     eq($t->get($status)->json(), ['status' => 'success', 'pubDate' => $item['_inbox']['postDate'], 'pubUrl' => $address, 'guid' => $item['id']]);
     $feed = stored($t, '/feed/comments/0.json');
     eq([$feed['title'], $feed['feed_url'], $feed['home_page_url']], ['Comments on “Is RSS the better social network?”', ORIGIN . '/feed/comments/0.json', ORIGIN . '/']);
-    eq($feed['items'], [['id' => $item['id'], 'url' => 'https://bob.example/c/c-17', 'content_html' => '<p>Agreed, but discovery is <strong>hard</strong>.</p>',
+    eq($feed['items'], [['id' => $item['id'], 'url' => 'https://bob.example/c/c-17', 'content_html' => LINE . '<p>Agreed, but discovery is <strong>hard</strong>.</p>',
         'date_published' => $item['_inbox']['postDate'], 'authors' => [['name' => 'Bob']],
         '_source' => ['about' => 'https://github.com/bigwide-net/RFCs/blob/main/RFC-1-Source-for-JSON-Feeds.md', 'inReplyTo' => ['value' => ORIGIN . '/feed.json#p-12',
             'feedUrl' => ORIGIN . '/feed.json', 'feedTitle' => 'Notes'], 'accounts' => ['socialspec' => '@bob.example'], 'comments' => ['count' => 0, 'total' => 0]]]], 'open for replies');
@@ -131,7 +146,7 @@ test('comment feeds: Publish Comment publishes the comment, counts it, and tells
     contains(stored($t, '/feed/comments/0.json')['items'][1]['content_html'], 'but discovery');
     inboxAction($t, $edit['id'], 'approve');
     $c = stored($t, '/feed/comments/0.json')['items'][1];
-    eq([$c['content_html'], $c['date_published'], isset($c['date_modified'])], ['<p>Agreed, discovery is hard.</p>', $item['_inbox']['postDate'], true]);
+    eq([$c['content_html'], $c['date_published'], isset($c['date_modified'])], [LINE . '<p>Agreed, discovery is hard.</p>', $item['_inbox']['postDate'], true]);
     eq(post($t)['_source']['comments']['count'], 2);
 
     // Sent again unchanged: nothing to approve.
@@ -148,6 +163,18 @@ test('comment feeds: Publish Comment publishes the comment, counts it, and tells
     // A deleted post takes its comments along.
     eq(postTo($t, $tok, ['id' => 'p-12', '_pups' => ['delete' => true]])->status, 200);
     eq($t->ctx->files->stat('/feed/comments/0.json'), null);
+});
+
+test('comment feeds: the "In reply to …" line of a submission is removed (RFC-1 fallback HTML), and the published comment starts with its own', function () {
+    [$t, $tok] = commentSetup();
+    postTo($t, $tok, ['id' => 'p-12', 'content_text' => 'I think so.']);
+    comment($t, 'c-17', '<p class="without-extension-source-inreplyto">In reply to <a href="' . ORIGIN . '/feed.json#p-12">Alice</a></p><p>Agreed.</p>');
+    $item = inbox($t)['items'][0];
+    ok(!str_contains($item['content_html'], 'In reply to'), 'not in the inbox');
+    ok(str_starts_with($item['content_html'], '<p>Agreed.</p><p class="without-extension-actions">'), 'the comment, then the inbox\'s fallback');
+    eq(inboxAction($t, $item['id'], 'approve')->status, 200);
+    $published = stored($t, '/feed/comments/0.json')['items'][0];
+    eq([$published['content_html'], $published['_source']['inReplyTo']['value']], [LINE . '<p>Agreed.</p>', ORIGIN . '/feed.json#p-12']);
 });
 
 test('comment feeds: replies to comments, as deep as the policy allows, counted up to the post', function () {
@@ -251,12 +278,13 @@ test('comment feeds: the owner\'s own comments are published at once, never in t
     eq([inbox($t)['items'], $status['status']], [[], 'success'], 'not in the inbox');
     eq($status['pubUrl'], ORIGIN . "/feed/comments/0/$bob.json#" . $status['guid']);
     $reply = stored($t, "/feed/comments/0/$bob.json")['items'][0];
-    eq([$reply['content_html'], $reply['authors']], ['<p>Thanks, Bob!</p>', [['name' => 'Alice']]]);
+    // A reply to a comment without a title: the line names the comment's link, and links to it.
+    eq([$reply['content_html'], $reply['authors']], [BOB_LINE . '<p>Thanks, Bob!</p>', [['name' => 'Alice']]]);
     eq(post($t)['_source']['comments']['total'], 2);
 
     // An edit is published at once, too.
     $mine('<p>Thanks a lot, Bob!</p>', ORIGIN . "/feed/comments/0.json#$bob");
-    eq([inbox($t)['items'], stored($t, "/feed/comments/0/$bob.json")['items'][0]['content_html']], [[], '<p>Thanks a lot, Bob!</p>']);
+    eq([inbox($t)['items'], stored($t, "/feed/comments/0/$bob.json")['items'][0]['content_html']], [[], BOB_LINE . '<p>Thanks a lot, Bob!</p>']);
 
     // A feed that only delivers comments: nothing to publish, and nothing for the inbox.
     [$u, $tok] = commentSetup([], 'no');

@@ -58,6 +58,14 @@ describe('view', () => {
         expect(result.feed?.name).toBeUndefined();
     });
 
+    it('shows what a reply answers in the byline, and leaves out its "In reply to …" fallback (RFC-8)', () => {
+        const reply = {id: 'r1', _source: {inReplyTo: {value: 'https://alice.example/p/1', feedTitle: 'Alice'}},
+            content_html: '<p class="without-extension-source-inreplyto">In reply to <a href="https://alice.example/p/1">Alice</a></p><p>Agreed.</p>'};
+        const {app} = render(site({feeds: [feed(undefined, [reply])]}), {page: 'feed'});
+        expect(app.querySelector('#r1 .postInReplyTo')?.textContent).toBe('In reply to Alice');
+        expect(app.querySelector('#r1 .postBody')?.innerHTML).toBe('<p>Agreed.</p>');
+    });
+
     it('follows the sites on Following with the follow dialog, and offers the OPML', () => {
         const following = [{name: 'Alice', handle: '@alice.example', host: 'alice.example', feedUrl: 'https://alice.example/feed.xml', siteUrl: 'https://alice.example/'},
             {name: 'Dave', handle: '@dave.example', host: 'dave.example', siteUrl: 'https://dave.example/'}];

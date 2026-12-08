@@ -58,7 +58,8 @@ export const refusal = (e: unknown): { status: number; code: string; message: st
  * keeps it (RFC-5 Comment HTML) and the Markdown it came from, the author's name, link and verified account, its date, `_source.inReplyTo`,
  * and `_commenting.notifyReplies` if its author opted out of reply mentions. Its id is the guid of the
  * submission. With `republish: "summary"` (`mode`, by default what the author agreed to), the content is an abstract: the
- * plain text, cut off after 150 characters, as `content_text`; `url` links to the full text.
+ * plain text, cut off after 150 characters, as `content_text`; `url` links to the full text. The server that publishes it adds
+ * the title of the feed to `inReplyTo` and the "In reply to …" line to the HTML (pups-feeds' publishComment()).
  */
 export function commentItem(item: InboxItem, mode?: string): Record<string, any> {
   const all = String(item.content_html ?? '')
@@ -79,6 +80,9 @@ export function commentItem(item: InboxItem, mode?: string): Record<string, any>
     ...item._commenting?.notifyReplies === false && { _commenting: { about: COMMENTING_ABOUT, notifyReplies: false } },
   }))
 }
+
+/** The "In reply to …" line that the server puts at the start of a published comment (RFC-4 "What is republished"). */
+const REPLY_LINE = /^<p class="without-extension-source-inreplyto">[\s\S]*?<\/p>/
 
 /** A JSON value with the keys of every object sorted, for comparing comments. */
 const canonical = (v: unknown): string => {
@@ -101,6 +105,8 @@ export function isSameComment(item: InboxItem, published: Record<string, any>, e
       if (rest._source.inReplyTo != undefined) rest._source.inReplyTo = replyRef(rest._source.inReplyTo)
       if (Object.keys(rest._source).every(k => k == 'about')) delete rest._source
     }
+    // And the "In reply to …" line at the start of its HTML (pups-feeds' replyLine()).
+    if (typeof rest.content_html == 'string') rest.content_html = rest.content_html.replace(REPLY_LINE, '')
     return canonical(rest)
   }
   return strip(commentItem(item)) == strip(published)

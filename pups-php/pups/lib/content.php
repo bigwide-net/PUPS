@@ -44,16 +44,18 @@ function normalizeSpace(string $s): string
 }
 
 /**
- * Whether an element is RFC-9's fallback HTML for feed actions (`class="without-extension-actions"`,
- * RFC-8): links to the actions of the system a post comes from. They are no part of the post, and
- * only that system's own actions, so a received post is shown and published without them.
+ * Whether an element is fallback HTML (RFC-8) that a received post is shown and published without, with all it
+ * contains: that of feed actions (RFC-9, `without-extension-actions`), links to the actions of the system the post
+ * comes from, which are no part of the post and only that system's own; and the "In reply to …" line (RFC-1,
+ * `without-extension-source-inreplyto`), as the receiver knows what the post answers (RFC-4 "What is republished").
+ * Other fallbacks stay.
  */
-function isActionsFallback(?string $className): bool
+function isRemovedFallback(?string $className): bool
 {
-    return $className !== null && preg_match('/(?:^|\s)without-extension-actions(?:\s|$)/', $className) === 1;
+    return $className !== null && preg_match('/(?:^|\s)without-extension-(?:actions|source-inreplyto)(?:\s|$)/', $className) === 1;
 }
 
-/** The visible text of HTML, without RFC-9's action fallbacks. `skipCode` leaves out `code` and `pre`, as handles there don't count. */
+/** The visible text of HTML, without the fallbacks of isRemovedFallback(). `skipCode` leaves out `code` and `pre`, as handles there don't count. */
 function visibleText(string $html, bool $skipCode = false): string
 {
     $body = htmlBody($html);
@@ -66,7 +68,7 @@ function visibleText(string $html, bool $skipCode = false): string
                 $out .= $c->data;
             elseif ($c instanceof \DOMElement) {
                 $tag = strtolower($c->tagName);
-                if (isActionsFallback($c->getAttribute('class')))
+                if (isRemovedFallback($c->getAttribute('class')))
                     continue;
                 $block = in_array($tag, BLOCK_TAGS, true);
                 $out .= $block ? ' ' : '';

@@ -142,6 +142,9 @@ function isSameComment(array $inboxItem, \stdClass $published, bool $exceptNotif
         // The server adds the feed and its title to the target when it publishes (setInReplyTo()).
         if (isset($c->_source->inReplyTo))
             $c->_source->inReplyTo = replyRef($c->_source->inReplyTo);
+        // And the "In reply to …" line at the start of its HTML.
+        if (is_string($c->content_html ?? null))
+            $c->content_html = preg_replace(REPLY_LINE, '', $c->content_html);
         if ($exceptNotify)
             unset($c->_commenting);
         setComments($c, null);
@@ -215,11 +218,30 @@ function commentItem(array $inboxItem, ?string $mode = null): \stdClass
     ], fn($v) => $v !== null), FEED_JSON), false);
 }
 
+/** The "In reply to …" line at the start of a published comment's HTML (RFC-1 "Fallback HTML", RFC-8). */
+const REPLY_LINE = '#^<p class="without-extension-source-inreplyto">.*?</p>#s';
+
+/**
+ * The "In reply to …" line for readers without `inReplyTo` (RFC-4 "What is republished", RFC-1
+ * "Fallback HTML"): the title of what a comment answers as the link text, else the link itself; the
+ * link goes to the answered post's or comment's `url` if it has one, else to the target. A post in a
+ * group, whose target has no `#id`, answers no one.
+ */
+function replyLine(string $target, ?string $title, mixed $url): ?string
+{
+    if (splitRef($target)[1] === null)
+        return null;
+    $href = is_string($url) && preg_match('#^https?://\S+$#i', $url) ? $url : $target;
+    return '<p class="without-extension-source-inreplyto">In reply to <a href="' . commentEscape($href) . '">' . commentEscape($title ?? $href) . '</a></p>';
+}
+
 /**
  * Turns the target in a comment's `_source.inReplyTo` into RFC-1's object form, with the feed that
  * holds what it answers (the target without its `#id`) and a title, which a reader shows as "In reply
  * to …": for a comment on a post, the title of the post's feed; for a reply, the title of the comment
- * it answers, if it has one, else none, so that the reader names it.
+ * it answers, if it has one, else none, so that the reader names it. The comment's HTML, already
+ * normalized as Comment HTML, then starts with the line for readers without `inReplyTo`
+ * (replyLine()), replacing one it has; the Markdown and the plain text of an abstract get none.
  */
 function setInReplyTo(\stdClass $comment, array $thread): void
 {
@@ -229,6 +251,8 @@ function setInReplyTo(\stdClass $comment, array $thread): void
     $named = $thread['depth'] > 1 ? $thread['parent']->title ?? null : $thread['feed']->doc->title ?? null;
     $title = is_string($named) && $named !== '' ? $named : null;
     $comment->_source->inReplyTo = (object) (['value' => $target, 'feedUrl' => splitRef($target)[0]] + ($title !== null ? ['feedTitle' => $title] : []));
+    if (is_string($comment->content_html ?? null))
+        $comment->content_html = (replyLine($target, $title, $thread['parent']->url ?? null) ?? '') . preg_replace(REPLY_LINE, '', $comment->content_html);
 }
 
 /**

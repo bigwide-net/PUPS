@@ -122,7 +122,7 @@ describe('kept feeds', () => {
     const approve = await call(inbox._actions.templates.approve.action.replace('{id}', item.id), { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
     const address = `${ORIGIN}/feed/talk/comments/0.json#${item.id}`
     expect([approve.status, (await approve.json() as any).actions[0].url]).toEqual([200, address])
-    expect((await stored('/feed/talk/comments/0.json')).items.map((i: any) => [i.id, i.content_html])).toEqual([[item.id, '<p>Agreed.</p>']])
+    expect((await stored('/feed/talk/comments/0.json')).items.map((i: any) => [i.id, i.content_html])).toEqual([[item.id, `<p class="without-extension-source-inreplyto">In reply to <a href="${ORIGIN}/p/feed/talk/post/0">Notes</a></p><p>Agreed.</p>`]])
     expect((await stored('/feed/talk.json')).items[0]._source.comments).toEqual({ feedUrl: `${ORIGIN}/feed/talk/comments/0.json`, count: 1, total: 1 })
     expect(await (await call(statusUrl)).json()).toMatchObject({ status: 'success', pubUrl: address })
     expect((await put('/feed/talk/comments/0.json', token, feedBody())).status).toBe(403)
@@ -164,7 +164,8 @@ describe('kept feeds', () => {
     await settle()
     const status = await (await call(res.headers.get('location')!)).json() as any
     expect([status.status, status.pubUrl]).toEqual(['success', `${ORIGIN}/feed/mod/comments/0.json#${status.guid}`])
-    expect((await stored('/feed/mod/comments/0.json')).items[0].content_html).toBe('<p>Well said.</p>')
+    expect((await stored('/feed/mod/comments/0.json')).items[0].content_html)
+      .toBe(`<p class="without-extension-source-inreplyto">In reply to <a href="${ORIGIN}/p/feed/mod/post/0">Notes</a></p><p>Well said.</p>`)
     expect(await (await apps({ show: '1' })).text()).toContain('Used today (UTC): 700 tokens.')
 
     // In the inbox as a reply; rejected on the fallback page, it leaves the site.

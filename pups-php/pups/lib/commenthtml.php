@@ -6,9 +6,9 @@ namespace Pups;
  * Comment HTML and Comment Markdown (RFC-5): the content of a comment, checked against the features of the feed's
  * policy and normalized. Markdown (preferred) is rendered by markdown.php, plain text becomes paragraphs; the HTML
  * is then checked with a strict tokenizer. A comment that breaks a rule is rejected with the first problem, never
- * repaired; only unknown attributes, and the fallback links to actions of the system it comes from (RFC-9,
- * `without-extension-actions`), are removed. A port of pups-inbox's comment-html.ts; both run the cases in
- * lib/pups-inbox/test/comment-html-cases.json.
+ * repaired; only unknown attributes, and the fallback HTML of feed actions (RFC-9, `without-extension-actions`) and
+ * of `inReplyTo` (RFC-1, `without-extension-source-inreplyto`), are removed. A port of pups-inbox's comment-html.ts;
+ * both run the cases in lib/pups-inbox/test/comment-html-cases.json.
  */
 
 /** The features of RFC-5, as boolean rules of an RFC-4 policy. */
@@ -85,15 +85,18 @@ function isCommentUrl(string $url): bool
 }
 
 /** The strict tokenizer: plain tags, comments (dropped) and text, nothing else. Tokens are [type, name or raw, attributes]. */
-function commentTokens(string $html): array
+function commentTokens(string $html, ?array &$spans = null): array
 {
+    $spans = [];
     $tokens = [];
     $pos = 0;
     $len = strlen($html);
     while ($pos < $len) {
         $lt = strpos($html, '<', $pos);
-        if ($lt === false || $lt > $pos)
+        if ($lt === false || $lt > $pos) {
             $tokens[] = ['text', substr($html, $pos, $lt === false ? null : $lt - $pos)];
+            $spans[] = [$pos, $lt === false ? $len : $lt];
+        }
         if ($lt === false)
             break;
         $rest = substr($html, $lt);
@@ -118,6 +121,7 @@ function commentTokens(string $html): array
         } else
             throw new CommentRefused('malformed-html', 'Malformed markup: “' . mb_substr($rest, 0, 30) . '”. A “<” that doesn\'t start a tag must be written as &lt;.');
         $pos = $lt + strlen($m[0]);
+        $spans[] = [$lt, $pos];
     }
     return $tokens;
 }
@@ -247,32 +251,63 @@ function commentSerialize(array $tokens): string
     }, $tokens)));
 }
 
-/**
- * Checks a comment (a post of feeds.php, or [markdown, html, text]) against RFC-5 and the policy's features and lengths.
- * Returns ['html' => normalized HTML, 'markdown' => the Markdown it came from or null, 'length' => of the visible text],
- * or ['code', 'text'] of the first problem. The first form present counts: Markdown, HTML, text.
- */
-/** Leaves out RFC-9's action fallbacks (see isActionsFallback()) with all they contain. */
-function commentWithoutActions(array $tokens): array
+/** Which tokens stay: not the fallbacks of actions and `inReplyTo` (see isRemovedFallback()), with all they contain. */
+function commentKeptTokens(array $tokens): array
 {
-    $out = [];
+    $keep = array_fill(0, count($tokens), true);
     for ($i = 0; $i < count($tokens); $i++) {
         $t = $tokens[$i];
-        if ($t[0] !== 'open' || in_array($t[1], COMMENT_VOID, true) || !isActionsFallback($t[2]['class'] ?? null)) {
-            $out[] = $t;
+        if ($t[0] !== 'open' || in_array($t[1], COMMENT_VOID, true) || !isRemovedFallback($t[2]['class'] ?? null))
             continue;
-        }
+        $keep[$i] = false;
         for ($depth = 1; $depth && ++$i < count($tokens);) {
             $u = $tokens[$i];
+            $keep[$i] = false;
             if ($u[0] === 'open' && !in_array($u[1], COMMENT_VOID, true))
                 $depth++;
             elseif ($u[0] === 'close')
                 $depth--;
         }
     }
-    return $out;
+    return $keep;
 }
 
+/** Leaves out the fallbacks of actions and `inReplyTo` with all they contain. */
+function commentWithoutFallbacks(array $tokens): array
+{
+    $keep = commentKeptTokens($tokens);
+    return array_values(array_filter($tokens, fn($i) => $keep[$i], ARRAY_FILTER_USE_KEY));
+}
+
+/**
+ * Submitted HTML without the fallbacks, whose length counts (RFC-4: they are removed before the
+ * length is checked). As it is if it has none, or can't be tokenized, which the checks after report.
+ */
+function commentCountedHtml(string $html): string
+{
+    if (!str_contains($html, 'without-extension-'))
+        return $html;
+    try {
+        $tokens = commentTokens($html, $spans);
+    } catch (CommentRefused) {
+        return $html;
+    }
+    $keep = commentKeptTokens($tokens);
+    $out = '';
+    $from = 0;
+    foreach ($spans as $i => [$start, $end])
+        if (!$keep[$i]) {
+            $out .= substr($html, $from, $start - $from);
+            $from = $end;
+        }
+    return trim($out . substr($html, $from));
+}
+
+/**
+ * Checks a comment (a post of feeds.php, or [markdown, html, text]) against RFC-5 and the policy's features and lengths.
+ * Returns ['html' => normalized HTML, 'markdown' => the Markdown it came from or null, 'length' => of the visible text],
+ * or ['code', 'text'] of the first problem. The first form present counts: Markdown, HTML, text.
+ */
 function commentContent(array $post, array $policy): array
 {
     $markdown = trim($post['markdown'] ?? '') !== '' ? $post['markdown'] : null;
@@ -280,10 +315,10 @@ function commentContent(array $post, array $policy): array
     $source = trim($markdown ?? $html ?? $post['text'] ?? '');
     if ($source === '')
         return ['code' => 'empty-content', 'text' => 'The comment is empty.'];
-    if (mb_strlen(scrub($source)) > $policy['maxLength'])
+    if (mb_strlen(scrub($markdown === null && $html !== null ? commentCountedHtml($source) : $source)) > $policy['maxLength'])
         return ['code' => 'too-long', 'text' => "The comment is longer than {$policy['maxLength']} characters."];
     try {
-        $tokens = commentValidate(commentWithoutActions(commentTokens($markdown !== null ? markdownHtml($markdown) : $html ?? textCommentHtml($source))), $policy);
+        $tokens = commentValidate(commentWithoutFallbacks(commentTokens($markdown !== null ? markdownHtml($markdown) : $html ?? textCommentHtml($source))), $policy);
         if ($policy['urlAutoLinking'] ?? false)
             $tokens = commentAutoLink($tokens);
         $length = mb_strlen(commentVisibleText($tokens));

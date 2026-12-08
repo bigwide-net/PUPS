@@ -1,14 +1,14 @@
 import { decodeHTMLStrict as decodeHTML } from 'entities'
 import MarkdownIt from 'markdown-it'
-import { isActionsFallback, wellFormed } from './content'
+import { isRemovedFallback, wellFormed } from './content'
 
 /**
  * Comment HTML and Comment Markdown (RFC-5): the content of a comment, checked against the features of the feed's
  * policy and normalized. Markdown (preferred) is rendered with markdown-it (CommonMark with tables and strikethrough,
  * raw HTML as text), plain text becomes paragraphs; the HTML is then checked with a strict tokenizer. A comment that
- * breaks a rule is rejected with the first problem, never repaired; only unknown attributes, and the fallback links to
- * actions of the system it comes from (RFC-9, `without-extension-actions`), are removed. pups-php's
- * commenthtml.php is a port.
+ * breaks a rule is rejected with the first problem, never repaired; only unknown attributes, and the fallback HTML of
+ * feed actions (RFC-9, `without-extension-actions`) and of `inReplyTo` (RFC-1, `without-extension-source-inreplyto`), are
+ * removed. pups-php's commenthtml.php is a port.
  */
 
 /** Escapes text and attribute values as RFC-5 normalizes them: `&`, `<`, `>` and `"`. */
@@ -86,13 +86,16 @@ const OPEN_TAG = /^<([a-zA-Z][a-zA-Z0-9]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"
 const CLOSE_TAG = /^<\/([a-zA-Z][a-zA-Z0-9]*)\s*>/
 const ATTRIBUTE = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
 
-/** The strict tokenizer: plain tags, comments (dropped) and text, nothing else. */
-function tokenize(html: string): Token[] {
+/** The strict tokenizer: plain tags, comments (dropped) and text, nothing else. `spans` gets where each token is in `html`. */
+function tokenize(html: string, spans: [number, number][] = []): Token[] {
   const tokens: Token[] = []
   let pos = 0
   while (pos < html.length) {
     const lt = html.indexOf('<', pos)
-    if (lt < 0 || lt > pos) tokens.push({ type: 'text', raw: html.slice(pos, lt < 0 ? undefined : lt) })
+    if (lt < 0 || lt > pos) {
+      tokens.push({ type: 'text', raw: html.slice(pos, lt < 0 ? undefined : lt) })
+      spans.push([pos, lt < 0 ? html.length : lt])
+    }
     if (lt < 0) break
     const rest = html.slice(lt)
     if (rest.startsWith('<!--')) {
@@ -112,26 +115,57 @@ function tokenize(html: string): Token[] {
       tokens.push({ type: 'open', name, attrs })
     } else refuse('malformed-html', `Malformed markup: “${rest.slice(0, 30)}”. A “<” that doesn't start a tag must be written as &lt;.`)
     pos = lt + (close ?? open)![0].length
+    spans.push([lt, pos])
   }
   return tokens
 }
 
-/** Leaves out RFC-9's action fallbacks (see isActionsFallback()) with all they contain. */
-function withoutActions(tokens: Token[]): Token[] {
-  const out: Token[] = []
+/** Which tokens stay: not the fallbacks of actions and `inReplyTo` (see isRemovedFallback()), with all they contain. */
+function keptTokens(tokens: Token[]): boolean[] {
+  const keep = tokens.map(() => true)
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i]!
-    if (t.type != 'open' || VOID.has(t.name) || !isActionsFallback(t.attrs.class)) {
-      out.push(t)
-      continue
-    }
+    if (t.type != 'open' || VOID.has(t.name) || !isRemovedFallback(t.attrs.class)) continue
+    keep[i] = false
     for (let depth = 1; depth && ++i < tokens.length;) {
       const u = tokens[i]!
+      keep[i] = false
       if (u.type == 'open' && !VOID.has(u.name)) depth++
       else if (u.type == 'close') depth--
     }
   }
-  return out
+  return keep
+}
+
+/** Leaves out the fallbacks of actions and `inReplyTo` with all they contain. */
+const withoutFallbacks = (tokens: Token[]) => {
+  const keep = keptTokens(tokens)
+  return tokens.filter((_, i) => keep[i])
+}
+
+/**
+ * Submitted HTML without the fallbacks, whose length counts (RFC-4: they are removed before the length is checked). As
+ * it is if it has none, or can't be tokenized, which the checks after report.
+ */
+function countedHtml(html: string): string {
+  if (!html.includes('without-extension-')) return html
+  const spans: [number, number][] = []
+  let tokens: Token[]
+  try {
+    tokens = tokenize(html, spans)
+  } catch (e) {
+    if (e instanceof Refused) return html
+    throw e
+  }
+  const keep = keptTokens(tokens)
+  let out = ''
+  let from = 0
+  spans.forEach(([start, end], i) => {
+    if (keep[i]) return
+    out += html.slice(from, start)
+    from = end
+  })
+  return (out + html.slice(from)).trim()
 }
 
 /** Checks the tokens against the features and the structure rules, and keeps only the known attributes. */
@@ -236,10 +270,10 @@ export function commentContent(c: CommentSource, policy: Features & { minLength:
   const html = c.html?.trim() ? c.html : undefined
   const source = (markdown ?? html ?? c.text ?? '').trim()
   if (!source) return { ok: false, code: 'empty-content', text: 'The comment is empty.' }
-  if ([...source].length > policy.maxLength)
+  if ([...markdown == undefined && html != undefined ? countedHtml(source) : source].length > policy.maxLength)
     return { ok: false, code: 'too-long', text: `The comment is longer than ${policy.maxLength} characters.` }
   try {
-    const checked = validate(withoutActions(tokenize(markdown != undefined ? markdownHtml(markdown) : html ?? textCommentHtml(source))), policy)
+    const checked = validate(withoutFallbacks(tokenize(markdown != undefined ? markdownHtml(markdown) : html ?? textCommentHtml(source))), policy)
     const tokens = policy.urlAutoLinking ? autoLink(checked) : checked
     const length = [...visible(tokens)].length
     if (!length && !tokens.some(t => t.type == 'open' && t.name == 'img')) return { ok: false, code: 'empty-content', text: 'The comment is empty.' }

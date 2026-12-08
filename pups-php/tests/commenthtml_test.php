@@ -53,7 +53,9 @@ test('comments: checked against the features of the policy (RFC-5); published wi
     eq($item['_source']['markdown'], $md);
     inboxAction($t, $item['id'], 'approve');
     $published = stored($t, '/feed/comments/0.json')['items'][0];
-    eq([$published['content_html'], $published['_source']['markdown']], [$html, $md], 'the normalized HTML and the Markdown, unchanged');
+    eq([$published['content_html'], $published['_source']['markdown']],
+        ['<p class="without-extension-source-inreplyto">In reply to <a href="' . ORIGIN . '/feed.json#p-12">Notes</a></p>' . $html, $md],
+        'the "In reply to …" line, the normalized HTML, and the Markdown, unchanged');
 
     // Images are off: rejected with the reason, and nothing reaches the inbox.
     $status = comment($t, 'c-2', '<p>Look: <img src="https://bob.example/cat.jpg" alt="cat"></p>');

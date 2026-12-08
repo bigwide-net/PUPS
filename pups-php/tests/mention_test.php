@@ -103,6 +103,8 @@ test('handles: found as RFC-11 describes, not in e-mail and fediverse addresses 
     eq(\Pups\visibleText('<p>Hi <a href="https://alice.pups.test/">@alice.pups.test</a></p><pre>@code.example</pre>', true), 'Hi @alice.pups.test');
     // RFC-9's action fallbacks are no part of the post.
     eq(\Pups\visibleText('<p>Vote!</p><p class="poll without-extension-actions"><a href="https://polls.example/p">Vote on the website</a></p>'), 'Vote!');
+    // Nor is the "In reply to …" line of a reply (RFC-1): a handle there mentions no one.
+    eq(\Pups\visibleText('<p class="without-extension-source-inreplyto">In reply to <a href="https://alice.pups.test/">@alice.pups.test</a></p><p>Agreed.</p>'), 'Agreed.');
 });
 
 test('mentions: a post that names the owner reaches the inbox, attributed and with Dismiss', function () {
@@ -226,7 +228,8 @@ test('replies: to the owner\'s items, also in archives, and to items republished
     serve($t, $group, [['id' => 'g1', 'content_text' => 'By Alice', '_source' => ['accounts' => ['socialspec' => '@alice.pups.test']]],
         ['id' => 'g2', 'content_text' => 'By someone else', '_source' => ['accounts' => ['socialspec' => '@x.example']]]], ['_submissions' => ['url' => 'https://rm.example/m']]);
     serve($t, 'https://plain.example/feed.json', [['id' => 'g1', 'content_text' => 'No submissions', '_source' => ['accounts' => ['socialspec' => '@alice.pups.test']]]]);
-    $replies = [['id' => 'r1', 'content_text' => 'Re', '_source' => ['inReplyTo' => ORIGIN . '/feed.json#p-12']],
+    $replies = [['id' => 'r1', 'content_html' => '<p class="without-extension-source-inreplyto">In reply to <a href="' . ORIGIN . '/feed.json#p-12">Alice</a></p><p>Re</p>',
+            '_source' => ['inReplyTo' => ORIGIN . '/feed.json#p-12']],
         ['id' => 'r2', 'content_text' => 'Re old', '_source' => ['inReplyTo' => ORIGIN . '/feed/feed.000000.json#p-1']],
         ['id' => 'r3', 'authors' => [['name' => 'Bob']], 'content_text' => 'Re group', '_source' => ['inReplyTo' => "$group#g1", 'accounts' => ['socialspec' => '@bob.example']]],
         ['id' => 'r4', 'content_text' => 'Re other', '_source' => ['inReplyTo' => "$group#g2"]],
@@ -252,6 +255,7 @@ test('replies: to the owner\'s items, also in archives, and to items republished
     eq($r3['_source']['accounts']['socialspec'], '@bob.example', 'stated by the server that republished it');
     $r1 = array_values(array_filter(inbox($t)['items'], fn($i) => $i['_inbox']['source'] === "$comments#r1"))[0];
     eq([$r3['_actions']['actions'][0]['text'], $r1['_actions']['actions'][0]['text']], ['Reply from @bob.example.', 'Reply from rm.example.'], 'the host without a verified account');
+    ok(str_starts_with($r1['content_html'], '<p>Re</p><p class="without-extension-actions">'), 'the excerpt leaves out the "In reply to …" line');
 });
 
 test('replies: to the owner\'s comments in RFC-7 comment feeds, whose feed file has the submissions', function () {
