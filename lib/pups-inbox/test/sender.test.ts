@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { commentEndpoint, MENTION_REL, parseFeed, processQueue, RETRY_MS } from '../src'
+import { commentEndpoint, feedSubmissions, loadFeed, MENTION_REL, mentionEndpointOf, parseFeed, processQueue, RETRY_MS } from '../src'
 import { setupComments } from './comments-setup'
-import { COMMENTS, type WebDoc, feedDoc, inbox, ORIGIN, webmention } from './helpers'
+import { COMMENTS, type WebDoc, feedDoc, inbox, ORIGIN, testReceiver, webmention } from './helpers'
 
 /** host-meta.json with a mention endpoint, and the endpoint answering `status`. */
 const mentionable = (web: Map<string, WebDoc>, host: string, status = 202) => {
@@ -145,5 +145,28 @@ describe('notifyReplies in author feeds', () => {
     const rss = `<rss version="2.0" xmlns:rm="https://rssmention.bigwide.net/"><channel><title>T</title>
       <item><guid>a</guid><rm:commenting><rm:notifyReplies>false</rm:notifyReplies></rm:commenting></item><item><guid>b</guid></item></channel></rss>`
     expect(parseFeed(rss)!.items.map(i => [i.notifyReplies, i.allowComments])).toEqual([[false, true], [undefined, true]])
+  })
+})
+
+describe('the helpers for other senders', () => {
+  it('mentionEndpointOf finds and remembers a domain\'s endpoint', async () => {
+    const { r, web, fetched } = await testReceiver()
+    mentionable(web, 'bob.example')
+    expect(await mentionEndpointOf(r, 'bob.example')).toBe('https://bob.example/mention')
+    expect(await mentionEndpointOf(r, 'bob.example')).toBe('https://bob.example/mention')
+    expect(fetched.filter(u => u.endsWith('/host-meta.json'))).toHaveLength(1)
+    expect(await mentionEndpointOf(r, 'nobody.example')).toBeUndefined()
+  })
+
+  it('feedSubmissions follows a comment feed to the feed with _submissions', async () => {
+    const { r, web } = await testReceiver()
+    const subs = { url: 'https://board.example/comment' }
+    web.set('https://board.example/posts.json', feedDoc([{ id: 'p-1', content_text: 'A post' }], { _submissions: subs }))
+    web.set('https://board.example/comments/p-1.json', feedDoc([{ id: 'c-1', content_text: 'A comment' }],
+      { _pups: { inReplyTo: 'https://board.example/posts.json#p-1' } }))
+    expect(await feedSubmissions(r.feeds, await loadFeed(r.feeds, 'https://board.example/posts.json'))).toEqual(subs)
+    expect(await feedSubmissions(r.feeds, await loadFeed(r.feeds, 'https://board.example/comments/p-1.json'))).toEqual(subs)
+    web.set('https://other.example/feed.json', feedDoc([{ id: 'x' }]))
+    expect(await feedSubmissions(r.feeds, await loadFeed(r.feeds, 'https://other.example/feed.json'))).toBeUndefined()
   })
 })

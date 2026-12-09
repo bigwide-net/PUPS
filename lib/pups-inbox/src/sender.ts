@@ -74,7 +74,7 @@ export async function queueMentions(r: Receiver, changes: CommentChange[]) {
  * A domain's mention endpoint (RFC-11 "Discovery"): the first link with the relation in its host-meta.json, fetched over
  * HTTPS and from the domain itself. Remembered for an hour, as is a domain without one, in the status store.
  */
-async function endpointOf(r: Receiver, host: string): Promise<string | undefined> {
+export async function mentionEndpointOf(r: Pick<Receiver, 'feeds' | 'statuses' | 'now'>, host: string): Promise<string | undefined> {
   const key = `d-${await refId(host)}`
   const known = await r.statuses.get(key)
   if (known) return str(known.endpoint)
@@ -96,7 +96,7 @@ async function endpointOf(r: Receiver, host: string): Promise<string | undefined
 /** Sends a queued mention (RFC-11 "Request"). Returns whether to try again later: after a network error, a 5xx or a 429. */
 export async function processSend(r: Receiver, { source, target, host }: Job): Promise<boolean> {
   const log = (result: string, extra: Record<string, unknown> = {}) => r.log(`send.${result}`, { source, target, host, ...extra })
-  const endpoint = await endpointOf(r, host!)
+  const endpoint = await mentionEndpointOf(r, host!)
   if (!endpoint) return log('no-endpoint'), false
   try {
     await r.feeds.checkUrl?.(endpoint)

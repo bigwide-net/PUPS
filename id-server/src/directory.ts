@@ -1,0 +1,94 @@
+import type { Config } from './config'
+
+/** The directory in D1 (migrations/): one row per id, kept after deletion. Only the API reads it. */
+export interface UserRow {
+  host: string
+  name: string
+  domain: string
+  user_id: string
+  display_name: string
+  description: string
+  created_at: number
+  deleted_at: number | null
+  renamed_at: number | null
+  /** On the row of a renamed id's old name: the host it moved to. */
+  moved_to: string | null
+}
+
+export type NewUser = Pick<UserRow, 'host' | 'name' | 'domain' | 'user_id' | 'display_name' | 'description' | 'created_at'>
+
+export const userById = (db: D1Database, userId: string) =>
+  db.prepare('SELECT * FROM users WHERE user_id = ? AND deleted_at IS NULL').bind(userId).first<UserRow>()
+
+/** Whether a host is taken: by an id, or by a deleted one whose name isn't released yet. */
+export async function isTaken(db: D1Database, host: string, c: Config, now = Date.now()): Promise<boolean> {
+  const row = await db.prepare('SELECT deleted_at FROM users WHERE host = ?').bind(host).first<{ deleted_at: number | null }>()
+  return !!row && (row.deleted_at == null || !c.nameReleaseMs || row.deleted_at + c.nameReleaseMs > now)
+}
+
+/**
+ * Adds an id, replacing the row of a deleted id with the same, released name. Returns what kept it from being added:
+ * the host is taken, or the user has an id already. Both are unique constraints, so that a race can't add two.
+ */
+export async function insertUser(db: D1Database, u: NewUser): Promise<'name_taken' | 'user_exists' | undefined> {
+  try {
+    await db.batch([
+      db.prepare('DELETE FROM users WHERE host = ? AND deleted_at IS NOT NULL').bind(u.host),
+      db.prepare('INSERT INTO users (host, name, domain, user_id, display_name, description, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind(u.host, u.name, u.domain, u.user_id, u.display_name, u.description, u.created_at),
+    ])
+  } catch (e) {
+    return uniqueViolation(e)
+  }
+}
+
+/** Which unique constraint an error broke; rethrows any other error. */
+function uniqueViolation(e: unknown): 'name_taken' | 'user_exists' {
+  const message = String((e as Error).message)
+  if (!message.includes('UNIQUE')) throw e
+  return message.includes('users.host') ? 'name_taken' : 'user_exists'
+}
+
+/** Renames an id: the old row becomes a deleted one that names the new host, the new one keeps the rest. Like insertUser. */
+export async function renameUser(db: D1Database, old: UserRow, u: NewUser & { renamed_at: number }): Promise<'name_taken' | 'user_exists' | undefined> {
+  try {
+    await db.batch([
+      db.prepare('UPDATE users SET deleted_at = ?, moved_to = ? WHERE host = ? AND deleted_at IS NULL').bind(u.renamed_at, u.host, old.host),
+      db.prepare('DELETE FROM users WHERE host = ? AND deleted_at IS NOT NULL').bind(u.host),
+      db.prepare(`INSERT INTO users (host, name, domain, user_id, display_name, description, created_at, renamed_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(u.host, u.name, u.domain, u.user_id, u.display_name, u.description, u.created_at, u.renamed_at),
+    ])
+  } catch (e) {
+    return uniqueViolation(e)
+  }
+}
+
+export const updateUser = (db: D1Database, userId: string, displayName: string, description: string) =>
+  db.prepare('UPDATE users SET display_name = ?, description = ? WHERE user_id = ? AND deleted_at IS NULL RETURNING *')
+    .bind(displayName, description, userId).first<UserRow>()
+
+/** Marks an id as deleted. Returns its host, or undefined if the user has none. */
+export const deleteUser = async (db: D1Database, userId: string, now = Date.now()) =>
+  (await db.prepare('UPDATE users SET deleted_at = ? WHERE user_id = ? AND deleted_at IS NULL RETURNING host')
+    .bind(now, userId).first<{ host: string }>())?.host
+
+// --- Name moderation (names.ts) ------------------------------------------------------------
+
+export const verdictOf = (db: D1Database, name: string) =>
+  db.prepare('SELECT allowed, category, reason FROM name_verdicts WHERE name = ?').bind(name).first<{ allowed: number; category: string; reason: string }>()
+
+export const putVerdict = (db: D1Database, name: string, v: { allowed: boolean; category: string; reason: string }, model: string, now = Date.now()) =>
+  db.prepare(`INSERT INTO name_verdicts (name, allowed, category, reason, model, checked_at) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT (name) DO UPDATE SET allowed = excluded.allowed, category = excluded.category, reason = excluded.reason,
+    model = excluded.model, checked_at = excluded.checked_at`).bind(name, v.allowed ? 1 : 0, v.category, v.reason, model, now).run()
+
+/** Counts a name rating for the user and for all users ('*') on a UTC day. Returns both counts, this one included. */
+export async function countCheck(db: D1Database, userId: string, day: string): Promise<[number, number]> {
+  const count = (id: string) => db.prepare(`INSERT INTO name_checks (user_id, day, count) VALUES (?, ?, 1)
+    ON CONFLICT (user_id, day) DO UPDATE SET count = count + 1 RETURNING count`).bind(id, day)
+  const [mine, all] = await db.batch<{ count: number }>([count(userId), count('*')])
+  return [mine!.results[0]!.count, all!.results[0]!.count]
+}
+
+/** Drops the counts of days before `day`. */
+export const pruneChecks = (db: D1Database, day: string) => db.prepare('DELETE FROM name_checks WHERE day < ?').bind(day).run()

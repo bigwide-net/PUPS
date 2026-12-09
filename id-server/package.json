@@ -1,0 +1,28 @@
+{
+  "name": "id-server",
+  "version": "0.1.0",
+  "description": "Minimal ids for Downread users: posting to other sites (RFC-4, RFC-11) and an inbox (RFC-12), on Cloudflare Workers",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "migrate": "wrangler d1 migrations apply id-directory --remote"
+  },
+  "dependencies": {
+    "pups-inbox": "file:../lib/pups-inbox",
+    "pups-ui": "file:../lib/pups-ui"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.8.2",
+    "@cloudflare/workers-types": "^5.20261113.1",
+    "@vitest/runner": "4.1",
+    "@vitest/snapshot": "4.1",
+    "typescript": "^7.0.2",
+    "vitest": "4.1",
+    "wrangler": "^4.162.0"
+  }
+}

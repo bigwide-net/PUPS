@@ -1,0 +1,58 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "id-server",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-11-01",
+	// global_fetch_strictly_public: fetch() refuses non-public addresses after DNS resolution. This is the SSRF
+	// protection for the documents that id-server fetches: target feeds, host-meta.json, the sources of webmentions.
+	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+	"observability": { "enabled": true },
+	// Each domain in DOMAINS needs both routes, and proxied DNS records for "*" and the apex (which serves the API).
+	"routes": [
+		{ "pattern": "downread.net/*", "zone_name": "downread.net" },
+		{ "pattern": "*.downread.net/*", "zone_name": "downread.net" }
+	],
+	// The directory: which name belongs to which Downread user. Create it with
+	// `wrangler d1 create id-directory`, put its id here, and apply migrations/ with `npm run migrate`.
+	"d1_databases": [
+		{
+			"binding": "DIRECTORY",
+			"database_name": "id-directory",
+			"database_id": "00000000-0000-0000-0000-000000000000",
+			"migrations_dir": "migrations"
+		}
+	],
+	// One Durable Object per id (idFromName(host)): its profile, posts, inbox and webmention queue.
+	"durable_objects": { "bindings": [{ "name": "USERS", "class_name": "IdUser" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["IdUser"] }],
+	"vars": {
+		// The domains that ids are given out on, comma-separated: <name>.<domain>. The first is the default. The API is
+		// served at the apex of each, https://<domain>/api/v1/. Ids keep working as long as their domain stays listed.
+		"DOMAINS": "downread.net",
+		// How long a post is online, in hours.
+		"POST_TTL_HOURS": "6",
+		// How long the name of a deleted id stays taken, in days. 0: forever.
+		"NAME_RELEASE_DAYS": "0",
+		"NAME_MIN_LENGTH": "3",
+		"NAME_MAX_LENGTH": "30",
+		// Names nobody can register, comma-separated, in addition to the built-in list (src/names.ts).
+		"RESERVED_NAMES": "",
+		// The longest post, in characters of Markdown.
+		"MAX_POST_CHARS": "10000",
+		// Posts per id and hour. 0: unlimited.
+		"POSTS_PER_HOUR": "30",
+		// The language model that rates new names (adult, offensive, misleading), through an OpenAI-compatible API.
+		// Off without the secret NAME_MODERATION_API_KEY. Empty: OpenRouter and openai/gpt-5-nano.
+		"NAME_MODERATION_MODEL": "",
+		"NAME_MODERATION_ENDPOINT": "",
+		// Names the model rates per user and UTC day, and for all users together (0: unlimited). Known names cost nothing.
+		"NAME_CHECKS_PER_DAY": "10",
+		"NAME_CHECKS_PER_DAY_TOTAL": "2000",
+		// How often a user may rename their id, in days.
+		"RENAME_INTERVAL_DAYS": "28"
+	}
+	// Secrets (wrangler secret put):
+	// API_TOKENS: the tokens of the Downread backend, comma-separated (more than one for rotation).
+	// INBOX_SECRET: a random text of at least 32 characters; the capability keys of the inboxes' actions derive from it.
+	// NAME_MODERATION_API_KEY: the API key for the language model that rates names (OpenRouter by default).
+}

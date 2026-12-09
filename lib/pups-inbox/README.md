@@ -18,6 +18,7 @@ The built-in **receiver** of the Personal Upload Server: it takes what other sit
 | --- | --- |
 | [pups-cloudflare](../../pups-cloudflare) | Inbox in R2 with conditional writes; queue and status pages in the Durable Object; the queue checked with `ctx.waitUntil()`. |
 | [pups-bunny](../../pups-bunny) | Inbox, queue and status pages as files in Bunny Storage; a DNS check before each fetch; the queue checked with `Bunny.v1.waitUntil()`. |
+| [id-server](../../id-server) | One receiver per id (`<name>.downread.net`), in its Durable Object; mentions only. Also uses `commentContent` for its users' posts, and `mentionEndpointOf` and `feedSubmissions` to deliver them. |
 
 [pups-php](../../pups-php) has its own implementation, which this package follows. The pages come from [pups-ui](../pups-ui).
 

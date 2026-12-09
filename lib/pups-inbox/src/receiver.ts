@@ -439,14 +439,14 @@ async function replyTargetsOwner(r: Receiver, post: Post, feed: Feed, target: st
   // Republished for the owner: the item carries the owner's account, in a feed with submissions.
   if (accountHost(t.item.account) != r.ownerHost) return false
   try {
-    return await republishedFeedSubmissions(r, t.feed) != undefined
+    return await feedSubmissions(r.feeds, t.feed) != undefined
   } catch (e) {
     if (!(e instanceof FetchError)) throw e
     return e.gone ? false : undefined
   }
 }
 
-/** How many feeds republishedFeedSubmissions follows: comment feeds up to the deepest reply, an archive, the feed file. */
+/** How many feeds feedSubmissions follows: comment feeds up to the deepest reply, an archive, the feed file. */
 const MAX_FEED_HOPS = 13
 
 /**
@@ -455,7 +455,7 @@ const MAX_FEED_HOPS = 13
  * the feed it belongs to, found by following `_pups.inReplyTo` (a post in the feed file or an archive, or a comment
  * in the comment feed one level up). Only on the same host. Undefined if there are none.
  */
-async function republishedFeedSubmissions(r: Receiver, feed: Feed): Promise<Record<string, any> | undefined> {
+export async function feedSubmissions(src: FeedSource, feed: Feed): Promise<Record<string, any> | undefined> {
   const host = urlHost(feed.url)
   const seen = new Set<string>()
   for (let hop = 0; hop < MAX_FEED_HOPS; hop++) {
@@ -464,7 +464,7 @@ async function republishedFeedSubmissions(r: Receiver, feed: Feed): Promise<Reco
     if (ref == undefined) return feed.submissions
     const [next] = splitRef(resolveUrl(feed.url, ref))
     if (urlHost(next) != host || seen.has(next)) return
-    feed = await loadFeed(r.feeds, next)
+    feed = await loadFeed(src, next)
   }
 }
 

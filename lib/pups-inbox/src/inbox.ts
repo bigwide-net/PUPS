@@ -125,7 +125,7 @@ function pruneInbox(c: InboxContext, items: InboxItem[]): InboxItem[] {
 }
 
 /** The feed without items: what this server writes on every change. */
-function newInbox(c: InboxContext): InboxFeed {
+export function newInbox(c: InboxContext): InboxFeed {
   return {
     version: 'https://jsonfeed.org/version/1.1',
     title: 'Inbox',
