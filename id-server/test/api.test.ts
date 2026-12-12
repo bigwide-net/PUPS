@@ -29,8 +29,14 @@ describe('names', () => {
     expect(await check('www')).toMatchObject({ available: false, reason: 'reserved' })
     expect(await check('quick', '?domain=ids.example')).toMatchObject({ host: 'quick.ids.example', available: true })
     expect((await api('GET', '/names/quick?domain=evil.example')).status).toBe(400)
-    useVars({ RESERVED_NAMES: 'Quick' })
+    // Names that pose as staff or as the service, and patterns in RESERVED_NAMES.
+    for (const name of ['admin-tim', 'tim-admin', 'adminbob', 'downreadfan', 'tim-support', 'the-moderator-x', 'official-news'])
+      expect((await check(name)).reason, name).toBe('reserved')
+    for (const name of ['badminton', 'supporting', 'modest', 'timsupport']) expect((await check(name)).available, name).toBe(true)
+    useVars({ RESERVED_NAMES: 'Quick, team-*' })
     expect(await check('quick')).toMatchObject({ reason: 'reserved' })
+    expect(await check('team-blue')).toMatchObject({ reason: 'reserved' })
+    expect((await check('teams')).available).toBe(true)
     useVars()
   })
 })
@@ -55,7 +61,13 @@ describe('ids', () => {
     expect((await api('PATCH', '/users/u-1', { displayName: 'x'.repeat(101) })).status).toBe(400)
     const hm = await (await call('https://tim.downread.test/.well-known/host-meta.json')).json() as any
     expect(hm).toEqual({
-      links: [{ rel: 'https://bigwide.net/ns/mention', href: 'https://tim.downread.test/pups/mention' }],
+      links: [
+        { rel: 'https://bigwide.net/ns/mention', href: 'https://tim.downread.test/pups/mention' },
+        {
+          rel: 'https://bigwide.net/ns/identity-keys', type: 'application/jwk-set+json', href: 'https://tim.downread.test/pups/jwks.json',
+          properties: { 'https://bigwide.net/ns/issuer': 'https://tim.downread.test' },
+        },
+      ],
       properties: { 'https://bigwide.net/ns/name': 'Tim E.', 'https://bigwide.net/ns/summary': 'Reads a lot.' },
     })
 
@@ -79,6 +91,19 @@ describe('ids', () => {
     expect(r.status).toBe(201)
     expect((await (await call('https://released.downread.test/.well-known/host-meta.json')).json() as any).properties['https://bigwide.net/ns/name']).toBe('Someone else')
     useVars()
+  })
+
+  it('live in the jurisdiction of JURISDICTION', async () => {
+    // workerd has no jurisdictions, so this checks that the restricted namespace is the one that is used.
+    const asked: string[] = []
+    useVars({ JURISDICTION: ' EU ', USERS: { jurisdiction: (j: string) => (asked.push(j), (env as any).USERS) } } as any)
+    try {
+      expect((await register('u-20', 'european')).status).toBe(201)
+      expect((await call('https://european.downread.test/.well-known/host-meta.json')).status).toBe(200)
+    } finally {
+      useVars()
+    }
+    expect(asked).toEqual(['eu', 'eu'])
   })
 
   it('answer 404 for hosts that are no ids', async () => {

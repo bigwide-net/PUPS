@@ -82,13 +82,34 @@ export const putVerdict = (db: D1Database, name: string, v: { allowed: boolean; 
     ON CONFLICT (name) DO UPDATE SET allowed = excluded.allowed, category = excluded.category, reason = excluded.reason,
     model = excluded.model, checked_at = excluded.checked_at`).bind(name, v.allowed ? 1 : 0, v.category, v.reason, model, now).run()
 
-/** Counts a name rating for the user and for all users ('*') on a UTC day. Returns both counts, this one included. */
-export async function countCheck(db: D1Database, userId: string, day: string): Promise<[number, number]> {
-  const count = (id: string) => db.prepare(`INSERT INTO name_checks (user_id, day, count) VALUES (?, ?, 1)
-    ON CONFLICT (user_id, day) DO UPDATE SET count = count + 1 RETURNING count`).bind(id, day)
-  const [mine, all] = await db.batch<{ count: number }>([count(userId), count('*')])
-  return [mine!.results[0]!.count, all!.results[0]!.count]
+/** The profiles (name, display name, description) the model rated, by a hash of the texts (moderation.ts). */
+export const profileVerdictOf = (db: D1Database, key: string) =>
+  db.prepare('SELECT allowed, field, category, reason FROM profile_verdicts WHERE key = ?').bind(key)
+    .first<{ allowed: number; field: string; category: string; reason: string }>()
+
+export const putProfileVerdict = (db: D1Database, key: string, v: { allowed: boolean; field: string; category: string; reason: string }, model: string, now = Date.now()) =>
+  db.prepare(`INSERT INTO profile_verdicts (key, allowed, field, category, reason, model, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (key) DO UPDATE SET allowed = excluded.allowed, field = excluded.field, category = excluded.category,
+    reason = excluded.reason, model = excluded.model, checked_at = excluded.checked_at`)
+    .bind(key, v.allowed ? 1 : 0, v.field, v.category, v.reason, model, now).run()
+
+/** When the user had something rated since `since`, oldest first. */
+export const checksSince = async (db: D1Database, userId: string, since: number): Promise<number[]> =>
+  (await db.prepare('SELECT at FROM check_log WHERE user_id = ? AND at > ? ORDER BY at').bind(userId, since).all<{ at: number }>())
+    .results.map(r => r.at)
+
+/** Logs a rating of the user, and counts it for all users ('*') on the UTC day. Returns the count of all users, this one included. */
+export async function logCheck(db: D1Database, userId: string, now: number, day: string): Promise<number> {
+  const [, all] = await db.batch<{ count: number }>([
+    db.prepare('INSERT INTO check_log (user_id, at) VALUES (?, ?)').bind(userId, now),
+    db.prepare(`INSERT INTO name_checks (user_id, day, count) VALUES ('*', ?, 1)
+      ON CONFLICT (user_id, day) DO UPDATE SET count = count + 1 RETURNING count`).bind(day),
+  ])
+  return all!.results[0]!.count
 }
 
-/** Drops the counts of days before `day`. */
-export const pruneChecks = (db: D1Database, day: string) => db.prepare('DELETE FROM name_checks WHERE day < ?').bind(day).run()
+/** Drops the log entries before `since`, and the daily counts of days before `day`. */
+export const pruneChecks = (db: D1Database, since: number, day: string) => db.batch([
+  db.prepare('DELETE FROM check_log WHERE at < ?').bind(since),
+  db.prepare('DELETE FROM name_checks WHERE day < ?').bind(day),
+])

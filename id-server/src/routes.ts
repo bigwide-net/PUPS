@@ -1,5 +1,6 @@
+import { JWKS_PATH } from 'pups-ui'
 import { api } from './api'
-import { config, type Env } from './config'
+import { config, type Env, userOf } from './config'
 import { idOfHost, nameProblem } from './names'
 
 /**
@@ -11,7 +12,7 @@ const notFound = () => json({ error: 'not_found', message: 'Not found' }, 404)
 
 /** Paths of an id that other sites' scripts may use (CORS), and their methods. */
 function corsMethods(path: string): string | undefined {
-  if (path == '/.well-known/host-meta.json' || path.startsWith('/posts/')) return 'GET, HEAD, OPTIONS'
+  if (path == '/.well-known/host-meta.json' || path == JWKS_PATH || path.startsWith('/posts/')) return 'GET, HEAD, OPTIONS'
   if (path == '/pups/mention' || path == '/pups/inbox/action') return 'POST, OPTIONS'
 }
 
@@ -34,7 +35,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
         'access-control-max-age': '86400',
       },
     })
-  const res = await env.USERS.get(env.USERS.idFromName(host)).fetch(req)
+  const res = await userOf(env, host).fetch(req)
   if (!methods) return res
   const out = new Response(res.body, res)
   out.headers.set('access-control-allow-origin', '*')

@@ -101,7 +101,7 @@ test('untrusted input: rejects invisible characters in paths, scopes and host-me
     eq($t->hostMeta($tok, ['action' => 'set-property', 'property' => 'https://bigwide.net/ns/name', 'value' => 'Alice' . ch(0x202e)])->status, 400);
     eq($t->hostMeta($tok, ['action' => 'add', 'rel' => 'https://app.example/r' . ch(0x200b), 'href' => ORIGIN . '/appdata/app.example/a.json'])->status, 400);
     eq($t->hostMeta($tok, ['action' => 'add', 'rel' => 'https://app.example/r', 'href' => ORIGIN . '/appdata/app.example/a<b>.json'])->status, 201);
-    eq($t->get('/.well-known/host-meta.json')->json()['links'][1]['href'], ORIGIN . '/appdata/app.example/a%3Cb%3E.json');
+    eq($t->get('/.well-known/host-meta.json')->json()['links'][2]['href'], ORIGIN . '/appdata/app.example/a%3Cb%3E.json');
 });
 
 test('untrusted input: canonical hrefs', function () {
@@ -201,9 +201,14 @@ test('config: validates the origin, the base path and the well-known paths', fun
         ['https://bigwide.net/ns/webpup-hidden']);
     $images = parseWellKnown(null, ORIGIN)[5];
     eq([$images['path'], $images['urlProperties'], $images['singleRels']], ['/pups/images/', ['https://bigwide.net/ns/avatar', 'https://bigwide.net/ns/banner'], []]);
+    // The former rel of the pages counts as the new one.
+    eq(parseWellKnown([['path' => '/pups/pages/', 'rels' => ['https://bigwide.net/ns/webpup-pages', 'https://bigwide.net/ns/pages', 'r'],
+        'single_rels' => ['https://bigwide.net/ns/webpup-pages']]], ORIGIN)[0], ['path' => '/pups/pages/', 'url' => null,
+        'rels' => ['https://bigwide.net/ns/pages', 'r'], 'properties' => [], 'linkProperties' => [], 'singleRels' => ['https://bigwide.net/ns/pages'],
+        'urlProperties' => [], 'description' => null]);
     $pages = parseWellKnown(null, ORIGIN)[6];
     eq([$pages['path'], $pages['rels'], $pages['linkProperties'], $pages['urlProperties']],
-        ['/pups/pages/', ['https://bigwide.net/ns/webpup-pages'], ['https://bigwide.net/ns/webpup-hidden', 'https://bigwide.net/ns/webpup-homepage'], ['https://bigwide.net/ns/webpup-footer']]);
+        ['/pups/pages/', ['https://bigwide.net/ns/pages'], ['https://bigwide.net/ns/webpup-hidden', 'https://bigwide.net/ns/webpup-homepage'], ['https://bigwide.net/ns/webpup-footer']]);
 });
 
 test('source files contain no literal control or invisible characters', function () {

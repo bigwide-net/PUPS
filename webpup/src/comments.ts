@@ -4,6 +4,7 @@
 // on demand, from their own feed. postviewer parses and renders them (RSS, Atom and JSON Feed comment feeds).
 import { createCommentList, parseCommentsFeed } from '@lib/postviewer/src/comments';
 import { addHtml, newHtml } from '@lib/postviewer/src/dom';
+import { markImageBlocks } from '@lib/postviewer/src/image-blocks';
 import { icon } from '@lib/socialspec/src/icons';
 
 /** "1 comment", "3 comments"; just "Comments" when the feed gives no count. */
@@ -31,6 +32,7 @@ async function fill(box: HTMLElement, feedUrl: string, count?: number): Promise<
         box.replaceChildren(!comments.length && count
             ? newHtml('p', {class: 'wp-comments-note'}, 'The comments aren’t available right now.')
             : createCommentList(comments, feedUrl));
+        markImageBlocks(box);
         box.dataset.state = 'loaded';
     } catch (e) {
         console.warn(`webpup: ${feedUrl}:`, e);

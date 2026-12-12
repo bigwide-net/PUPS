@@ -46,7 +46,7 @@ test('folder installation: endpoints under the base path, discovery and well-kno
     eq($t->put('/pups/pups/pages/now.md', $tok, '# Now', ['content-type' => 'text/markdown'])->status, 201);
     eq($t->get('/pups/pups/pages/now.md')->text, '# Now');
     eq($t->req('POST', '/pups/pups/host-meta', ['authorization' => "Bearer $tok", 'content-type' => 'application/json'],
-        json_encode(['action' => 'add', 'rel' => 'https://bigwide.net/ns/webpup-pages', 'href' => ORIGIN . '/pups/pups/pages/now.md',
+        json_encode(['action' => 'add', 'rel' => 'https://bigwide.net/ns/pages', 'href' => ORIGIN . '/pups/pups/pages/now.md',
             'titles' => ['default' => 'Now']]))->status, 201);
 });
 

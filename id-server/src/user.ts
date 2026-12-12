@@ -3,18 +3,22 @@ import {
   commentContent, dismissItem, dismissPage, FEATURES, inboxActionEndpoint, inboxKey, isOwnEndpoint, type Job, mentionEndpoint, MENTION_REL,
   newInbox, processQueue, type Receiver, SEND_PREFIX, splitRef, type Status,
 } from 'pups-inbox'
-import { isCleanUrlString, sanitizeText } from 'pups-ui'
+import {
+  IDENTITY_LOG_MS, IDENTITY_TOKEN_TTL, identityLink, type IdentityUse, isAudience, isCleanUrlString, JWKS_PATH, jwksResponse, newSigningKey, READ_TOKEN_TTL,
+  sanitizeText, signIdentityToken, type SigningKey,
+} from 'pups-ui'
 import { config, type Config, type Env } from './config'
 import { deliver, type Delivery, fail, iso, postFeed, type PostInput, type Profile, queueNamed, type Result } from './post'
 import { route } from './routes'
 
 /**
  * One id: a Durable Object per host (idFromName(host)), with SQLite storage. It keeps the profile, the posts (their
- * feed while they are online, then a stub for 30 days), the inbox (pups-inbox, RFC-12) and the queue of webmentions to
- * check and to send. Its alarm takes posts offline and works through the queue.
+ * feed while they are online, then a stub for 30 days), the inbox (pups-inbox, RFC-12), the queue of webmentions to
+ * check and to send, and the key and the log of its identity tokens (RFC-10). Its alarm takes posts offline and works
+ * through the queue.
  *
  * The Worker calls it over RPC for the API, and passes it the requests for the id's host: host-meta.json, the posts,
- * the webmention endpoint and the inbox actions.
+ * the webmention endpoint, the inbox actions and the JWK Set.
  */
 
 /** After a post went offline, its stub (id and what it answers) lets replies that arrive later be verified. */
@@ -24,6 +28,14 @@ const JOBS_PER_RUN = 20
 const POST_PATH = /^\/posts\/([A-Za-z0-9_-]{16})$/
 
 export type PostLimits = Pick<Config, 'postTtlMs' | 'maxPostChars' | 'postsPerHour'>
+export type IdentityLimits = Pick<Config, 'identityClientId' | 'identityTokensPerMinute'>
+
+export interface IdentityTokenResult {
+  token: string
+  audience: string
+  read: boolean
+  expiresAt: string
+}
 
 export interface PostResult {
   url: string
@@ -64,7 +76,9 @@ export class IdUser extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS posts (id TEXT PRIMARY KEY, feed TEXT, in_reply_to TEXT, created_at INTEGER NOT NULL,
         expires_at INTEGER NOT NULL, keep_until INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS queue (key TEXT PRIMARY KEY, job TEXT NOT NULL, received_at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS statuses (id TEXT PRIMARY KEY, status TEXT NOT NULL, expires_at INTEGER NOT NULL);`)
+      CREATE TABLE IF NOT EXISTS statuses (id TEXT PRIMARY KEY, status TEXT NOT NULL, expires_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS identity_log (at INTEGER NOT NULL, audience TEXT NOT NULL, read INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS identity_log_at ON identity_log (at);`)
     this.ready = true
   }
 
@@ -119,7 +133,9 @@ export class IdUser extends DurableObject<Env> {
     if (!p) return
     const inbox = this.kvGet('inbox')
     this.kvSet('profile', JSON.stringify({ ...p, retired: true }))
-    this.one("DELETE FROM kv WHERE key IN ('inbox', 'inbox-version')")
+    // Its identity tokens end here too: without host-meta.json, no server finds the key any more.
+    this.one("DELETE FROM kv WHERE key IN ('inbox', 'inbox-version', 'identity-key')")
+    this.one('DELETE FROM identity_log')
     this.one('DELETE FROM queue WHERE substr(key, 1, length(?)) != ?', SEND_PREFIX, SEND_PREFIX)
     this.one('DELETE FROM posts WHERE feed IS NULL OR expires_at <= ?', Date.now())
     this.one('UPDATE posts SET keep_until = expires_at')
@@ -165,6 +181,48 @@ export class IdUser extends DurableObject<Env> {
     return { ok: true, value: { url, source, expiresAt: iso(now + c.postTtlMs), delivery: d.value } }
   }
 
+  // --- Identity tokens (RFC-10) ------------------------------------------------------------
+
+  private storedKey(): SigningKey | undefined {
+    const k = this.kvGet('identity-key')
+    return k ? JSON.parse(k) : undefined
+  }
+
+  /** The key that signs the id's identity tokens, made with the first token. It never leaves this object but to sign. */
+  private async signingKey(): Promise<SigningKey> {
+    const key = this.storedKey() ?? await newSigningKey()
+    // Another request may have made one meanwhile: the first one counts.
+    const stored = this.storedKey()
+    if (stored) return stored
+    this.kvSet('identity-key', JSON.stringify(key))
+    return key
+  }
+
+  /**
+   * An identity token: proves to `audience`, the origin of another site, that the user of this id acts there. With
+   * `read`, a read token, which lives a day and is good only for fetching feeds. Every token is logged for 30 days.
+   */
+  async identityToken(audience: string, read: boolean, c: IdentityLimits): Promise<Result<IdentityTokenResult>> {
+    const p = this.active()
+    if (!p) return fail(404, 'not_found', 'No such id')
+    if (!isAudience(audience)) return fail(400, 'invalid_audience', 'audience must be one https origin, such as https://polls.example.com, without a path')
+    const now = Date.now()
+    if (c.identityTokensPerMinute && Number(this.one('SELECT COUNT(*) AS n FROM identity_log WHERE at > ?', now - 60_000)?.n) >= c.identityTokensPerMinute)
+      return fail(429, 'too_many_tokens', `At most ${c.identityTokensPerMinute} identity tokens per minute`)
+    this.one('DELETE FROM identity_log WHERE at <= ?', now - IDENTITY_LOG_MS)
+    this.one('INSERT INTO identity_log (at, audience, read) VALUES (?, ?, ?)', now, audience, read ? 1 : 0)
+    const issuer = `https://${p.host}`
+    const token = await signIdentityToken(await this.signingKey(), { iss: issuer, sub: `${issuer}/`, aud: audience, client_id: c.identityClientId }, read, now)
+    return { ok: true, value: { token, audience, read, expiresAt: iso(now + (read ? READ_TOKEN_TTL : IDENTITY_TOKEN_TTL) * 1000) } }
+  }
+
+  /** Where the id acted, from the log: per audience, how often (`reads` of them read tokens) and when last, the latest first. */
+  identityUses(): IdentityUse[] {
+    this.schema()
+    return this.sql.exec(`SELECT audience, COUNT(*) AS count, SUM(read) AS reads, MAX(at) AS last FROM identity_log WHERE at > ?
+      GROUP BY audience ORDER BY last DESC, audience`, Date.now() - IDENTITY_LOG_MS).toArray() as unknown as IdentityUse[]
+  }
+
   /** The inbox (RFC-12), also before anything arrived. */
   async inbox(): Promise<Record<string, unknown> | undefined> {
     const p = this.active()
@@ -203,13 +261,18 @@ export class IdUser extends DurableObject<Env> {
     }
     if (path == '/pups/inbox/action') return inboxActionEndpoint(req, await this.receiver(p))
     if (path == '/pups/inbox/dismiss') return dismissPage(req, await this.receiver(p), p.host)
+    // Empty until the id got its first token: a key is made only for ids that use one.
+    if (path == JWKS_PATH) return jwksResponse(req.method, [this.storedKey()].filter(k => !!k))
     return notFound()
   }
 
-  /** host-meta.json: the webmention endpoint (RFC-11 "Discovery"), the name and the short description (RFC-6 "Site properties"). */
+  /**
+   * host-meta.json: the webmention endpoint (RFC-11 "Discovery"), the keys of the id's identity tokens with their
+   * issuer (RFC-10 "Announcing the keys"), the name and the short description (RFC-6 "Site properties").
+   */
   private hostMeta(p: Profile) {
     return {
-      links: [{ rel: MENTION_REL, href: `https://${p.host}/pups/mention` }],
+      links: [{ rel: MENTION_REL, href: `https://${p.host}/pups/mention` }, identityLink(`https://${p.host}`)],
       properties: { 'https://bigwide.net/ns/name': p.displayName, ...p.description && { 'https://bigwide.net/ns/summary': p.description } },
     }
   }
@@ -308,6 +371,7 @@ export class IdUser extends DurableObject<Env> {
     this.one('UPDATE posts SET feed = NULL WHERE feed IS NOT NULL AND expires_at <= ?', now)
     this.one('DELETE FROM posts WHERE keep_until <= ?', now)
     this.one('DELETE FROM statuses WHERE expires_at < ?', now)
+    this.one('DELETE FROM identity_log WHERE at <= ?', now - IDENTITY_LOG_MS)
     try {
       if (this.one('SELECT 1 AS x FROM queue LIMIT 1')) await processQueue(await this.receiver(p), { maxJobs: JOBS_PER_RUN })
     } catch (e) {

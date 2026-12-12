@@ -4,6 +4,7 @@
 // (lib/socialspec/src/view.ts), but every tab is a page with its own URL, and Posts is a full reader.
 import type { FollowFeed } from '@lib/follow/src/follow';
 import { addHtml, newHtml } from '@lib/postviewer/src/dom';
+import { markImageBlocks } from '@lib/postviewer/src/image-blocks';
 import { renderMarkdown } from '@lib/postviewer/src/markdown';
 import { icon, type IconName } from '@lib/socialspec/src/icons';
 import type { FollowEntry } from '@lib/socialspec/src/opml';
@@ -148,6 +149,7 @@ function markdownRoute(s: Site, url: URL): Route | undefined {
  *  them, also files that aren't registered, like /docs/intro.md. */
 export function siteMarkdown(s: Site, markdown: string, base: string): DocumentFragment {
     const fragment = renderMarkdown(markdown, base);
+    markImageBlocks(fragment);
     fragment.querySelectorAll<HTMLAnchorElement>('a[href]').forEach(a => {
         let url: URL;
         try {

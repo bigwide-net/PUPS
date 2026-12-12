@@ -29,27 +29,39 @@
 		// The domains that ids are given out on, comma-separated: <name>.<domain>. The first is the default. The API is
 		// served at the apex of each, https://<domain>/api/v1/. Ids keep working as long as their domain stays listed.
 		"DOMAINS": "downread.net",
+		// Where the ids' Durable Objects run and store their data: empty (anywhere), or a jurisdiction such as "eu".
+		// Set it before the first id is registered: a name is another object in each jurisdiction. Create the D1
+		// database in the same one (`wrangler d1 create id-directory --jurisdiction eu`). Not for `wrangler dev`:
+		// workerd has no jurisdictions.
+		"JURISDICTION": "",
 		// How long a post is online, in hours.
 		"POST_TTL_HOURS": "6",
 		// How long the name of a deleted id stays taken, in days. 0: forever.
 		"NAME_RELEASE_DAYS": "0",
 		"NAME_MIN_LENGTH": "3",
 		"NAME_MAX_LENGTH": "30",
-		// Names nobody can register, comma-separated, in addition to the built-in list (src/names.ts).
+		// Names nobody can register, comma-separated, in addition to the built-in lists (src/names.ts); `*` matches anything,
+		// e.g. "team-*".
 		"RESERVED_NAMES": "",
 		// The longest post, in characters of Markdown.
 		"MAX_POST_CHARS": "10000",
 		// Posts per id and hour. 0: unlimited.
 		"POSTS_PER_HOUR": "30",
-		// The language model that rates new names (adult, offensive, misleading), through an OpenAI-compatible API.
-		// Off without the secret NAME_MODERATION_API_KEY. Empty: OpenRouter and openai/gpt-5-nano.
+		// The language model that rates names and profiles (adult, offensive, misleading), through an OpenAI-compatible API.
+		// Off without the secret NAME_MODERATION_API_KEY. Empty: OpenRouter and openai/gpt-5.4-nano.
 		"NAME_MODERATION_MODEL": "",
 		"NAME_MODERATION_ENDPOINT": "",
-		// Names the model rates per user and UTC day, and for all users together (0: unlimited). Known names cost nothing.
-		"NAME_CHECKS_PER_DAY": "10",
+		// Ratings by the model (a name, or a whole profile) per user in any 24 hours. After them the user gets nothing
+		// checked, so nothing registered, renamed or changed, until the oldest is 24 hours old. Rules and texts rated
+		// before cost nothing. NAME_CHECKS_PER_DAY_TOTAL: for all users together per UTC day (0: unlimited).
+		"CHECKS_PER_USER": "5",
 		"NAME_CHECKS_PER_DAY_TOTAL": "2000",
 		// How often a user may rename their id, in days.
-		"RENAME_INTERVAL_DAYS": "28"
+		"RENAME_INTERVAL_DAYS": "28",
+		// Identity tokens (RFC-10): the app named in the tokens as `client_id` (empty: https://<first domain>/), and how
+		// many tokens an id gets per minute (0: unlimited).
+		"IDENTITY_CLIENT_ID": "",
+		"IDENTITY_TOKENS_PER_MINUTE": "60"
 	}
 	// Secrets (wrangler secret put):
 	// API_TOKENS: the tokens of the Downread backend, comma-separated (more than one for rotation).

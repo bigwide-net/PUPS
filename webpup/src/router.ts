@@ -11,7 +11,7 @@
 //   /p/page/imprint                                     /index.html?show=page&name=imprint
 //   /p/md/docs/intro.md                                 /index.html?show=md&path=/docs/intro.md
 //
-// Pages are the Markdown files registered in host-meta.json (rel https://bigwide.net/ns/webpup-pages),
+// Pages are the Markdown files registered in host-meta.json (rel https://bigwide.net/ns/pages),
 // named by their file name. Other Markdown files of the site that pages link to are shown by their path ("md").
 // The home page (/) is the main feed, or a Markdown page (webpup-config.json's homepage, or the page
 // marked in host-meta.json); then the main feed is /p/blog. The main feed (/feed.json) is "blog"; named feeds (/feed/<name>.json, RFC-7) are under "feed", so

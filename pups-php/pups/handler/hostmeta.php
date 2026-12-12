@@ -17,20 +17,115 @@ const MAX_TITLES = 20;
 /** host-meta.json may be edited by hand; larger files are neither read nor changed. */
 const MAX_HOST_META_BYTES = 1024 * 1024;
 
-/** Rels nobody may register through PUPS: discovery and identity relations. */
+/**
+ * Rels nobody may register through PUPS: discovery and identity relations. The link with IDENTITY_KEYS_REL names the
+ * keys that sign the owner's identity tokens (RFC-10): an app that could add one could sign in as the owner anywhere.
+ */
 const RESERVED_RELS = [
-    PUPS_REL, 'http://webfinger.net/rel/profile-page', 'http://webfinger.net/rel/avatar', 'me', 'self', 'lrdd',
+    PUPS_REL, IDENTITY_KEYS_REL, 'http://webfinger.net/rel/profile-page', 'http://webfinger.net/rel/avatar', 'me', 'self', 'lrdd',
     'authorization_endpoint', 'token_endpoint', 'indieauth-metadata', 'micropub', 'openid', 'openid2.provider',
     'http://openid.net/specs/connect/1.0/issuer',
 ];
 
-/** The generated host-meta.json: the PUPS link, and the mention link of the built-in receiver (RFC-11). */
+/** The link to the JWK Set, through which servers that check an identity token find the keys (RFC-10 "Announcing the keys"). */
+function identityLink(Config $c): object
+{
+    return (object) ['rel' => IDENTITY_KEYS_REL, 'type' => 'application/jwk-set+json', 'href' => $c->base . JWKS_PATH,
+        'properties' => (object) [ISSUER_PROP => $c->issuer]];
+}
+
+/**
+ * The generated host-meta.json: the profile type, the PUPS link, the link to the keys of the identity tokens (RFC-10),
+ * and the mention link of the built-in receiver (RFC-11).
+ */
 function defaultHostMeta(Config $c): object
 {
-    return (object) ['links' => [
-        (object) ['rel' => PUPS_REL, 'type' => 'application/json', 'href' => $c->configUrl],
-        ...($c->mentions ? [mentionLink($c)] : []),
-    ]];
+    return (object) [
+        ...($c->profileType !== null ? ['properties' => (object) [PROFILE_TYPE_PROP => $c->profileType]] : []),
+        'links' => [
+            (object) ['rel' => PUPS_REL, 'type' => 'application/json', 'href' => $c->configUrl],
+            ...($c->identityTokens ? [identityLink($c)] : []),
+            ...($c->mentions ? [mentionLink($c)] : []),
+        ],
+    ];
+}
+
+/**
+ * Adds the link to the keys of the identity tokens to a stored host-meta.json, once. A link with this rel that is there
+ * already stays, also one to another issuer, and if the owner removes the link later, it stays removed. Without a
+ * stored file, the generated one contains it (defaultHostMeta()).
+ */
+function ensureIdentityLink(Ctx $ctx): void
+{
+    $c = $ctx->config;
+    $marker = "$c->dataDir/identity-link.json";
+    if (!$c->identityTokens || is_file($marker))
+        return;
+    try {
+        modifyHostMeta($ctx, function (object $doc) use ($c) {
+            foreach ($doc->links ?? [] as $l)
+                if (is_object($l) && ($l->rel ?? null) === IDENTITY_KEYS_REL)
+                    return false;
+            $doc->links = [...($doc->links ?? []), identityLink($c)];
+            return true;
+        }, false);
+        writeAtomic($marker, json_encode(['href' => $c->base . JWKS_PATH, 'at' => gmdate('c')], JSON_FLAGS), 0644);
+    } catch (\Throwable $e) {
+        Log::event('host-meta.identity-link-failed', ['error' => $e->getMessage()]);
+    }
+}
+
+/**
+ * Sets the configured profile type in a stored host-meta.json, once per value of 'profile_type':
+ * if the owner changes it later, that stays until the setting changes. Without a stored file,
+ * the generated one contains it (defaultHostMeta()).
+ */
+function ensureProfileType(Ctx $ctx): void
+{
+    $c = $ctx->config;
+    $marker = "$c->dataDir/profile-type.json";
+    if ($c->profileType === null || (json_decode((string) @file_get_contents($marker), true)['type'] ?? null) === $c->profileType)
+        return;
+    try {
+        modifyHostMeta($ctx, function (object $doc) use ($c) {
+            $doc->properties ??= new \stdClass();
+            if (($doc->properties->{PROFILE_TYPE_PROP} ?? null) === $c->profileType)
+                return false;
+            $doc->properties->{PROFILE_TYPE_PROP} = $c->profileType;
+            return true;
+        }, false);
+        writeAtomic($marker, json_encode(['type' => $c->profileType, 'at' => gmdate('c')], JSON_FLAGS), 0644);
+    } catch (\Throwable $e) {
+        Log::event('host-meta.profile-type-failed', ['error' => $e->getMessage()]);
+    }
+}
+
+/** Gives the links of a stored host-meta.json with the former rel of the pages the new one, in their places, once. */
+function ensurePagesRel(Ctx $ctx): void
+{
+    $marker = "{$ctx->config->dataDir}/pages-rel.json";
+    if (is_file($marker))
+        return;
+    try {
+        modifyHostMeta($ctx, function (object $doc) {
+            $changed = false;
+            foreach ($doc->links ?? [] as $l)
+                if (is_object($l) && ($l->rel ?? null) === LEGACY_PAGES_REL) {
+                    $l->rel = PAGES_REL;
+                    $changed = true;
+                }
+            return $changed;
+        }, false);
+        writeAtomic($marker, json_encode(['rel' => PAGES_REL, 'at' => gmdate('c')], JSON_FLAGS), 0644);
+    } catch (\Throwable $e) {
+        Log::event('host-meta.pages-rel-failed', ['error' => $e->getMessage()]);
+    }
+}
+
+/** A link's rel, the former name of a relation as its new one (links not yet changed by ensurePagesRel()). */
+function linkRel(mixed $l): mixed
+{
+    return is_object($l) ? currentRel($l->rel ?? null) : null;
 }
 
 /** The stored host-meta.json: ['text', 'etag'], or null. */
@@ -218,13 +313,13 @@ function addLink(object $doc, array $body, array $grant, Config $c): bool
             throw new HttpError(403, 'rel_not_allowed', 'This rel is not allowed for this well-known path');
         if (in_array($rel, $entry['singleRels'], true))
             foreach ($doc->links as $l)
-                if (is_object($l) && ($l->rel ?? null) === $rel && ($l->href ?? null) !== $href)
+                if (linkRel($l) === $rel && ($l->href ?? null) !== $href)
                     throw new HttpError(409, 'conflict', 'This rel allows only one link, and one exists already');
     }
     $titles = linkTitles($body['titles'] ?? null);
     $props = linkProperties($body['properties'] ?? null, $entry['linkProperties'] ?? []);
     foreach ($doc->links as $i => $l)
-        if (is_object($l) && ($l->rel ?? null) === $rel && ($l->href ?? null) === $href) {
+        if (linkRel($l) === $rel && ($l->href ?? null) === $href) {
             // The app's own link takes the request's type, titles and properties; anyone else's stays.
             if (linkOwner($l) !== $grant['clientId']) {
                 if (isset($body['titles']) || isset($body['properties']))
@@ -261,13 +356,16 @@ function orderLinks(object $doc, array $body, array $grant, Config $c): bool
         throw new HttpError(400, 'invalid_request', 'rel is required');
     if (!is_array($hrefs) || !array_is_list($hrefs) || count($hrefs) > MAX_LINKS)
         throw new HttpError(400, 'invalid_request', 'hrefs must be an array of URLs');
+    // Also if a well-known path declares it: the first link to the identity keys is the one that counts (RFC-10).
+    if (in_array($rel, RESERVED_RELS, true))
+        throw new HttpError(403, 'rel_not_allowed', 'This link relation is reserved');
     $prefixes = writePrefixes($grant['scope']);
     if (!array_filter($c->wellKnown, fn($e) => in_array($rel, $e['rels'], true) && in_array($e['path'], $prefixes, true))
             && !(relOnClientHost($rel, $grant['clientHost']) && in_array(appdataPrefix($grant['clientHost']), $prefixes, true)))
         throw new HttpError(403, 'rel_not_allowed', 'The granted scopes allow no links of this rel');
     $wanted = array_map(fn($h) => canonicalHref($h), $hrefs);
     $links = $doc->links ?? [];
-    $slots = array_keys(array_filter($links, fn($l) => is_object($l) && ($l->rel ?? null) === $rel));
+    $slots = array_keys(array_filter($links, fn($l) => linkRel($l) === $rel));
     $current = array_map(fn($i) => $links[$i]->href ?? null, $slots);
     if (count(array_unique($wanted)) !== count($wanted) || count($wanted) !== count($current)
             || array_filter($wanted, fn($h) => !in_array($h, $current, true)))
@@ -290,7 +388,7 @@ function removeLink(object $doc, array $body, array $grant): bool
     $href = canonicalHref($body['href'] ?? null);
     $before = count($doc->links ?? []);
     if (isset($doc->links))
-        $doc->links = array_values(array_filter($doc->links, fn($l) => !(is_object($l) && ($l->rel ?? null) === $rel
+        $doc->links = array_values(array_filter($doc->links, fn($l) => !(linkRel($l) === $rel
             && ($l->href ?? null) === $href && linkOwner($l) === $grant['clientId'])));
     return count($doc->links ?? []) !== $before;
 }
@@ -364,6 +462,8 @@ function hostMetaEndpoint(Request $req, Ctx $ctx): Response
         throw new HttpError(400, 'invalid_request', 'The body must be a JSON object');
     Log::event('host-meta.request', ['client' => $grant['clientId'], 'grant' => $grant['id'], 'body' => $body]);
     $action = $body['action'] ?? null;
+    if (isset($body['rel']))
+        $body['rel'] = currentRel($body['rel']);
     switch (is_string($action) && strlen($action) <= Limits::SHORT ? $action : null) {
         case 'add':
             modifyHostMeta($ctx, fn($doc) => addLink($doc, $body, $grant, $ctx->config));

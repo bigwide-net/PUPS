@@ -2,8 +2,8 @@ import { authenticate, requireScope } from './files'
 import { HttpError, json, methodNotAllowed, readLimited } from './http'
 import { appdataPrefix, covers, isPrivate, pathFromPublicUrl, writePrefixes } from './paths'
 import { mentionLink, MENTION_REL } from 'pups-inbox'
-import { hasUnsafeChars, POST_URL_TEMPLATE_PROP, webpupPostUrlTemplate } from 'pups-ui'
-import { type Env, PUPS_CLIENT_PROP, PUPS_PROP_PREFIX, PUPS_REL, type Settings, store } from './settings'
+import { hasUnsafeChars, IDENTITY_KEYS_REL, identityLink, POST_URL_TEMPLATE_PROP, webpupPostUrlTemplate } from 'pups-ui'
+import { currentRel, type Env, LEGACY_PAGES_REL, PAGES_REL, PROFILE_TYPE_PROP, PUPS_CLIENT_PROP, PUPS_PROP_PREFIX, PUPS_REL, type Settings, store } from './settings'
 import type { Grant } from './state'
 
 /**
@@ -20,9 +20,12 @@ const MAX_ATTEMPTS = 5
 const MAX_HOST_META_BYTES = 1024 * 1024
 const tooLargeMessage = `host-meta.json is larger than ${MAX_HOST_META_BYTES} bytes`
 
-/** Rels nobody may register through PUPS: discovery and identity relations. */
+/**
+ * Rels nobody may register through PUPS: discovery and identity relations. The link with IDENTITY_KEYS_REL names the
+ * keys that sign the owner's identity tokens (RFC-10): an app that could add one could sign in as the owner anywhere.
+ */
 const RESERVED_RELS = new Set([
-  PUPS_REL, 'http://webfinger.net/rel/profile-page', 'http://webfinger.net/rel/avatar', 'me', 'self', 'lrdd',
+  PUPS_REL, IDENTITY_KEYS_REL, 'http://webfinger.net/rel/profile-page', 'http://webfinger.net/rel/avatar', 'me', 'self', 'lrdd',
   'authorization_endpoint', 'token_endpoint', 'indieauth-metadata', 'micropub', 'openid', 'openid2.provider',
   'http://openid.net/specs/connect/1.0/issuer',
 ])
@@ -43,8 +46,14 @@ export interface HostMeta {
 }
 
 export const pupsLink = (s: Settings): Link => ({ rel: PUPS_REL, type: 'application/json', href: s.configUrl })
-/** The generated host-meta.json: the PUPS link, and the mention link of the built-in receiver (RFC-11). */
-const defaultHostMeta = (s: Settings): HostMeta => ({ links: [pupsLink(s), ...s.mentions ? [mentionLink({ base: s.ownerOrigin })] : []] })
+/**
+ * The generated host-meta.json: the profile type, the PUPS link, the link to the keys of the identity tokens (RFC-10),
+ * and the mention link of the built-in receiver (RFC-11).
+ */
+const defaultHostMeta = (s: Settings): HostMeta => ({
+  ...s.profileType && { properties: { [PROFILE_TYPE_PROP]: s.profileType } },
+  links: [pupsLink(s), identityLink(s.issuer), ...s.mentions ? [mentionLink({ base: s.ownerOrigin })] : []],
+})
 
 /** GET /.well-known/host-meta.json: the stored file, or a generated one with the PUPS link. */
 export async function serveHostMeta(req: Request, s: Settings, env: Env): Promise<Response> {
@@ -103,6 +112,8 @@ export async function modifyHostMeta(s: Settings, env: Env, fn: (doc: HostMeta) 
 }
 
 const owner = (l: Link) => l.properties?.[PUPS_CLIENT_PROP]
+/** A link's rel, the former name of a relation as its new one (links not yet changed by ensurePagesRel()). */
+const relOf = (l: Link) => currentRel(l?.rel)
 const hasControl = hasUnsafeChars
 
 /** An href from a request, in its canonical URL form (ASCII, percent-encoded), as stored in host-meta.json. */
@@ -180,13 +191,13 @@ function addLink(doc: HostMeta, body: any, grant: Grant, s: Settings): boolean {
       throw new HttpError(403, 'rel_not_allowed', `Links to the app's own data must use a URI rel on ${grant.clientHost}`)
   } else {
     if (!entry?.rels.includes(rel)) throw new HttpError(403, 'rel_not_allowed', 'This rel is not allowed for this well-known path')
-    if (entry.singleRels.includes(rel) && links.some(l => l.rel == rel && l.href != href))
+    if (entry.singleRels.includes(rel) && links.some(l => relOf(l) == rel && l.href != href))
       throw new HttpError(409, 'conflict', 'This rel allows only one link, and one exists already')
   }
   const titles = linkTitles(body.titles)
   const props = linkProperties(body.properties, entry?.linkProperties ?? [])
   const link: Link = { rel, href, ...type && { type }, ...titles && { titles }, properties: { ...props, [PUPS_CLIENT_PROP]: grant.clientId } }
-  const existing = links.find(l => l.rel == rel && l.href == href)
+  const existing = links.find(l => relOf(l) == rel && l.href == href)
   if (existing) {
     // The app's own link takes the request's type, titles and properties; anyone else's stays.
     if (owner(existing) != grant.clientId) {
@@ -217,13 +228,15 @@ function orderLinks(doc: HostMeta, body: any, grant: Grant, s: Settings): boolea
   const { rel, hrefs } = body
   if (typeof rel != 'string' || !rel || rel.length > 512 || hasControl(rel)) throw new HttpError(400, 'invalid_request', 'rel is required')
   if (!Array.isArray(hrefs) || hrefs.length > MAX_LINKS) throw new HttpError(400, 'invalid_request', 'hrefs must be an array of URLs')
+  // Also if a well-known path declares it: the first link to the identity keys is the one that counts (RFC-10).
+  if (RESERVED_RELS.has(rel)) throw new HttpError(403, 'rel_not_allowed', 'This link relation is reserved')
   const prefixes = writePrefixes(grant.scope)
   if (!s.wellKnown.some(e => e.rels.includes(rel) && prefixes.includes(e.path)) &&
     !(relOnClientHost(rel, grant.clientHost) && prefixes.includes(appdataPrefix(grant.clientHost))))
     throw new HttpError(403, 'rel_not_allowed', 'The granted scopes allow no links of this rel')
   const wanted = hrefs.map(canonicalHref)
   const links = doc.links ?? []
-  const slots = links.flatMap((l, i) => l.rel == rel ? [i] : [])
+  const slots = links.flatMap((l, i) => relOf(l) == rel ? [i] : [])
   const current = slots.map(i => links[i].href)
   if (new Set(wanted).size != wanted.length || wanted.length != current.length || wanted.some(h => !current.includes(h)))
     throw new HttpError(409, 'conflict', 'hrefs must list every link of this rel exactly once; reread host-meta.json')
@@ -238,7 +251,7 @@ function removeLink(doc: HostMeta, body: any, grant: Grant): boolean {
   if (typeof rel != 'string' || rel.length > 512) throw new HttpError(400, 'invalid_request', 'rel and href are required')
   const href = canonicalHref(body.href)
   const before = doc.links?.length ?? 0
-  doc.links = doc.links?.filter(l => !(l.rel == rel && l.href == href && owner(l) == grant.clientId))
+  doc.links = doc.links?.filter(l => !(relOf(l) == rel && l.href == href && owner(l) == grant.clientId))
   return (doc.links?.length ?? 0) != before
 }
 
@@ -270,6 +283,7 @@ export async function hostMetaEndpoint(req: Request, s: Settings, env: Env): Pro
   } catch {
     throw new HttpError(400, 'invalid_request', 'The body must be a JSON object')
   }
+  if (body?.rel == LEGACY_PAGES_REL) body.rel = PAGES_REL
   switch (typeof body?.action == 'string' && body.action.length <= 256 ? body.action : undefined) {
     case 'add':
       await modifyHostMeta(s, env, doc => addLink(doc, body, grant, s))
@@ -315,6 +329,34 @@ export async function onGrantRevoked(clientId: string, s: Settings, env: Env): P
   }
 }
 
+/** Environments (one per instance in production) whose host-meta.json was checked for the link to the identity keys. */
+const identityLinkChecked = new WeakSet<Env>()
+
+/**
+ * Adds the link to the keys of the identity tokens (RFC-10 "Announcing the keys") to a stored host-meta.json, once:
+ * servers that check a token find the keys through it. A link with this rel that is there already stays, also one to
+ * another issuer, and if the owner removes the link later, it stays removed. Without a stored file, the generated one
+ * contains it (defaultHostMeta()).
+ */
+export async function ensureIdentityLink(s: Settings, env: Env): Promise<void> {
+  if (identityLinkChecked.has(env)) return
+  const db = store(env)
+  if (!await db.setting('identity-link')) {
+    try {
+      await modifyHostMeta(s, env, doc => {
+        if (doc.links?.some(l => l?.rel == IDENTITY_KEYS_REL)) return false
+        doc.links = [...doc.links ?? [], identityLink(s.issuer)]
+        return true
+      }, false)
+      await db.setSetting('identity-link', { href: identityLink(s.issuer).href, at: new Date().toISOString() })
+    } catch (e) {
+      console.error('host-meta.json: adding the link to the identity keys failed', e)
+      return
+    }
+  }
+  identityLinkChecked.add(env)
+}
+
 /** Environments (one per instance in production) whose host-meta.json was checked for the mention link. */
 const mentionLinkChecked = new WeakSet<Env>()
 
@@ -341,6 +383,34 @@ export async function ensureMentionLink(s: Settings, env: Env): Promise<void> {
   mentionLinkChecked.add(env)
 }
 
+/** Environments whose host-meta.json was checked for the configured profile type. */
+const profileTypeChecked = new WeakSet<Env>()
+
+/**
+ * Sets the configured profile type in a stored host-meta.json, once per value of PROFILE_TYPE: if the owner changes it
+ * later, that stays until the variable changes. Without a stored file, the generated one contains it (defaultHostMeta()).
+ */
+export async function ensureProfileType(s: Settings, env: Env): Promise<void> {
+  const type = s.profileType
+  if (!type || profileTypeChecked.has(env)) return
+  const db = store(env)
+  if ((await db.setting('profile-type') as { type?: string } | undefined)?.type != type) {
+    try {
+      await modifyHostMeta(s, env, doc => {
+        const props = doc.properties ??= {}
+        if (props[PROFILE_TYPE_PROP] == type) return false
+        props[PROFILE_TYPE_PROP] = type
+        return true
+      }, false)
+      await db.setSetting('profile-type', { type, at: new Date().toISOString() })
+    } catch (e) {
+      console.error('host-meta.json: setting the profile type failed', e)
+      return
+    }
+  }
+  profileTypeChecked.add(env)
+}
+
 /**
  * Sets the post URL template in host-meta.json to webpup's (`on`), or removes it if it is still webpup's. Apps that
  * write the feeds then give new posts the URL of their page (RFC-7).
@@ -354,4 +424,27 @@ export function setPostUrlTemplate(s: Settings, env: Env, on: boolean): Promise<
     else delete props[POST_URL_TEMPLATE_PROP]
     return true
   }, on)
+}
+
+/** Environments whose host-meta.json was checked for links with the former rel of the pages. */
+const pagesRelChecked = new WeakSet<Env>()
+
+/** Gives the links of a stored host-meta.json with the former rel of the pages the new one, in their places, once. */
+export async function ensurePagesRel(s: Settings, env: Env): Promise<void> {
+  if (pagesRelChecked.has(env)) return
+  const db = store(env)
+  if (!await db.setting('pages-rel')) {
+    try {
+      await modifyHostMeta(s, env, doc => {
+        const old = doc.links?.filter(l => l?.rel == LEGACY_PAGES_REL) ?? []
+        old.forEach(l => l.rel = PAGES_REL)
+        return !!old.length
+      }, false)
+      await db.setSetting('pages-rel', { rel: PAGES_REL, at: new Date().toISOString() })
+    } catch (e) {
+      console.error('host-meta.json: changing the rel of the pages failed', e)
+      return
+    }
+  }
+  pagesRelChecked.add(env)
 }

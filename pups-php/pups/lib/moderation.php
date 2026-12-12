@@ -19,7 +19,7 @@ namespace Pups;
  */
 
 const MODERATION_ENDPOINT = 'https://openrouter.ai/api/v1';
-const MODERATION_MODEL = 'openai/gpt-5-nano';
+const MODERATION_MODEL = 'openai/gpt-5.4-nano';
 /** Percent: comments rated at least this likely acceptable are published without review. */
 const MODERATION_THRESHOLD = 90;
 const MODERATION_MIN_THRESHOLD = 50;
@@ -153,7 +153,7 @@ function moderationPrompt(array $s): string
 
 /**
  * Asks OpenRouter for as little reasoning as possible: a rating needs none, and reasoning models
- * (such as the default, gpt-5-nano) would spend tokens on it. Other APIs get no such field, as
+ * (such as the default, gpt-5.4-nano) would spend tokens on it. Other APIs get no such field, as
  * they may refuse fields they don't know. No `temperature` either: reasoning models refuse one.
  */
 function moderationReasoning(string $endpoint): array

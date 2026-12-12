@@ -5,7 +5,7 @@ import { Files } from './storage'
 export const ENV_KEYS = [
   'OWNER_HOST', 'AUTH_HOST', 'PUBLIC_BASE', 'MAX_UPLOAD_BYTES', 'MAX_STORAGE_BYTES', 'WRITES_PER_MINUTE', 'WELL_KNOWN_PATHS',
   'POST_FALLBACK', 'ORIGIN_URL', 'DEV_ALLOW_HTTP', 'BOOTSTRAP_SECRET', 'RECOVERY_SECRET', 'STORAGE_ZONE', 'STORAGE_HOST', 'STORAGE_ACCESS_KEY', 'DOH_URL',
-  'MENTIONS', 'COMMENTS', 'WEBPUP_OWNER_LINK',
+  'MENTIONS', 'COMMENTS', 'WEBPUP_OWNER_LINK', 'PROFILE_TYPE',
 ] as const
 
 export interface Env {
@@ -35,6 +35,7 @@ export interface Env {
   MENTIONS?: string
   COMMENTS?: string
   WEBPUP_OWNER_LINK?: string
+  PROFILE_TYPE?: string
   /** Without a storage zone: the names of the variables with STORAGE in them, for the error page. */
   storageVars?: string[]
   /** Runs work after the response (Bunny.v1.waitUntil, passed in by main.ts). */
@@ -49,6 +50,15 @@ export const PUPS_REL = 'https://bigwide.net/ns/personal-storage'
 /** Ownership marker property on links that PUPS added for an app. */
 export const PUPS_CLIENT_PROP = 'https://bigwide.net/ns/pups#client'
 export const PUPS_PROP_PREFIX = 'https://bigwide.net/ns/pups#'
+/** Links to the site's Markdown pages (RFC-15 "Pages"). */
+export const PAGES_REL = 'https://bigwide.net/ns/pages'
+/** The former name of PAGES_REL, accepted from apps, declarations and readers until a later version. */
+export const LEGACY_PAGES_REL = 'https://bigwide.net/ns/webpup-pages'
+/** A rel as PUPS stores it: the former name of a relation as its new one. */
+export const currentRel = (rel: string) => rel == LEGACY_PAGES_REL ? PAGES_REL : rel
+/** The kind of site (RFC-15 "Profile types"), a top-level property of host-meta.json. Without it, readers assume `person`. */
+export const PROFILE_TYPE_PROP = 'https://bigwide.net/ns/profile-type'
+export const PROFILE_TYPES = ['person', 'publication', 'organization', 'forum', 'app']
 export const CONFIG_PATH = '/personal-storage.json'
 export const STORAGE_PREFIX = '/files/'
 
@@ -100,6 +110,8 @@ export interface Settings {
   comments: boolean
   /** With webpup as the homepage: end the page with a link to the owner pages. */
   webpupOwnerLink: boolean
+  /** The profile type that PUPS sets in host-meta.json (one of PROFILE_TYPES), or undefined to set none. */
+  profileType?: string
 }
 
 /** Files under /.well-known/ that may never be declared as well-known paths. */
@@ -122,12 +134,12 @@ const PUBLIC_FIELDS = ['url', 'rels', 'properties', 'link_properties', 'url_prop
 /** The list of well-known paths (RFC-6), served at the domain root, with the consent screen's wording. */
 const DEFAULT_WELL_KNOWN = (origin: string) => [
   { path: '/.well-known/following.opml', description: 'the list of people you follow' },
-  { path: '/.well-known/about.md', properties: ['name', 'title', 'summary', 'theme-color', 'language'].map(p => NS + p), description: 'your profile' },
+  { path: '/.well-known/about.md', properties: ['name', 'title', 'summary', 'theme-color', 'language', 'profile-type'].map(p => NS + p), description: 'your profile' },
   { path: '/.well-known/contact.vcf', description: 'your contact details' },
   { path: '/feed.json', rels: [`${NS}feed`], description: 'your feed' },
   { path: '/feed/', rels: [`${NS}feed`], description: 'the files of your feed, and your other feeds' },
   { path: '/pups/images/', properties: [`${NS}avatar`, `${NS}banner`], url_properties: [`${NS}avatar`, `${NS}banner`], description: "your site's profile images" },
-  { path: '/pups/pages/', rels: [`${NS}webpup-pages`], link_properties: [`${NS}webpup-hidden`, `${NS}webpup-homepage`], properties: [`${NS}webpup-footer`], url_properties: [`${NS}webpup-footer`], description: "your site's pages" },
+  { path: '/pups/pages/', rels: [PAGES_REL], link_properties: [`${NS}webpup-hidden`, `${NS}webpup-homepage`], properties: [`${NS}webpup-footer`], url_properties: [`${NS}webpup-footer`], description: "your site's pages" },
 ].map(e => ({ ...e, url: origin + e.path }))
 
 const strings = (v: unknown, what: string) => {
@@ -135,6 +147,9 @@ const strings = (v: unknown, what: string) => {
   if (!Array.isArray(v) || v.some(x => typeof x != 'string')) throw new Error(`${what} must be an array of strings`)
   return v as string[]
 }
+
+/** Declared rels, the former name of a relation counting as its new one. */
+const relList = (v: unknown, what: string) => [...new Set(strings(v, what).map(currentRel))]
 
 /** Parses and validates WELL_KNOWN_PATHS. Throws on configuration errors. */
 export function parseWellKnown(json: string | undefined, origin: string): WellKnownEntry[] {
@@ -162,8 +177,8 @@ export function parseWellKnown(json: string | undefined, origin: string): WellKn
     const linkProperties = strings(e.link_properties, 'link_properties')
     if ([...properties, ...linkProperties].some(p => p.startsWith(PUPS_PROP_PREFIX))) throw new Error(`PUPS properties can't be declared: ${path}`)
     return {
-      path, url: e.url, rels: strings(e.rels, 'rels'), properties, linkProperties,
-      singleRels: strings(e.single_rels, 'single_rels'), urlProperties: strings(e.url_properties, 'url_properties'),
+      path, url: e.url, rels: relList(e.rels, 'rels'), properties, linkProperties,
+      singleRels: relList(e.single_rels, 'single_rels'), urlProperties: strings(e.url_properties, 'url_properties'),
       description: typeof e.description == 'string' && e.description.trim() ? e.description.trim().slice(0, 100) : undefined,
     }
   })
@@ -205,6 +220,8 @@ export function settings(env: Env, url: URL): Settings {
   const rpId = (subdomainMode && !authHost.endsWith(`.${ownerHost}`) ? authHost : ownerHost).replace(/:\d+$/, '')
   const mentions = bool(env.MENTIONS, true), comments = bool(env.COMMENTS, true)
   const wellKnown = parseWellKnown(env.WELL_KNOWN_PATHS, ownerOrigin)
+  const profileType = env.PROFILE_TYPE?.trim() || undefined
+  if (profileType && !PROFILE_TYPES.includes(profileType)) throw new Error(`PROFILE_TYPE must be one of ${PROFILE_TYPES.join(', ')}, or empty`)
   // The receiver writes the inbox, so readers must be able to ask for it.
   if ((mentions || comments) && !wellKnown.some(e => e.path == INBOX_WELL_KNOWN.path)) wellKnown.push(INBOX_WELL_KNOWN)
   const s: Settings = {
@@ -218,6 +235,7 @@ export function settings(env: Env, url: URL): Settings {
     originUrl: env.ORIGIN_URL?.trim().replace(/\/+$/, '') || undefined,
     allowHttp, rpId, mentions, comments,
     webpupOwnerLink: bool(env.WEBPUP_OWNER_LINK, true),
+    profileType,
   }
   cache = { key, settings: s }
   return s

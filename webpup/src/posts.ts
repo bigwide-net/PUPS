@@ -3,6 +3,7 @@
 import type { EmbedConsentApi } from '@lib/postviewer/src/embed-consent';
 import { addHtml, newHtml } from '@lib/postviewer/src/dom';
 import { loadExternalScripts } from '@lib/postviewer/src/external-scripts';
+import { markImageBlocks } from '@lib/postviewer/src/image-blocks';
 import { createPostParts } from '@lib/postviewer/src/post-card';
 import type { EmbedService } from '@lib/postviewer/src/types';
 import { icon } from '@lib/socialspec/src/icons';
@@ -146,6 +147,7 @@ function postCard(item: JsonFeedItem, feed: SiteFeed, page: Route, ctx: PostCont
         parts.push(comments.section);
 
     const card = newHtml('article', {class: 'postCard', id}, parts);
+    markImageBlocks(card);
     if (ctx.site.config.embeds == 'off')
         stripEmbeds(card);
     return newHtml('li', {class: 'postItem'}, card);

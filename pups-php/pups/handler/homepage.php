@@ -14,7 +14,6 @@ const WEBPUP_GENERATOR = '<meta name="generator" content="webpup">';
 const POST_URL_TEMPLATE_PROP = 'https://bigwide.net/ns/post-url-template';
 /** The page link property that makes a page the site's home page (RFC-6 "Pages"). */
 const WEBPUP_HOMEPAGE_PROP = 'https://bigwide.net/ns/webpup-homepage';
-const WEBPUP_PAGES_REL = 'https://bigwide.net/ns/webpup-pages';
 /** webpup's files besides index.html, the themes and the config, served as they are. */
 const WEBPUP_ASSETS = ['/webpups.js' => 'text/javascript', '/webpup.css' => 'text/css', '/theme.css' => 'text/css'];
 
@@ -235,7 +234,7 @@ function markdownTwin(Request $req, string $rel, Ctx $ctx): ?string
     foreach ($doc->links ?? [] as $link) {
         $props = $link->properties ?? null;
         $mark = $props instanceof \stdClass ? $props->{WEBPUP_HOMEPAGE_PROP} ?? null : null;
-        if (($link->rel ?? null) === WEBPUP_PAGES_REL && is_string($link->href ?? null) && is_string($mark) && strtolower(trim($mark)) === 'true')
+        if (is_object($link) && currentRel($link->rel ?? null) === PAGES_REL && is_string($link->href ?? null) && is_string($mark) && strtolower(trim($mark)) === 'true')
             return str_starts_with($link->href, "$c->origin/") ? $link->href : null;
     }
     return null;

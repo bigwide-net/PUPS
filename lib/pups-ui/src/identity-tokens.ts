@@ -21,6 +21,18 @@ export const IDENTITY_LOG_MS = 30 * 24 * 3600_000
 export const JWKS_MAX_AGE = 600
 /** Where the servers publish the JWK Set, on the issuer's host. It is never a path that apps can write. */
 export const JWKS_PATH = '/pups/jwks.json'
+/**
+ * Link relation of the JWK Set in the domain's host-meta.json (RFC-10 "Announcing the keys"): servers that check a
+ * token find the keys there. Whoever can write a link with it can sign in as the owner, so no app may.
+ */
+export const IDENTITY_KEYS_REL = 'https://bigwide.net/ns/identity-keys'
+/** The property of that link with the issuer, which a token's `iss` must equal. */
+export const ISSUER_PROP = 'https://bigwide.net/ns/issuer'
+
+/** The host-meta.json link of an issuer that serves its JWK Set at JWKS_PATH. */
+export const identityLink = (issuer: string) => ({
+  rel: IDENTITY_KEYS_REL, type: 'application/jwk-set+json', href: `${issuer}${JWKS_PATH}`, properties: { [ISSUER_PROP]: issuer },
+})
 
 const enc = new TextEncoder()
 const b64url = (bytes: Uint8Array | ArrayBuffer) =>

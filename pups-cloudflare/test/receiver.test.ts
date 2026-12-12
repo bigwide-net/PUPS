@@ -96,7 +96,7 @@ describe('the receiver', () => {
       const c = await (await call('/personal-storage.json')).json() as any
       expect([c.mention_endpoint, c.comment_endpoint, c.well_known_paths.some((e: any) => e.path == '/pups/private/inbox.json')]).toEqual([undefined, undefined, false])
       const hm = await (await call('/.well-known/host-meta.json')).json() as any
-      expect(hm.links.map((l: any) => l.rel), JSON.stringify(hm)).toEqual(['https://bigwide.net/ns/personal-storage'])
+      expect(hm.links.map((l: any) => l.rel), JSON.stringify(hm)).toEqual(['https://bigwide.net/ns/personal-storage', 'https://bigwide.net/ns/identity-keys'])
       expect((await send(MENTION, 'https://bob.example/f.json#1', `${ORIGIN}/`)).status).toBe(404)
       expect((await send(COMMENTS, 'https://bob.example/f.json#1', `${ORIGIN}/feed.json#p-12`)).status).toBe(404)
     } finally {

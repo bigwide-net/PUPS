@@ -226,6 +226,10 @@ body:not([data-state="loading"]) .wp-loading { display: none; }
 .wp-posts .postTitle { font-family: var(--wp-ui-font); letter-spacing: -0.01em; }
 .wp-posts .postBody a:hover { color: var(--wp-accent); }
 
+/* Images are centered: those that are blocks themselves (the lead image, figures, a body's top-level
+   images), and the inline ones in blocks that hold nothing but images (markImageBlocks, .imageBlock). */
+.postImage img, .postBody > img, .postBody figure img { margin-left: auto; margin-right: auto; }
+.imageBlock { text-align: center; }
 .wp-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 0; padding: 0; list-style: none; }
 .wp-tags li { padding: 2px 10px; border-radius: 999px; background: var(--wp-bg); color: var(--wp-text-2); font: 500 13px/1.6 var(--wp-ui-font); }
 .wp-tags li::before { content: '#'; color: var(--wp-muted); }

@@ -2,7 +2,7 @@ import { commentEndpoint, commentStatusEndpoint, dismissPage, inboxActionEndpoin
 import { errorPage, JWKS_PATH, ownHomepageResponse, themeThumbnail, webpupResponse } from 'pups-ui'
 import { ownerCss, ownerJs } from 'pups-ui/assets'
 import { filesEndpoint, postEndpoint, serve } from './files'
-import { ensureMentionLink, hostMetaEndpoint, readHostMeta, serveHostMeta } from './hostmeta'
+import { ensureIdentityLink, ensureMentionLink, ensurePagesRel, ensureProfileType, hostMetaEndpoint, readHostMeta, serveHostMeta } from './hostmeta'
 import { cors, HttpError, htmlErrors, json, methodNotAllowed } from './http'
 import { authorize, configDocument, jwks, oauthMetadata, revoke, token } from './oauth'
 import { apps, commentSettings, feedSettings, homepage, homepageState, login, logout, OWN_INDEX_KEY, password, setup, start } from './owner'
@@ -186,7 +186,12 @@ async function route(req: Request, env: Env): Promise<Response> {
   const onOwner = host == s.ownerHost
   if (!onAuth && !onOwner) return errorPage('Unknown host', `This server answers for ${s.ownerHost}.`, 404)
 
-  if (onOwner) await ensureMentionLink(s, env)
+  if (onOwner) {
+    await ensureIdentityLink(s, env)
+    await ensureMentionLink(s, env)
+    await ensureProfileType(s, env)
+    await ensurePagesRel(s, env)
+  }
   const res = await ((onAuth ? authRoutes(req, url.pathname, s, env) : undefined) ?? (onOwner ? ownerRoutes(req, url, s, env) : undefined))
   if (res) return res
   // In auth subdomain mode, the auth host's root leads to the owner pages.

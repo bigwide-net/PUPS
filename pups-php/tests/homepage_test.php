@@ -168,7 +168,7 @@ test('homepage: index.html links the Markdown file of the URL, for Markdown brow
         eq($twin($url), null, $url);
 
     // The page marked as the home page in host-meta.json...
-    $pages = 'https://bigwide.net/ns/webpup-pages';
+    $pages = 'https://bigwide.net/ns/pages';
     $mark = 'https://bigwide.net/ns/webpup-homepage';
     $doc = $t->get('/.well-known/host-meta.json')->json();
     $doc['links'][] = ['rel' => $pages, 'href' => ORIGIN . '/pups/pages/now.md'];
@@ -177,6 +177,11 @@ test('homepage: index.html links the Markdown file of the URL, for Markdown brow
     eq($twin('/'), ORIGIN . '/pups/pages/welcome.md');
     eq($twin('/index.html'), ORIGIN . '/pups/pages/welcome.md');
     eq($twin('/?show=about'), null);
+    // Links with the former rel count too, in one list with the others.
+    $legacy = $doc;
+    array_unshift($legacy['links'], ['rel' => 'https://bigwide.net/ns/webpup-pages', 'href' => ORIGIN . '/pups/pages/old.md', 'properties' => [$mark => 'true']]);
+    file_put_contents($t->config->dataDir . '/files/.well-known/host-meta.json', json_encode($legacy, JSON_UNESCAPED_SLASHES));
+    eq($twin('/'), ORIGIN . '/pups/pages/old.md');
     // ...unless webpup-config.json names another.
     $config = $t->config->siteDir . '/webpup-config.json';
     file_put_contents($config, json_encode(json_decode(file_get_contents($config), true) + ['homepage' => '/index.md']));

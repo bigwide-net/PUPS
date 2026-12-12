@@ -139,8 +139,9 @@ All from the site's own origin, in parallel:
 
   Without a title or name, the name comes from `contact.vcf`, then the main feed's title, then the
   domain; without a summary, from `about.md`'s `summary`, then the main feed's description.
-- The **pages**: links with `rel` `https://bigwide.net/ns/webpup-pages` to Markdown files on this
-  site. See [Pages and footer](#pages-and-footer).
+- The **pages**: links with `rel` `https://bigwide.net/ns/pages` to Markdown files on this
+  site. See [Pages and footer](#pages-and-footer). Links with the former `rel`
+  `https://bigwide.net/ns/webpup-pages` count as well, until a later version.
 - The **footer**: the Markdown file of the property `https://bigwide.net/ns/webpup-footer`.
 - The **home page**, if `webpup-config.json` or a page link names one (see [Home page](#home-page)).
 - Markdown files are asked for with `Accept: text/markdown, text/plain;q=0.9`: a server that serves
@@ -166,12 +167,12 @@ owner can also edit `host-meta.json` by hand.
 ```json
 {
   "links": [
-    { "rel": "https://bigwide.net/ns/webpup-pages", "type": "text/markdown", "href": "https://tim.example.com/pups/pages/welcome.md",
+    { "rel": "https://bigwide.net/ns/pages", "type": "text/markdown", "href": "https://tim.example.com/pups/pages/welcome.md",
       "properties": { "https://bigwide.net/ns/webpup-homepage": "true" } },
-    { "rel": "https://bigwide.net/ns/webpup-pages", "type": "text/markdown", "href": "https://tim.example.com/pups/pages/now.md" },
-    { "rel": "https://bigwide.net/ns/webpup-pages", "type": "text/markdown", "href": "https://tim.example.com/pups/pages/uses.md",
+    { "rel": "https://bigwide.net/ns/pages", "type": "text/markdown", "href": "https://tim.example.com/pups/pages/now.md" },
+    { "rel": "https://bigwide.net/ns/pages", "type": "text/markdown", "href": "https://tim.example.com/pups/pages/uses.md",
       "titles": { "default": "Uses" } },
-    { "rel": "https://bigwide.net/ns/webpup-pages", "type": "text/markdown", "href": "https://tim.example.com/pups/pages/imprint.md",
+    { "rel": "https://bigwide.net/ns/pages", "type": "text/markdown", "href": "https://tim.example.com/pups/pages/imprint.md",
       "properties": { "https://bigwide.net/ns/webpup-hidden": "true" } }
   ],
   "properties": {

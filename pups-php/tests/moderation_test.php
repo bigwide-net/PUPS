@@ -43,7 +43,7 @@ test('auto-moderation: off by default; the owner enables it with an API key, whi
     contains($page->text, '<h2 id="moderation-heading">Auto-moderation</h2>');
     ok(!str_contains($page->text, 'name="moderation_enabled" value="1" checked'), 'off');
     contains($page->text, 'value="https://openrouter.ai/api/v1"');
-    contains($page->text, 'value="openai/gpt-5-nano"');
+    contains($page->text, 'value="openai/gpt-5.4-nano"');
     contains($page->text, 'Create a new key for this domain only, with a low spending limit');
     contains($page->text, 'name="moderation_threshold" min="50" max="100" step="1" value="90"');
 
@@ -88,7 +88,7 @@ test('auto-moderation: comments rated likely acceptable are published at once, o
     eq([count($calls), $calls[0]['url'], $calls[0]['headers']['Authorization']], [1, 'https://openrouter.ai/api/v1/chat/completions', 'Bearer sk-test']);
     $req = $calls[0]['body'];
     eq([$req['model'], $req['reasoning'], $req['max_tokens'], isset($req['temperature']), array_column($req['messages'], 'role')],
-        ['openai/gpt-5-nano', ['effort' => 'minimal'], 1000, false, ['system', 'user']]);
+        ['openai/gpt-5.4-nano', ['effort' => 'minimal'], 1000, false, ['system', 'user']]);
     contains($req['messages'][0]['content'], 'spam');
     contains($req['messages'][0]['content'], "<owner-criteria>\nOnly comments in English.\n</owner-criteria>");
     $data = json_decode($req['messages'][1]['content'], true);
@@ -109,10 +109,10 @@ test('auto-moderation: comments rated likely acceptable are published at once, o
     ok(!str_contains(json_encode($published), 'Auto-moderation'), 'the note isn\'t published');
 
     // The threshold is the owner's, and so is the API: OpenAI's own gets no OpenRouter fields.
-    saveModeration($t, ['moderation_enabled' => '1', 'moderation_threshold' => '80', 'moderation_endpoint' => 'https://api.openai.com/v1', 'moderation_model' => 'gpt-5-nano']);
+    saveModeration($t, ['moderation_enabled' => '1', 'moderation_threshold' => '80', 'moderation_endpoint' => 'https://api.openai.com/v1', 'moderation_model' => 'gpt-5.4-nano']);
     $calls = moderator($t, ['safe' => 0.85, 'reason' => 'Fine.']);
     eq($t->get(comment($t, 'c-19', '<p>Nice one.</p>'))->json()['status'], 'success');
-    eq([$calls[0]['url'], $calls[0]['body']['model'], isset($calls[0]['body']['reasoning'])], ['https://api.openai.com/v1/chat/completions', 'gpt-5-nano', false]);
+    eq([$calls[0]['url'], $calls[0]['body']['model'], isset($calls[0]['body']['reasoning'])], ['https://api.openai.com/v1/chat/completions', 'gpt-5.4-nano', false]);
 });
 
 test('auto-moderation: the comments it publishes are in the inbox, where the owner can reject or dismiss them', function () {

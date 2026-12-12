@@ -8,9 +8,23 @@ const IMPLEMENTATION = 'pups-php';
 const SPEC_VERSION = '0.1';
 /** Link relation of the configuration document in host-meta.json (placeholder, see RFC-6). */
 const PUPS_REL = 'https://bigwide.net/ns/personal-storage';
+/**
+ * Link relation of the JWK Set in host-meta.json (RFC-10 "Announcing the keys"): servers that check an identity token
+ * find the keys there. Whoever can write a link with it can sign in as the owner, so no app may.
+ */
+const IDENTITY_KEYS_REL = 'https://bigwide.net/ns/identity-keys';
+/** The property of that link with the issuer, which a token's `iss` must equal. */
+const ISSUER_PROP = 'https://bigwide.net/ns/issuer';
 /** Ownership marker property on links that PUPS added for an app. */
 const PUPS_CLIENT_PROP = 'https://bigwide.net/ns/pups#client';
 const PUPS_PROP_PREFIX = 'https://bigwide.net/ns/pups#';
+/** Links to the site's Markdown pages (RFC-15 "Pages"). */
+const PAGES_REL = 'https://bigwide.net/ns/pages';
+/** The former name of PAGES_REL, accepted from apps, declarations and readers until a later version. */
+const LEGACY_PAGES_REL = 'https://bigwide.net/ns/webpup-pages';
+/** The kind of site (RFC-15 "Profile types"), a top-level property of host-meta.json. Without it, readers assume `person`. */
+const PROFILE_TYPE_PROP = 'https://bigwide.net/ns/profile-type';
+const PROFILE_TYPES = ['person', 'publication', 'organization', 'forum', 'app'];
 const CONFIG_PATH = '/personal-storage.json';
 const HOST_META_PATH = '/.well-known/host-meta.json';
 const OAUTH_METADATA_PATH = '/.well-known/oauth-authorization-server';
@@ -68,6 +82,8 @@ final class Config
     public bool $mentions;
     /** Receive comments on the owner's feeds (RFC-4) at /pups/comments and write them into the inbox. */
     public bool $comments;
+    /** The profile type that PUPS sets in host-meta.json (one of PROFILE_TYPES), or null to set none. */
+    public ?string $profileType;
     /** Declare `post_endpoint`: from config.php, else from the setup checks. */
     public bool $postFallback;
     /** Whether post_fallback came from the setup checks rather than config.php. */
@@ -129,6 +145,10 @@ final class Config
         $x->writesPerMinute = self::int($c, 'writes_per_minute', 120);
         $x->mentions = self::bool($c, 'mentions', true);
         $x->comments = self::bool($c, 'comments', true);
+        $pt = $c['profile_type'] ?? null;
+        if ($pt !== null && !in_array($pt, PROFILE_TYPES, true))
+            throw new \InvalidArgumentException("'profile_type' must be one of '" . implode("', '", PROFILE_TYPES) . "', or unset");
+        $x->profileType = $pt;
         $x->wellKnown = parseWellKnown($c['well_known_paths'] ?? null, $origin, $bp);
         // The receiver writes the inbox, so readers must be able to ask for it.
         if (($x->mentions || $x->comments) && !in_array(INBOX_PATH, array_column($x->wellKnown, 'path'), true))
@@ -192,13 +212,13 @@ function defaultWellKnown(string $origin, string $basePath = ''): array
     return array_values(array_filter([
         ['path' => '/.well-known/following.opml', 'url' => "$origin/.well-known/following.opml", 'description' => 'the list of people you follow'],
         ['path' => '/.well-known/about.md', 'url' => "$origin/.well-known/about.md",
-            'properties' => array_map(fn($p) => $ns . $p, ['name', 'title', 'summary', 'theme-color', 'language']), 'description' => 'your profile'],
+            'properties' => array_map(fn($p) => $ns . $p, ['name', 'title', 'summary', 'theme-color', 'language', 'profile-type']), 'description' => 'your profile'],
         ['path' => '/.well-known/contact.vcf', 'url' => "$origin/.well-known/contact.vcf", 'description' => 'your contact details'],
         $root ? ['path' => '/feed.json', 'url' => "$origin/feed.json", 'rels' => ["{$ns}feed"], 'description' => 'your feed'] : null,
         $root ? ['path' => '/feed/', 'url' => "$origin/feed/", 'rels' => ["{$ns}feed"], 'description' => 'the files of your feed, and your other feeds'] : null,
         ['path' => IMAGES_PATH, 'url' => $root ? $origin . IMAGES_PATH : null, 'properties' => ["{$ns}avatar", "{$ns}banner"],
             'url_properties' => ["{$ns}avatar", "{$ns}banner"], 'description' => "your site's profile images"],
-        ['path' => PAGES_PATH, 'url' => $root ? $origin . PAGES_PATH : null, 'rels' => ["{$ns}webpup-pages"], 'link_properties' => ["{$ns}webpup-hidden", "{$ns}webpup-homepage"],
+        ['path' => PAGES_PATH, 'url' => $root ? $origin . PAGES_PATH : null, 'rels' => [PAGES_REL], 'link_properties' => ["{$ns}webpup-hidden", "{$ns}webpup-homepage"],
             'properties' => ["{$ns}webpup-footer"], 'url_properties' => ["{$ns}webpup-footer"], 'description' => "your site's pages"],
     ]));
 }
@@ -209,6 +229,12 @@ function inboxWellKnown(): array
     return ['path' => INBOX_PATH, 'description' => 'your inbox'];
 }
 
+/** A rel as PUPS stores it: the former name of a relation as its new one. */
+function currentRel(mixed $rel): mixed
+{
+    return $rel === LEGACY_PAGES_REL ? PAGES_REL : $rel;
+}
+
 function stringList(mixed $v, string $what): array
 {
     if ($v === null)
@@ -216,6 +242,12 @@ function stringList(mixed $v, string $what): array
     if (!is_array($v) || !array_is_list($v) || array_filter($v, fn($x) => !is_string($x)))
         throw new \InvalidArgumentException("$what must be a list of strings");
     return $v;
+}
+
+/** Declared rels, the former name of a relation counting as its new one. */
+function relList(mixed $v, string $what): array
+{
+    return array_values(array_unique(array_map('Pups\\currentRel', stringList($v, $what))));
 }
 
 /** Validates the declared well-known paths. Throws \InvalidArgumentException on configuration errors. */
@@ -259,8 +291,8 @@ function parseWellKnown(mixed $raw, string $origin, string $basePath = ''): arra
             throw new \InvalidArgumentException("PUPS properties can't be declared: $p");
         $d = $e['description'] ?? null;
         return [
-            'path' => $p, 'url' => $url, 'rels' => stringList($e['rels'] ?? null, 'rels'), 'properties' => $properties,
-            'linkProperties' => $linkProperties, 'singleRels' => stringList($e['single_rels'] ?? null, 'single_rels'),
+            'path' => $p, 'url' => $url, 'rels' => relList($e['rels'] ?? null, 'rels'), 'properties' => $properties,
+            'linkProperties' => $linkProperties, 'singleRels' => relList($e['single_rels'] ?? null, 'single_rels'),
             'urlProperties' => stringList($e['url_properties'] ?? null, 'url_properties'),
             'description' => is_string($d) && trim($d) !== '' ? sanitizeText($d, 100) : null,
         ];

@@ -1,12 +1,13 @@
 # id-server
 
-Minimal ids for Downread users: `<name>.downread.net`. A Downread user can comment and post on other sites with it, such as feedboard groups (rssmention), and receives notifications in an inbox. An id has a display name and a short description, nothing more: no profile, no public feed, no pages.
+Minimal ids for Downread users: `<name>.downread.net`. A Downread user can comment and post on other sites with it, such as feedboard groups (rssmention), receives notifications in an inbox, and can act as the id on other sites, e.g. vote in a poll or read a personal feed, with identity tokens. An id has a display name and a short description, nothing more: no profile, no public feed, no pages.
 
 Only the Downread backend talks to id-server, through an internal REST API with a secret token. The public side is the part other sites see:
 - each post, a stand-alone JSON Feed online for 6 hours;
-- `host-meta.json`, which names the webmention endpoint;
+- `host-meta.json`, which names the webmention endpoint and the keys of the id's identity tokens;
 - the webmention endpoint itself;
-- the inbox actions.
+- the inbox actions;
+- the key set that checks identity tokens.
 
 > **Experimental**, like the rest of this repository. The API may change.
 
@@ -14,11 +15,11 @@ Only the Downread backend talks to id-server, through an internal REST API with 
 
 ```
 downread.net/api/v1/*  ── internal REST API (Bearer token) ── Downread backend
-*.downread.net/*       ── public: host-meta.json, /posts/<id>, /pups/mention, /pups/inbox/*
+*.downread.net/*       ── public: host-meta.json, /posts/<id>, /pups/mention, /pups/inbox/*, /pups/jwks.json
         │
    Worker (src/index.ts, src/routes.ts)
         ├── D1 "id-directory": names ↔ Downread userIds (src/directory.ts; only the API reads it)
-        └── Durable Object IdUser, one per id (src/user.ts): profile, posts, inbox, queue; its alarm
+        └── Durable Object IdUser, one per id (src/user.ts): profile, posts, inbox, queue, signing key; its alarm
 ```
 
 - **Posting.** Downread sends Markdown and a target URL. id-server renders the Markdown and publishes a JSON Feed with one item at `https://<name>.downread.net/posts/<random id>`. Then it delivers it right away, within the API call:
@@ -40,6 +41,10 @@ downread.net/api/v1/*  ── internal REST API (Bearer token) ── Downread b
 - **The inbox** is an RFC-12 JSON Feed ([pups-inbox](../lib/pups-inbox)):
   - at most 100 items, 10 per site, mentions kept for 30 days;
   - every item has a *Dismiss* action (RFC-9) whose URL carries the id's capability key, and a link to a confirmation page for readers without actions.
+- **Identity tokens** ([RFC-10](https://github.com/bigwide-net/RFCs/blob/main/RFC-10-Identity-Tokens.md)). Downread asks for a token for one other site. The token is a JWT, signed with the id's own key, that says "`<name>.downread.net` acts here, through Downread". Downread sends it as `Authorization: Bearer` with the request to that site.
+  - **How the site checks it.** It fetches the id's `host-meta.json` and takes the link `https://bigwide.net/ns/identity-keys`: its `href` is the key set, `/pups/jwks.json`, and its property `https://bigwide.net/ns/issuer` the issuer, `https://<name>.downread.net`. Nothing else is needed.
+  - **An id is no PUPS server.** It has no `personal-storage` link, no OAuth, no consent screen and no uploads. Apps can't sign in with an id. Only the Downread backend gets tokens, through the API, so Downread has to make sure that the user knows when it acts as them (RFC-10 "Using identity tokens in an app").
+  - **The key** is an RSA key of 2048 bits, one per id, made with the id's first token and kept in its Durable Object. Before that, the key set is empty.
 - **Ids talking to each other.** A Worker's requests to its own zone don't reach it. So id-server delivers requests to the hosts of ids to itself: one id mentioning another, and fetching its post to check it.
 
 ## API
@@ -52,7 +57,7 @@ downread.net/api/v1/*  ── internal REST API (Bearer token) ── Downread b
 
 ### `GET /names/<name>?userId=<userId>[&domain=<domain>]`
 
-The quick check whether a name can be registered. Names are lowercased. `userId` is the user who asks; it is required while [name moderation](#name-moderation) is on.
+The quick check whether a name can be registered. Names are lowercased. `userId` is the user who asks; it is required while [moderation](#moderation) is on.
 
 ```json
 { "name": "tim", "host": "tim.downread.net", "available": false, "reason": "taken", "message": "This name is taken" }
@@ -60,12 +65,12 @@ The quick check whether a name can be registered. Names are lowercased. `userId`
 
 `reason` is one of:
 - `invalid`: 3 to 30 characters (`NAME_MIN_LENGTH`, `NAME_MAX_LENGTH`), `a-z`, `0-9` and single hyphens inside;
-- `reserved`: the built-in list in `src/names.ts`, plus `RESERVED_NAMES`;
+- `reserved`: the built-in lists in `src/names.ts` (names, words that pose as staff or the service as any part between hyphens, such as `admin-tim` or `tim-support`, and prefixes such as `admin…`), plus `RESERVED_NAMES`;
 - `taken`: by an id, or by a deleted or renamed id whose name isn't released yet;
 - `refused`: the language model refused it, with `category` (`adult`, `offensive` or `misleading`) and its reason in `message`.
 
 A name that needs the model can also answer:
-- `429 too_many_checks`, with `Retry-After` (seconds until midnight UTC);
+- `429 too_many_checks`, with `Retry-After` in seconds: the user had `CHECKS_PER_USER` ratings in the last 24 hours (then every check is refused, see [Moderation](#moderation)), or all users together had `NAME_CHECKS_PER_DAY_TOTAL` today;
 - `503 moderation_unavailable`: the model gave no answer, so try again.
 
 ### `POST /users`
@@ -77,7 +82,7 @@ A name that needs the model can also answer:
 - **`201`**: the user, as below.
 - **`409`**: `user_exists` (one id per user) or `name_taken`.
 - **`400`**: `invalid_name`, `reserved_name`, `invalid_domain` or `invalid_request`.
-- **`422`**: `refused_name`, with `category`.
+- **`422`**: `refused_name` with `category`, or `refused_content` with `field` (`displayName` or `description`) and `category`. The name, the display name and the description are [rated together](#moderation); only one text is named, the worst. A description must not contain links or web addresses (refused without the model).
 - **`429`** or **`503`**, as for the check.
 
 Limits: `displayName` 1 to 100 characters, `description` up to 300.
@@ -95,20 +100,23 @@ Limits: `displayName` 1 to 100 characters, `description` up to 300.
 `{"name": "new-name", "domain": "optional, default: the id's domain"}` gives the id a new name. Answers the user.
 
 - **Interval.** At most once per `RENAME_INTERVAL_DAYS` (28). Registering doesn't count, so a new user can fix their name right away. Too soon: `429 rename_too_soon` with `nextRenameAt`.
-- **Checks.** The new name is checked like a registration, model included. The same name gets `400 same_name`.
+- **Checks.** The new name is checked like a registration, together with the display name and description, model included. The same name gets `400 same_name`.
 - **The inbox** moves to the new host, and its Dismiss URLs with it.
 - **The old name** stays taken like that of a deleted id (`NAME_RELEASE_DAYS`), so nobody can pose as the user under it.
 - **The old host** serves only the posts that are still online, until they expire; then it is gone. It has no `host-meta.json` and no webmention endpoint any more. So replies to posts made under the old name, and mentions of `@old-name`, no longer arrive.
+- **Identity tokens** of the old name stop working at once, read tokens included: no site finds their key any more. The new name starts with a new key and an empty log. Sites that knew the user by the old name, e.g. as a moderator, don't know the new one.
 
 ### `PATCH /users/<userId>`
 
 `{"displayName": "…", "description": "…"}`, either or both. Answers the user.
 
+Changed texts are [rated](#moderation) with the name, and refused like a registration (`422 refused_content`, `429`, `503`).
+
 Posts that are already online keep the name they were published with. `host-meta.json` may be cached for 5 minutes, by others for up to a day.
 
 ### `DELETE /users/<userId>`
 
-`204`. The id's data is deleted (inbox, posts, queue), and its host answers `404`.
+`204`. The id's data is deleted (inbox, posts, queue, signing key), and its host answers `404`.
 
 The name stays taken for `NAME_RELEASE_DAYS` (default `0`: forever). The same user can register a new id. Copies that other sites made of the id's posts stay there.
 
@@ -155,6 +163,43 @@ Errors:
 
 On any error, the post is removed again.
 
+### `POST /users/<userId>/identity-tokens`
+
+```json
+{ "audience": "https://polls.example.com", "read": false }
+```
+
+An identity token for the site `audience`: one `https` origin, without a path, not even `/`, and no IP address or local name.
+
+- **Without `read`**, a token for one action, valid for 60 seconds. Get a new one for every request: sites may refuse a token they have seen before.
+- **With `"read": true`**, a read token, valid for 24 hours and good only for fetching feeds at that site. Keep it, and use it for every fetch there until shortly before `expiresAt`.
+
+`200`:
+
+```json
+{ "token": "eyJ0eXAiOiJhdCtqd3Qi…", "audience": "https://polls.example.com", "read": false, "expiresAt": "2026-12-11T10:01:00Z" }
+```
+
+Send the token only to `audience`, and only with a request that the user knowingly makes as their id: a click on a control that says so, or the fetch of a feed that they subscribed to as themselves.
+
+Errors:
+
+| Status | `error` | Meaning |
+| --- | --- | --- |
+| `400` | `invalid_audience` | Not one `https` origin. |
+| `400` | `invalid_request` | `audience` is missing, or `read` is no boolean. |
+| `429` | `too_many_tokens` | More than `IDENTITY_TOKENS_PER_MINUTE` (60) tokens in the last minute; `Retry-After: 60`. |
+
+### `GET /users/<userId>/identity-tokens`
+
+Where the id acted in the last 30 days, the latest first. Show it to the user:
+
+```json
+{ "uses": [{ "audience": "https://polls.example.com", "count": 3, "reads": 1, "last": "2026-12-11T10:00:00Z" }] }
+```
+
+`count` is the number of tokens for the site, and `reads` how many of them were read tokens.
+
 ### `GET /users/<userId>/inbox`
 
 The inbox, an RFC-12 JSON Feed (`application/feed+json`), newest first. Items have:
@@ -174,22 +219,23 @@ The feed-level `_actions.templates.dismiss` is the RFC-9 action. It is a capabil
 
 | Path | |
 | --- | --- |
-| `/.well-known/host-meta.json` | The webmention endpoint, name and description. CORS. |
+| `/.well-known/host-meta.json` | The webmention endpoint, the link to the key set with its issuer, name and description. CORS. |
 | `/posts/<id>` | A post's feed (`application/feed+json`) while it is online, then `410`. CORS. |
 | `/pups/mention` | The webmention endpoint (RFC-11): `202`, then checked by the alarm. CORS. |
 | `/pups/inbox/action?id=…&key=…` | The Dismiss action (RFC-9), with the id's capability key. CORS. |
 | `/pups/inbox/dismiss?id=…&key=…` | The confirmation page for readers without actions. |
+| `/pups/jwks.json` | The public key that checks the id's identity tokens, a JWK Set; empty before the first token. CORS, cacheable for 10 minutes. |
 
 Everything else, including `/`, answers `404`. The apex of each domain serves only the API.
 
 ## Setup
 
 1. `npm install` (with `lib/` next to this folder, as in the repository).
-2. `npx wrangler d1 create id-directory`, put the database id into `wrangler.jsonc`, then `npm run migrate`. Run it again after updates that add migrations.
+2. `npx wrangler d1 create id-directory`, put the database id into `wrangler.jsonc`, then `npm run migrate`. Run it again after updates that add migrations. To keep the data in one region, see [Data location](#data-location) first.
 3. Secrets:
    - `npx wrangler secret put API_TOKENS`: one or more tokens, comma-separated (for rotation);
    - `npx wrangler secret put INBOX_SECRET`: a random text of at least 32 characters. Changing it invalidates the Dismiss URLs in all inboxes.
-   - `npx wrangler secret put NAME_MODERATION_API_KEY`: an OpenRouter API key, for [name moderation](#name-moderation).
+   - `npx wrangler secret put NAME_MODERATION_API_KEY`: an OpenRouter API key, for [moderation](#moderation).
 4. For each domain in `DOMAINS`:
    - add the domain to Cloudflare;
    - add proxied DNS records for the apex and `*` (e.g. `AAAA` to `100::`);
@@ -200,41 +246,62 @@ Everything else, including `/`, answers `404`. The apex of each domain serves on
 
 To add a domain later, add it to `DOMAINS` and the routes, and deploy. Ids on the domains listed earlier keep working as long as they stay in the list.
 
-### Name moderation
+### Data location
 
-New names are rated by a language model, through an OpenAI-compatible API (OpenRouter by default, model `openai/gpt-5-nano`; `src/moderation.ts`). It refuses three kinds of names:
+By default, Cloudflare puts the directory and the ids' Durable Objects where it sees fit. To keep them in one jurisdiction, such as the EU:
+
+- create the database there: `npx wrangler d1 create id-directory --jurisdiction eu`. This can't be changed later;
+- set `JURISDICTION` to `eu`. The Durable Objects of the ids then run and store their data only there.
+
+Set both before the first id is registered: with another `JURISDICTION`, a name is another, empty Durable Object.
+
+What stays outside:
+- the Worker itself runs wherever a request arrives, and reaches the database and the objects from there;
+- Cloudflare logs the ids of Durable Objects outside the jurisdiction, for billing and debugging;
+- Workers Logs (`observability` in `wrangler.jsonc`) may be stored anywhere, with the hosts of ids and the URLs of requests in them. Turn it off (`"enabled": false`) if that matters;
+- [moderation](#moderation) sends new names, display names and descriptions to the language model's API.
+
+`wrangler dev` and the tests can't run with `JURISDICTION`: workerd has no jurisdictions.
+
+### Moderation
+
+Everything an id publishes is rated by a language model, through an OpenAI-compatible API (OpenRouter by default, model `openai/gpt-5.4-nano`; `src/moderation.ts`): its name, its display name and its description. It refuses three kinds of texts:
 - **adult**: sexual or pornographic;
 - **offensive**: slurs, insults, hate, glorified violence, profanity;
 - **misleading**: impersonating brands, organizations, public figures, or Downread and its staff, or claiming an official role.
 
-This applies to the check, to registrations and to renames.
-
-- **When the model is asked.** Only after the free checks (rules, reserved list, directory) pass, and only once per name: every verdict is kept in D1 (`name_verdicts`), whoever asked.
-- **Daily limits.** New ratings count against `NAME_CHECKS_PER_DAY` (10) per user and UTC day, and `NAME_CHECKS_PER_DAY_TOTAL` (2000) for everybody. Over a limit, the answer is `429`. Names rated before cost nothing.
-- **Off** without the secret `NAME_MODERATION_API_KEY`.
+- **One call per profile.** Registrations, renames and changes send all three texts in one call; the answer names the text it refuses (`field`). The quick check (`GET /names/…`) rates the name alone.
+- **Free checks first.** The rules, the reserved lists, the directory, and links in the description (refused, never sent).
+- **Each text rated once.** Verdicts are kept in D1: names in `name_verdicts`, profiles in `profile_verdicts` by a SHA-256 hash of the three texts (the texts themselves aren't kept there). An unchanged profile, and a name rated before, cost nothing. A name refused once is refused at once, also inside a profile.
+- **Per user: `CHECKS_PER_USER` (5) ratings in any 24 hours.** Only calls to the model count. After them, the user gets **nothing** checked, so nothing registered, renamed or changed, not even what would be free, until the oldest of them is 24 hours old (`429 too_many_checks` with `Retry-After`). Log: `check_log`, pruned after a day.
+- **For everybody: `NAME_CHECKS_PER_DAY_TOTAL` (2000)** ratings per UTC day.
+- **Off** without the secret `NAME_MODERATION_API_KEY`: no ratings, no limits; the rules and the link rule still apply.
 - **Correcting a verdict.** Update or delete its row, e.g.:
 
 ```
 npx wrangler d1 execute id-directory --remote --command "UPDATE name_verdicts SET allowed = 1 WHERE name = 'dickens'"
 ```
 
-A deleted row has the name rated again next time.
+A deleted row has the name rated again next time. A refused profile has only its hash: delete all `profile_verdicts` rows with `allowed = 0` of that time (`checked_at`) to have them rated again.
 
 ### Configuration
 
 | Variable | Default | |
 | --- | --- | --- |
 | `DOMAINS` | `downread.net` | The domains of ids, comma-separated; the first is the default for new ids. |
+| `JURISDICTION` | | Where the ids' Durable Objects run and store their data, e.g. `eu` ([Data location](#data-location)). Empty: anywhere. |
 | `POST_TTL_HOURS` | `6` | How long posts are online. |
 | `NAME_RELEASE_DAYS` | `0` | How long the name of a deleted id stays taken; `0`: forever. |
 | `NAME_MIN_LENGTH`, `NAME_MAX_LENGTH` | `3`, `30` | |
-| `RESERVED_NAMES` | | More reserved names, comma-separated. |
+| `RESERVED_NAMES` | | More reserved names, comma-separated; `*` matches anything (`team-*`). |
 | `MAX_POST_CHARS` | `10000` | |
 | `POSTS_PER_HOUR` | `30` | Per id; `0`: unlimited. |
 | `RENAME_INTERVAL_DAYS` | `28` | How often a user may rename their id. |
-| `NAME_CHECKS_PER_DAY` | `10` | Names the model rates per user and UTC day. |
+| `IDENTITY_CLIENT_ID` | `https://<first domain>/` | The `client_id` in identity tokens: the app that acts for the users. |
+| `IDENTITY_TOKENS_PER_MINUTE` | `60` | Per id; `0`: unlimited. |
+| `CHECKS_PER_USER` | `5` | Ratings by the model per user in any 24 hours; after them, nothing is checked for the user until the oldest is a day old. |
 | `NAME_CHECKS_PER_DAY_TOTAL` | `2000` | The same for all users together; `0`: unlimited. |
-| `NAME_MODERATION_MODEL`, `NAME_MODERATION_ENDPOINT` | `openai/gpt-5-nano`, `https://openrouter.ai/api/v1` | The model and the OpenAI-compatible API. |
+| `NAME_MODERATION_MODEL`, `NAME_MODERATION_ENDPOINT` | `openai/gpt-5.4-nano`, `https://openrouter.ai/api/v1` | The model and the OpenAI-compatible API. |
 | `NAME_MODERATION_API_KEY` | | **Secret.** Without it, names aren't rated. |
 | `API_TOKENS` | | **Secret.** The tokens of the Downread backend. Without, the API answers `503`. |
 | `INBOX_SECRET` | | **Secret.** The capability keys of the inbox actions derive from it. |
@@ -245,6 +312,7 @@ A deleted row has the name rated again next time.
 - **Re-checks after 6 hours.** A server that checks a webmention again after the post went offline gets a `410`, and removes the mention (RFC-11). Feedboard doesn't, except when the same source is sent again.
 - **Editing and deleting posts** isn't supported yet. It would mean sending the webmention again, with `410` for a delete.
 - **Polling.** Downread has to poll the inbox; there is no callback yet.
+- **No key rotation.** An id's signing key can't be replaced yet. Deleting the id, or renaming it, ends its key.
 - **SSRF.** `global_fetch_strictly_public` keeps fetches away from private addresses.
 
 ## Development
@@ -260,8 +328,8 @@ npm run typecheck
 | `src/routes.ts` | Routing by host; CORS for the public paths. |
 | `src/api.ts` | The REST API. |
 | `src/directory.ts` | The D1 directory. |
-| `src/names.ts` | Name rules, the reserved list, recognizing the host of an id, and `checkName` (all checks, model and limits included). |
-| `src/moderation.ts` | Rating names with the language model. |
-| `src/user.ts` | The `IdUser` Durable Object: storage, the pups-inbox receiver, public requests, the alarm, retiring a renamed id. |
+| `src/names.ts` | Name rules, the reserved lists, the link rule, recognizing the host of an id, `checkName` and `checkProfile` (all checks, model and limits included). |
+| `src/moderation.ts` | Rating names and profiles with the language model. |
+| `src/user.ts` | The `IdUser` Durable Object: storage, the pups-inbox receiver, identity tokens (key, key set, log), public requests, the alarm, retiring a renamed id. |
 | `src/post.ts` | Post feeds and their delivery (RFC-4, RFC-11). |
-| `src/config.ts` | Variables and their defaults. |
+| `src/config.ts` | Variables and their defaults; the Durable Object namespace of the ids. |

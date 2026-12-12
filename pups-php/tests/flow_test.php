@@ -23,12 +23,12 @@ test('discovery: links host-meta.json to the configuration document, with CORS',
     eq($doc['well_known_paths'], [
         ['path' => '/.well-known/following.opml', 'url' => ORIGIN . '/.well-known/following.opml'],
         ['path' => '/.well-known/about.md', 'url' => ORIGIN . '/.well-known/about.md',
-            'properties' => array_map(fn($p) => "https://bigwide.net/ns/$p", ['name', 'title', 'summary', 'theme-color', 'language'])],
+            'properties' => array_map(fn($p) => "https://bigwide.net/ns/$p", ['name', 'title', 'summary', 'theme-color', 'language', 'profile-type'])],
         ['path' => '/.well-known/contact.vcf', 'url' => ORIGIN . '/.well-known/contact.vcf'],
         ['path' => '/feed.json', 'url' => ORIGIN . '/feed.json', 'rels' => $feed],
         ['path' => '/feed/', 'url' => ORIGIN . '/feed/', 'rels' => $feed],
         ['path' => '/pups/images/', 'url' => ORIGIN . '/pups/images/', 'properties' => ['https://bigwide.net/ns/avatar', 'https://bigwide.net/ns/banner']],
-        ['path' => '/pups/pages/', 'url' => ORIGIN . '/pups/pages/', 'rels' => ['https://bigwide.net/ns/webpup-pages'],
+        ['path' => '/pups/pages/', 'url' => ORIGIN . '/pups/pages/', 'rels' => ['https://bigwide.net/ns/pages'],
             'properties' => ['https://bigwide.net/ns/webpup-footer'], 'link_properties' => ['https://bigwide.net/ns/webpup-hidden', 'https://bigwide.net/ns/webpup-homepage']],
     ]);
     eq($t->get('/.well-known/oauth-authorization-server')->json()['code_challenge_methods_supported'], ['S256']);
@@ -418,10 +418,12 @@ test('host-meta.json: adds and removes app links, keeps owner entries, and clean
     contains($raw, '"properties": {}', 'an empty object stays an object');
     $doc = json_decode($raw, true);
     eq($doc['subject'], 'acct:alice');
-    eq(count($doc['links']), 3);
-    eq($doc['links'][2]['properties']['https://bigwide.net/ns/pups#client'], $c['clientId']);
+    // The owner's two links, the link to the identity keys that the server added, and the app's.
+    eq(count($doc['links']), 4);
+    eq($doc['links'][2], IDENTITY_LINK);
+    eq($doc['links'][3]['properties']['https://bigwide.net/ns/pups#client'], $c['clientId']);
     eq($t->hostMeta($tok, ['action' => 'remove', 'rel' => 'https://app.example/rel/feed', 'href' => $href])->status, 204);
-    eq(count($t->get('/.well-known/host-meta.json')->json()['links']), 2);
+    eq(count($t->get('/.well-known/host-meta.json')->json()['links']), 3);
     eq($t->hostMeta($tok, ['action' => 'add', 'rel' => 'https://app.example/rel/feed', 'href' => $href])->status, 201);
 
     // Removing the app on the apps page removes its /appdata/ links.
@@ -429,7 +431,7 @@ test('host-meta.json: adds and removes app links, keeps owner entries, and clean
     ok(preg_match('/name="revoke" value="([^"]+)"/', $page->text, $m), 'remove button');
     $res = $t->post('/pups/apps', ['password' => PASSWORD, 'revoke' => $m[1]]);
     contains($res->text, 'app.example can no longer write to your domain');
-    eq(count($t->get('/.well-known/host-meta.json')->json()['links']), 2);
+    eq(count($t->get('/.well-known/host-meta.json')->json()['links']), 3);
     eq($t->put('/appdata/app.example/a.json', $tok, '{}')->status, 401);
 });
 
@@ -478,10 +480,40 @@ test('host-meta.json: registers feeds with the default well-known paths', functi
 test('host-meta.json: sets the profile properties of about.md', function () {
     $t = new T();
     $tok = $t->connect($t->registerClient('app.example'), 'write:/.well-known/about.md')['access_token'];
-    foreach (['title' => 'Notes', 'summary' => 'About me', 'theme-color' => '#336699', 'language' => 'en'] as $p => $value)
+    foreach (['title' => 'Notes', 'summary' => 'About me', 'theme-color' => '#336699', 'language' => 'en', 'profile-type' => 'forum'] as $p => $value)
         eq($t->hostMeta($tok, ['action' => 'set-property', 'property' => "https://bigwide.net/ns/$p", 'value' => $value])->status, 201, $p);
     eq($t->hostMeta($tok, ['action' => 'set-property', 'property' => 'https://bigwide.net/ns/avatar', 'value' => ORIGIN . '/pups/images/a.png'])->status, 403);
-    eq(count($t->get('/.well-known/host-meta.json')->json()['properties']), 4);
+    eq(count($t->get('/.well-known/host-meta.json')->json()['properties']), 5);
+    $tok = $t->connect($t->registerClient('other.example'), 'write:/feed.json')['access_token'];
+    eq($t->hostMeta($tok, ['action' => 'set-property', 'property' => 'https://bigwide.net/ns/profile-type', 'value' => 'app'])->status, 403, 'other scope');
+});
+
+test('host-meta.json: the profile type from the configuration, set once per value', function () {
+    $prop = 'https://bigwide.net/ns/profile-type';
+    eq((new T())->get('/.well-known/host-meta.json')->json()['properties'] ?? null, null, 'unset: nothing');
+    $hm = (new T(['profile_type' => 'forum']))->get('/.well-known/host-meta.json')->json();
+    eq([$hm['properties'], $hm['links'][0]['rel']], [[$prop => 'forum'], 'https://bigwide.net/ns/personal-storage'], 'generated');
+    foreach (['Forum', 'blog', '', 1] as $bad)
+        throws(fn() => new T(['profile_type' => $bad]), "'profile_type' must be one of");
+
+    // A stored file gets it once; the owner's change stays until the setting changes.
+    $dir = tempDir();
+    $file = '/.well-known/host-meta.json';
+    $t = new T(['profile_type' => 'publication'], true, $dir);
+    $t->ctx->files->write($file, json_encode(['properties' => ['https://bigwide.net/ns/name' => 'Tim'], 'links' => []]));
+    $t->get('/');
+    eq(json_decode($t->ctx->files->read($file), true)['properties'], ['https://bigwide.net/ns/name' => 'Tim', $prop => 'publication']);
+    $res = $t->get($file);
+    eq([$res->header('etag'), $res->json()['properties'][$prop]], [$t->ctx->files->stat($file)['etag'], 'publication'], 'served as stored');
+    $t->ctx->files->write($file, json_encode(['properties' => [$prop => 'person']]));
+    $t->get('/');
+    eq(json_decode($t->ctx->files->read($file), true)['properties'][$prop], 'person', 'not set again');
+    (new T(['profile_type' => 'publication'], true, $dir))->get('/');
+    eq(json_decode($t->ctx->files->read($file), true)['properties'][$prop], 'person', 'same value: not set again');
+    (new T(['profile_type' => 'organization'], true, $dir))->get('/');
+    eq(json_decode($t->ctx->files->read($file), true)['properties'][$prop], 'organization', 'set again after a change');
+    (new T([], true, $dir))->get('/');
+    eq(json_decode($t->ctx->files->read($file), true)['properties'][$prop], 'organization', 'kept when unset');
 });
 
 test('host-meta.json: profile images in /pups/images/ and their URL properties', function () {
@@ -511,7 +543,7 @@ test('host-meta.json: profile images in /pups/images/ and their URL properties',
 
 test('host-meta.json: publishes pages with titles, hidden flags and a footer, and orders them', function () {
     $t = new T();
-    $pages = 'https://bigwide.net/ns/webpup-pages';
+    $pages = 'https://bigwide.net/ns/pages';
     $hidden = 'https://bigwide.net/ns/webpup-hidden';
     $client = 'https://bigwide.net/ns/pups#client';
     $page = fn(string $n) => ORIGIN . "/pups/pages/$n.md";
@@ -536,6 +568,7 @@ test('host-meta.json: publishes pages with titles, hidden flags and a footer, an
     eq($t->get('/.well-known/host-meta.json')->json()['links'], [
         ['rel' => $pages, 'href' => $page('owner')],
         ['rel' => 'me', 'href' => 'https://x'],
+        IDENTITY_LINK,
         ['rel' => $pages, 'href' => $page('now'), 'type' => 'text/markdown', 'titles' => ['default' => 'Now'], 'properties' => [$client => $c['clientId']]],
         ['rel' => $pages, 'href' => $page('imprint'), 'titles' => ['default' => 'Imprint', 'de' => 'Impressum'], 'properties' => [$hidden => 'true', $client => $c['clientId']]],
     ]);
@@ -549,8 +582,59 @@ test('host-meta.json: publishes pages with titles, hidden flags and a footer, an
     eq($t->hostMeta($tok, ['action' => 'order', 'rel' => 'https://bigwide.net/ns/feed', 'hrefs' => []])->status, 403);
     eq($t->hostMeta($tok, ['action' => 'order', 'rel' => $pages, 'hrefs' => [$page('imprint'), $page('owner'), $page('now')]])->status, 204);
     $links = $t->get('/.well-known/host-meta.json')->json()['links'];
-    eq(array_column($links, 'href'), [$page('imprint'), 'https://x', $page('owner'), $page('now')]);
-    eq($links[2], ['rel' => $pages, 'href' => $page('owner')]);
+    eq(array_column($links, 'href'), [$page('imprint'), 'https://x', IDENTITY_LINK['href'], $page('owner'), $page('now')]);
+    eq($links[3], ['rel' => $pages, 'href' => $page('owner')]);
+});
+
+test('host-meta.json: changes the former rel of the pages to the new one once, keeping the order', function () {
+    $t = new T();
+    [$old, $new] = ['https://bigwide.net/ns/webpup-pages', 'https://bigwide.net/ns/pages'];
+    $page = fn(string $n) => ORIGIN . "/pups/pages/$n.md";
+    $file = "$t->dataDir/files/.well-known/host-meta.json";
+    @mkdir(dirname($file), 0777, true);
+    file_put_contents($file, json_encode(['links' => [['rel' => $old, 'href' => $page('a'), 'titles' => ['default' => 'A']], ['rel' => 'me', 'href' => 'https://x'],
+        ['rel' => $new, 'href' => $page('b')], ['rel' => $old, 'href' => $page('c'), 'properties' => ['https://bigwide.net/ns/webpup-hidden' => 'true']]]]));
+    eq($t->get('/.well-known/host-meta.json')->json()['links'], [['rel' => $new, 'href' => $page('a'), 'titles' => ['default' => 'A']], ['rel' => 'me', 'href' => 'https://x'],
+        ['rel' => $new, 'href' => $page('b')], ['rel' => $new, 'href' => $page('c'), 'properties' => ['https://bigwide.net/ns/webpup-hidden' => 'true']],
+        IDENTITY_LINK]);
+    ok(is_file("$t->dataDir/pages-rel.json"), 'marker');
+    // Once: a link the owner adds by hand later stays as it is.
+    file_put_contents($file, json_encode(['links' => [['rel' => $old, 'href' => $page('d')]]]));
+    eq($t->get('/.well-known/host-meta.json')->json()['links'], [['rel' => $old, 'href' => $page('d')]]);
+});
+
+test('host-meta.json: takes the former rel of the pages in add, remove and order, and in declarations', function () {
+    [$old, $new] = ['https://bigwide.net/ns/webpup-pages', 'https://bigwide.net/ns/pages'];
+    $t = new T(['well_known_paths' => [['path' => '/pups/pages/', 'url' => ORIGIN . '/pups/pages/', 'rels' => [$old]]]]);
+    eq($t->get('/personal-storage.json')->json()['well_known_paths'], [['path' => '/pups/pages/', 'url' => ORIGIN . '/pups/pages/', 'rels' => [$new]]]);
+    $page = fn(string $n) => ORIGIN . "/pups/pages/$n.md";
+    $client = 'https://bigwide.net/ns/pups#client';
+    $c = $t->registerClient('app.example');
+    $tok = $t->connect($c, 'write:/pups/pages/')['access_token'];
+    // Links still stored with the former rel after the migration ran: an owner's edit.
+    ok(is_file("$t->dataDir/pages-rel.json"), 'migrated');
+    $file = "$t->dataDir/files/.well-known/host-meta.json";
+    @mkdir(dirname($file), 0777, true);
+    file_put_contents($file, json_encode(['links' => [['rel' => $old, 'href' => $page('owner')], ['rel' => 'me', 'href' => 'https://x'],
+        ['rel' => $old, 'href' => $page('mine'), 'properties' => [$client => $c['clientId']]]]]));
+    eq($t->hostMeta($tok, ['action' => 'add', 'rel' => $old, 'href' => $page('a')])->status, 201);
+    eq($t->hostMeta($tok, ['action' => 'add', 'rel' => $new, 'href' => $page('b')])->status, 201);
+    // The owner's link of the former rel is the same link; the app's own one is rewritten with the new rel in its place.
+    eq($t->hostMeta($tok, ['action' => 'add', 'rel' => $new, 'href' => $page('owner'), 'titles' => ['default' => 'X']])->status, 409);
+    eq($t->hostMeta($tok, ['action' => 'add', 'rel' => $new, 'href' => $page('mine'), 'titles' => ['default' => 'Mine']])->status, 201);
+    $mine = fn(string $n, array $more = []) => ['rel' => $new, 'href' => $page($n), ...$more, 'properties' => [$client => $c['clientId']]];
+    eq($t->get('/.well-known/host-meta.json')->json()['links'], [['rel' => $old, 'href' => $page('owner')], ['rel' => 'me', 'href' => 'https://x'],
+        $mine('mine', ['titles' => ['default' => 'Mine']]), $mine('a'), $mine('b')]);
+    // Order with either rel covers the links of both.
+    eq($t->hostMeta($tok, ['action' => 'order', 'rel' => $new, 'hrefs' => [$page('a'), $page('b'), $page('mine')]])->status, 409);
+    eq($t->hostMeta($tok, ['action' => 'order', 'rel' => $new, 'hrefs' => [$page('b'), $page('owner'), $page('a'), $page('mine')]])->status, 204);
+    eq(array_column($t->get('/.well-known/host-meta.json')->json()['links'], 'href'), [$page('b'), 'https://x', $page('owner'), $page('a'), $page('mine')]);
+    eq($t->hostMeta($tok, ['action' => 'order', 'rel' => $old, 'hrefs' => [$page('owner'), $page('b'), $page('a'), $page('mine')]])->status, 204);
+    eq(array_column($t->get('/.well-known/host-meta.json')->json()['links'], 'href'), [$page('owner'), 'https://x', $page('b'), $page('a'), $page('mine')]);
+    // Remove with the former rel removes the app's link of the new one.
+    eq($t->hostMeta($tok, ['action' => 'remove', 'rel' => $old, 'href' => $page('a')])->status, 204);
+    eq($t->hostMeta($tok, ['action' => 'remove', 'rel' => $old, 'href' => $page('owner')])->status, 204);
+    eq(array_column($t->get('/.well-known/host-meta.json')->json()['links'], 'rel'), [$old, 'me', $new, $new]);
 });
 
 test('apps page: needs the password to view and to change, and never sets a cookie', function () {
@@ -585,7 +669,7 @@ test('apps page: can delete the files of a removed app, and remove links and pro
     contains($res->text, 'The property was removed');
     $res = $t->post('/pups/apps', ['password' => PASSWORD, 'remove_link' => json_encode(['https://app.example/r', ORIGIN . '/appdata/app.example/a.json'], JSON_UNESCAPED_SLASHES)]);
     contains($res->text, 'The link was removed');
-    eq(count($t->get('/.well-known/host-meta.json')->json()['links']), 1);
+    eq(array_column($t->get('/.well-known/host-meta.json')->json()['links'], 'rel'), ['https://bigwide.net/ns/personal-storage', IDENTITY_LINK['rel']]);
     ok(preg_match('/name="revoke_delete" value="([^"]+)"/', $res->text, $m), 'delete button');
     contains($t->post('/pups/apps', ['password' => PASSWORD, 'revoke_delete' => $m[1]])->text, 'Deleted 1 of its files');
     ok(!file_exists("$t->dataDir/files/appdata/app.example"), 'folder deleted');

@@ -1,4 +1,4 @@
-import { archivesOf, archiveUrl, feedNameOf, findItem, loadMarkdown, loadSite, MD_ACCEPT, type SiteFeed } from '../src/data';
+import { archivesOf, archiveUrl, feedNameOf, findItem, LEGACY_PAGES_REL, loadMarkdown, loadSite, MD_ACCEPT, PAGES_REL, type SiteFeed } from '../src/data';
 import { feedTitle } from '../src/posts';
 
 const O = 'https://tim.example';
@@ -17,7 +17,7 @@ function mockFetch(files: Record<string, MockFile | ((accept: string) => MockFil
 }
 
 const acceptOf = (path: string) => ((globalThis.fetch as jest.Mock).mock.calls.find(c => c[0] == O + path)?.[1]?.headers as Record<string, string>)?.Accept;
-const pageLink = (href: string, properties?: Record<string, string>) => ({rel: 'https://bigwide.net/ns/webpup-pages', href: O + href, properties});
+const pageLink = (href: string, properties?: Record<string, string>, rel = PAGES_REL) => ({rel, href: O + href, properties});
 
 describe('feed names', () => {
     it.each([
@@ -153,12 +153,12 @@ describe('loadSite', () => {
         mockFetch({
             '/.well-known/host-meta.json': JSON.stringify({
                 links: [
-                    {rel: 'https://bigwide.net/ns/webpup-pages', href: `${O}/pups/pages/Über uns.md`},
-                    {rel: 'https://bigwide.net/ns/webpup-pages', href: `${O}/a/imprint.md`, titles: {default: 'Impressum', en: 'Imprint'},
+                    {rel: 'https://bigwide.net/ns/pages', href: `${O}/pups/pages/Über uns.md`},
+                    {rel: 'https://bigwide.net/ns/pages', href: `${O}/a/imprint.md`, titles: {default: 'Impressum', en: 'Imprint'},
                         properties: {'https://bigwide.net/ns/webpup-hidden': 'true'}},
-                    {rel: 'https://bigwide.net/ns/webpup-pages', href: `${O}/b/imprint.md`},
-                    {rel: 'https://bigwide.net/ns/webpup-pages', href: `${O}/missing.md`},
-                    {rel: 'https://bigwide.net/ns/webpup-pages', href: 'https://elsewhere.example/x.md'},
+                    {rel: 'https://bigwide.net/ns/pages', href: `${O}/b/imprint.md`},
+                    {rel: 'https://bigwide.net/ns/pages', href: `${O}/missing.md`},
+                    {rel: 'https://bigwide.net/ns/pages', href: 'https://elsewhere.example/x.md'},
                 ],
                 properties: {'https://bigwide.net/ns/webpup-footer': `${O}/pups/footer.md`, 'https://bigwide.net/ns/language': 'en'},
             }),
@@ -174,6 +174,26 @@ describe('loadSite', () => {
             ['imprint-2', 'Imprint', false],
         ]);
         expect(site.footer).toEqual({url: `${O}/pups/footer.md`, markdown: '© Tim'});
+    });
+
+    it('takes links with the former rel as pages too, in one list in document order', async () => {
+        expect(PAGES_REL).toBe('https://bigwide.net/ns/pages');
+        const hostMeta = JSON.stringify({links: [
+            pageLink('/pups/pages/a.md', undefined, LEGACY_PAGES_REL),
+            pageLink('/pups/pages/b.md'),
+            pageLink('/pups/pages/c.md', {'https://bigwide.net/ns/webpup-homepage': 'true'}, LEGACY_PAGES_REL),
+            {rel: 'https://bigwide.net/ns/feed', href: `${O}/feed/x.md`},
+        ]});
+        const files = {'/.well-known/host-meta.json': hostMeta, '/pups/pages/a.md': '# A', '/pups/pages/b.md': '# B', '/pups/pages/c.md': '# C'};
+        mockFetch(files);
+        let site = await loadSite(O);
+        expect(site.pages.map(p => p.name)).toEqual(['a', 'b', 'c']);
+        expect(site.home).toBe(site.pages[2]);
+        // The config's home page is a registered page under the former rel: loaded once.
+        mockFetch({...files, '/webpup-config.json': '{"homepage": "/pups/pages/a.md"}'});
+        site = await loadSite(O);
+        expect(site.home).toBe(site.pages[0]);
+        expect((globalThis.fetch as jest.Mock).mock.calls.filter(c => c[0] == `${O}/pups/pages/a.md`).length).toBe(1);
     });
 
     it('shows the theme selector without a webpup-config.json, and with one only if it says so', async () => {

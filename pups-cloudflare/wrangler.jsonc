@@ -75,6 +75,9 @@
 		"COMMENTS": "true",
 		// "false": webpup (the homepage) without the link to the owner pages at the bottom.
 		"WEBPUP_OWNER_LINK": "true",
+		// What kind of site this is (RFC-15): "person", "publication", "organization", "forum" or "app".
+		// Set in host-meta.json once, and again when it changes. Empty: nothing is set (readers assume person).
+		"PROFILE_TYPE": "",
 		// Local development only: accept plain HTTP. Never enable in production.
 		"DEV_ALLOW_HTTP": "false"
 	}

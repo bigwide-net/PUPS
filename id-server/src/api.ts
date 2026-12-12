@@ -1,9 +1,9 @@
 import { readLimited } from 'pups-inbox'
 import { sanitizeText } from 'pups-ui'
-import type { Config, Env } from './config'
+import { type Config, type Env, userOf } from './config'
 import { deleteUser, insertUser, renameUser, updateUser, userById, type UserRow } from './directory'
 import { ApiError } from './errors'
-import { checkName, type Refusal } from './names'
+import { checkName, checkProfile, type ProfileRefusal, type Refusal } from './names'
 import { iso } from './post'
 
 /**
@@ -85,7 +85,17 @@ function refuse(r: Refusal | undefined) {
   throw new ApiError(400, r.reason == 'reserved' ? 'reserved_name' : 'invalid_name', r.message)
 }
 
-const stub = (env: Env, host: string) => env.USERS.get(env.USERS.idFromName(host))
+/**
+ * A profile that can't be published: a refused name as POST /users and /rename refuse names (refused_name), the other
+ * texts as refused_content with the field. Only one text is named, even if more are wrong.
+ */
+function refuseProfile(r: ProfileRefusal | undefined) {
+  if (!r) return
+  if (r.field == 'name') throw new ApiError(422, 'refused_name', r.message, { category: r.category })
+  throw new ApiError(422, 'refused_content', r.message, { field: r.field, category: r.category })
+}
+
+const stub = userOf
 
 async function existing(env: Env, userId: string): Promise<UserRow> {
   const u = await userById(env.DIRECTORY, userId)
@@ -111,7 +121,8 @@ async function register(req: Request, env: Env, c: Config) {
   const name = nameOf(b.name)
   const host = `${name}.${domain}`
   if (await userById(env.DIRECTORY, userId)) throw new ApiError(409, 'user_exists', 'This user has an id already')
-  refuse(await checkName(name, domain, userId, env, c))
+  refuse(await checkName(name, domain, userId, env, c, false))
+  refuseProfile(await checkProfile({ name, displayName, description }, domain, userId, env, c))
   const row = { host, name, domain, user_id: userId, display_name: displayName, description, created_at: Date.now() }
   const refused = await insertUser(env.DIRECTORY, row)
   if (refused) throw new ApiError(409, refused, refused == 'name_taken' ? 'This name is taken' : 'This user has an id already')
@@ -133,7 +144,8 @@ async function rename(req: Request, u: UserRow, env: Env, c: Config) {
   const name = nameOf(b.name)
   const host = `${name}.${domain}`
   if (host == u.host) throw new ApiError(400, 'same_name', 'This is the name of the id already')
-  refuse(await checkName(name, domain, u.user_id, env, c))
+  refuse(await checkName(name, domain, u.user_id, env, c, false))
+  refuseProfile(await checkProfile({ name, displayName: u.display_name, description: u.description }, domain, u.user_id, env, c))
   const row = {
     host, name, domain, user_id: u.user_id, display_name: u.display_name, description: u.description, created_at: u.created_at, renamed_at: now,
   }
@@ -148,6 +160,8 @@ async function change(req: Request, u: UserRow, env: Env, c: Config) {
   const b = await body(req)
   const displayName = text(b.displayName, 'displayName', MAX_DISPLAY_NAME, false) || u.display_name
   const description = text(b.description, 'description', MAX_DESCRIPTION, false) ?? u.description
+  if (displayName != u.display_name || description != u.description)
+    refuseProfile(await checkProfile({ name: u.name, displayName, description }, u.domain, u.user_id, env, c))
   const row = await updateUser(env.DIRECTORY, u.user_id, displayName, description)
   if (!row) throw new ApiError(404, 'not_found', 'This user has no id')
   await stub(env, u.host).setProfile(displayName, description)
@@ -163,6 +177,25 @@ async function post(req: Request, u: UserRow, env: Env, c: Config) {
   const r = await stub(env, u.host).post(input, { postTtlMs: c.postTtlMs, maxPostChars: c.maxPostChars, postsPerHour: c.postsPerHour })
   if (!r.ok) return json({ error: r.error, message: r.message, ...r.delivery && { delivery: r.delivery } }, r.status)
   return json(r.value, 201)
+}
+
+/**
+ * POST /users/<userId>/identity-tokens: an identity token (RFC-10) with which Downread acts as the user at `audience`,
+ * the origin of another site; with `read`, a read token for fetching feeds there.
+ */
+async function identityToken(req: Request, u: UserRow, env: Env, c: Config) {
+  const b = await body(req)
+  if (typeof b.audience != 'string') throw new ApiError(400, 'invalid_request', 'audience is required')
+  if (b.read != undefined && typeof b.read != 'boolean') throw new ApiError(400, 'invalid_request', 'read must be true or false')
+  const r = await stub(env, u.host).identityToken(b.audience, b.read == true, { identityClientId: c.identityClientId, identityTokensPerMinute: c.identityTokensPerMinute })
+  if (!r.ok) return json({ error: r.error, message: r.message }, r.status, r.status == 429 ? { 'retry-after': '60' } : {})
+  return json(r.value)
+}
+
+/** GET /users/<userId>/identity-tokens: where the id acted in the last 30 days, from the log of its tokens. */
+async function identityUses(u: UserRow, env: Env) {
+  const uses = await stub(env, u.host).identityUses()
+  return json({ uses: uses.map(x => ({ audience: x.audience, count: x.count, reads: x.reads, last: iso(x.last) })) })
 }
 
 async function dispatch(req: Request, parts: string[], env: Env, c: Config, url: URL): Promise<Response> {
@@ -187,6 +220,10 @@ async function dispatch(req: Request, parts: string[], env: Env, c: Config, url:
   }
   if (rest == 'rename') return m == 'POST' ? rename(req, await existing(env, userId), env, c) : wrong('POST')
   if (rest == 'posts') return m == 'POST' ? post(req, await existing(env, userId), env, c) : wrong('POST')
+  if (rest == 'identity-tokens') {
+    if (m == 'POST') return identityToken(req, await existing(env, userId), env, c)
+    return m == 'GET' ? identityUses(await existing(env, userId), env) : wrong('GET, POST')
+  }
   if (rest == 'inbox') {
     if (m != 'GET') return wrong('GET')
     const feed = await stub(env, (await existing(env, userId)).host).inbox()

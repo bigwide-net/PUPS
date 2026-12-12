@@ -1,5 +1,8 @@
+import { env } from 'cloudflare:workers'
+import { runInDurableObject } from 'cloudflare:test'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { bearer, call, connect, form, mockClientFetch, ORIGIN, PASSWORD, put, registerClient, setupOwner } from './helpers'
+import { HOST_META_KEY } from '../src/hostmeta'
+import { bearer, call, connect, form, mockClientFetch, ORIGIN, PASSWORD, put, registerClient, setupOwner, useEnv } from './helpers'
 
 // Identity tokens (RFC-10): the scope, the token exchange, the JWK Set and the log on the apps page.
 
@@ -7,6 +10,11 @@ const app = registerClient('reader.example')
 const writer = registerClient('writer.example')
 const TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange'
 const ACCESS = 'urn:ietf:params:oauth:token-type:access_token'
+const KEYS_REL = 'https://bigwide.net/ns/identity-keys'
+/** The link in host-meta.json through which servers that check a token find the keys. */
+const LINK = { rel: KEYS_REL, type: 'application/jwk-set+json', href: `${ORIGIN}/pups/jwks.json`, properties: { 'https://bigwide.net/ns/issuer': ORIGIN } }
+const PUPS_LINK = { rel: 'https://bigwide.net/ns/personal-storage', type: 'application/json', href: `${ORIGIN}/personal-storage.json` }
+const OTHER_LINK = { rel: KEYS_REL, href: 'https://id.example/keys.json', properties: { 'https://bigwide.net/ns/issuer': 'https://id.example' } }
 
 beforeAll(async () => {
   mockClientFetch()
@@ -41,6 +49,38 @@ describe('identity tokens', () => {
     expect(keys).toEqual([{ kty: 'RSA', use: 'sig', alg: 'RS256', kid: expect.any(String), n: expect.any(String), e: 'AQAB' }])
     expect(await jwks()).toEqual(keys)
     expect((await call('/pups/jwks.json', { method: 'PUT', body: '{}' })).status).toBe(405)
+  })
+
+  it('link the key set in host-meta.json, where no app can add such a link', async () => {
+    const links = async () => (await (await call('/.well-known/host-meta.json')).json() as any).links
+    expect(await links()).toContainEqual(LINK)
+    const t = await connect(writer, 'write:/appdata/writer.example/')
+    const r = await call('/pups/host-meta', {
+      method: 'POST', headers: bearer(t.access_token, { 'content-type': 'application/json' }),
+      body: JSON.stringify({ action: 'add', rel: KEYS_REL, href: `${ORIGIN}/files/appdata/writer.example/keys.json` }),
+    })
+    expect([r.status, await r.json()]).toEqual([403, { error: 'rel_not_allowed', message: 'This link relation is reserved' }])
+    const o = await call('/pups/host-meta', {
+      method: 'POST', headers: bearer(t.access_token, { 'content-type': 'application/json' }),
+      body: JSON.stringify({ action: 'order', rel: KEYS_REL, hrefs: [LINK.href] }),
+    })
+    expect([o.status, await o.json()]).toEqual([403, { error: 'rel_not_allowed', message: 'This link relation is reserved' }])
+    expect((await links()).filter((l: any) => l.rel == KEYS_REL)).toEqual([LINK])
+  })
+
+  it('add the link to a stored host-meta.json once, and keep a link that is there', async () => {
+    const stored = async (links: object[], again = false) => {
+      await env.FILES.put(HOST_META_KEY, JSON.stringify({ links }))
+      if (!again) await (runInDurableObject as any)(env.STORE.get(env.STORE.idFromName('owner')), (o: any) => o.setSetting('identity-link', undefined))
+      useEnv({ ...env })
+      return (await (await call('/.well-known/host-meta.json')).json() as any).links
+    }
+    expect(await stored([PUPS_LINK])).toEqual([PUPS_LINK, LINK])
+    // The owner removed it: it stays removed.
+    expect(await stored([PUPS_LINK], true)).toEqual([PUPS_LINK])
+    expect(await stored([PUPS_LINK, OTHER_LINK])).toEqual([PUPS_LINK, OTHER_LINK])
+    useEnv(undefined)
+    await env.FILES.delete(HOST_META_KEY)
   })
 
   it('need their own consent group, with confirmation, and come with a refresh token', async () => {

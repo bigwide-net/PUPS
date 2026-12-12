@@ -45,10 +45,15 @@ return [
     //      'properties' => ['https://bigwide.net/ns/avatar'], 'url_properties' => ['https://bigwide.net/ns/avatar'],
     //      'description' => "your site's profile images"],
     //     ['path' => '/pups/pages/', 'url' => 'https://alice.example/pups/pages/',
-    //      'rels' => ['https://bigwide.net/ns/webpup-pages'], 'link_properties' => ['https://bigwide.net/ns/webpup-hidden', 'https://bigwide.net/ns/webpup-homepage'],
+    //      'rels' => ['https://bigwide.net/ns/pages'], 'link_properties' => ['https://bigwide.net/ns/webpup-hidden', 'https://bigwide.net/ns/webpup-homepage'],
     //      'properties' => ['https://bigwide.net/ns/webpup-footer'], 'url_properties' => ['https://bigwide.net/ns/webpup-footer'],
     //      'description' => "your site's pages"],
     // ],
+
+    // What kind of site this is (RFC-15): 'person', 'publication', 'organization', 'forum' or
+    // 'app'. PUPS sets it in host-meta.json once, and again whenever you change it here. Unset:
+    // nothing is written, and readers assume 'person'.
+    // 'profile_type' => 'person',
 
     // Base URL for public reads, if they go through another host (a CDN). Default: storage_base.
     // 'public_base' => null,

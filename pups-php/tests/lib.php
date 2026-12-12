@@ -20,6 +20,9 @@ use function Pups\s256;
 require_once __DIR__ . '/../pups/controller.php';
 
 const ORIGIN = 'https://alice.pups.test';
+/** The link to the keys of the identity tokens (RFC-10), which the server puts into host-meta.json. */
+const IDENTITY_LINK = ['rel' => 'https://bigwide.net/ns/identity-keys', 'type' => 'application/jwk-set+json', 'href' => ORIGIN . '/pups/jwks.json',
+    'properties' => ['https://bigwide.net/ns/issuer' => ORIGIN]];
 const PASSWORD = 'correct horse battery staple';
 const SETUP_SECRET = 'the-setup-secret-for-tests';
 

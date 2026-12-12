@@ -23,7 +23,10 @@ function handle(Request $req, Ctx $ctx): Response
     // The path relative to the base, or null if the request is outside it (/.well-known/ in a folder installation).
     $rel = $b === '' ? $abs : ($abs === $b ? '/' : (str_starts_with($abs, "$b/") ? substr($abs, strlen($b)) : null));
     $ownerPage = $rel !== null && in_array($rel, OWNER_PAGES, true);
+    ensureIdentityLink($ctx);
     ensureMentionLink($ctx);
+    ensureProfileType($ctx);
+    ensurePagesRel($ctx);
     $ctx->pageSession = null;
     try {
         if ($req->method === 'OPTIONS' && !$ownerPage)

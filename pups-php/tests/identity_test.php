@@ -84,6 +84,41 @@ test('identity tokens: are announced, with the key set', function () {
     eq($f->get('/pups/jwks.json')->status, 404, 'outside the base');
 });
 
+test('identity tokens: host-meta.json links the key set, and no app can add such a link', function () {
+    $links = fn(T $t) => $t->get('/.well-known/host-meta.json')->json()['links'];
+    $rel = IDENTITY_LINK['rel'];
+    $t = new T();
+    eq($links($t)[1], IDENTITY_LINK);
+    $tok = $t->connect($t->registerClient('app.example'), 'write:/appdata/app.example/')['access_token'];
+    $r = $t->hostMeta($tok, ['action' => 'add', 'rel' => $rel, 'href' => ORIGIN . '/appdata/app.example/keys.json']);
+    eq([$r->status, $r->json()['error']], [403, 'rel_not_allowed']);
+    $o = $t->hostMeta($tok, ['action' => 'order', 'rel' => $rel, 'hrefs' => [IDENTITY_LINK['href']]]);
+    eq([$o->status, $o->json()['message']], [403, 'This link relation is reserved']);
+    eq(array_values(array_filter($links($t), fn($l) => $l['rel'] === $rel)), [IDENTITY_LINK]);
+
+    // A folder installation: host-meta.json at the domain root links the key set under the base.
+    $f = new T(['base_path' => '/pups']);
+    eq($links($f)[1], [...IDENTITY_LINK, 'href' => ORIGIN . '/pups/pups/jwks.json']);
+
+    // A stored host-meta.json gets the link once; if the owner removes it, it stays removed.
+    $file = '/.well-known/host-meta.json';
+    $me = ['rel' => 'me', 'href' => 'https://x.example/'];
+    $u = new T();
+    $u->ctx->files->write($file, json_encode(['links' => [$me]]));
+    @unlink("$u->dataDir/identity-link.json");
+    eq($links($u), [$me, IDENTITY_LINK]);
+    $u->ctx->files->write($file, json_encode(['links' => [$me]]));
+    eq($links($u), [$me], 'not added again');
+
+    // A link that is there already stays, also one to another issuer.
+    $other = ['rel' => $rel, 'href' => 'https://id.example/keys.json', 'properties' => ['https://bigwide.net/ns/issuer' => 'https://id.example']];
+    $v = new T();
+    $v->ctx->files->write($file, json_encode(['links' => [$other]]));
+    @unlink("$v->dataDir/identity-link.json");
+    eq($links($v), [$other]);
+    ok(is_file("$v->dataDir/identity-link.json"), 'marker');
+});
+
 test('identity tokens: need their own consent group, with confirmation, and come with a refresh token', function () {
     $t = new T();
     $app = $t->registerClient('reader.example');
@@ -231,6 +266,7 @@ test('identity tokens: without the openssl extension, the server offers none', f
     $m = $t->get('/.well-known/oauth-authorization-server')->json();
     eq([isset($m['jwks_uri']), $m['grant_types_supported'], in_array('identity-tokens', $m['scopes_supported'], true)], [false, ['authorization_code', 'refresh_token'], false]);
     eq($t->get('/pups/jwks.json')->status, 404);
+    eq(array_column($t->get('/.well-known/host-meta.json')->json()['links'], 'rel'), ['https://bigwide.net/ns/personal-storage'], 'no link to keys');
     $app = $t->registerClient('reader.example');
     $res = $t->get(T::authorizeUrl($app, 'identify identity-tokens', T::pkce()['challenge']));
     eq([$res->status, $res->location()['error']], [302, 'invalid_scope']);

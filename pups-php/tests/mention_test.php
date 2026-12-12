@@ -78,7 +78,7 @@ test('receiver: on by default; announced in host-meta.json once and in the confi
     ok(in_array(['path' => '/pups/private/inbox.json'], $cfg['well_known_paths'], true), 'the inbox is declared');
     ok(!isset($plain->get('/personal-storage.json')->json()['mention_endpoint']), 'not without the receiver');
     eq(\Pups\Config::fromArray(['origin' => ORIGIN, 'data_dir' => tempDir()])->mentions, true, 'default');
-    eq($t->get('/.well-known/host-meta.json')->json()['links'][1], ['rel' => 'https://bigwide.net/ns/mention', 'href' => MENTION]);
+    eq($t->get('/.well-known/host-meta.json')->json()['links'][2], ['rel' => 'https://bigwide.net/ns/mention', 'href' => MENTION]);
 
     // A stored host-meta.json gets the link once; if the owner removes it, it stays removed.
     $u = new T(['mentions' => true]);
@@ -86,7 +86,7 @@ test('receiver: on by default; announced in host-meta.json once and in the confi
     $u->ctx->files->write($file, json_encode(['links' => [['rel' => 'me', 'href' => 'https://x.example/']]]));
     @unlink("$u->dataDir/mention-link.json");
     $u->get('/');
-    eq(array_column(json_decode($u->ctx->files->read($file), true)['links'], 'rel'), ['me', 'https://bigwide.net/ns/mention']);
+    eq(array_column(json_decode($u->ctx->files->read($file), true)['links'], 'rel'), ['me', 'https://bigwide.net/ns/identity-keys', 'https://bigwide.net/ns/mention']);
     $u->ctx->files->write($file, json_encode(['links' => []]));
     $u->get('/');
     eq(json_decode($u->ctx->files->read($file), true)['links'], [], 'not added again');

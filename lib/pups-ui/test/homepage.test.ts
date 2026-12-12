@@ -78,7 +78,7 @@ describe('pages', () => {
 
 describe('Markdown twin', () => {
   const state = { theme: 'default', themeSelector: false }
-  const pages = 'https://bigwide.net/ns/webpup-pages', mark = 'https://bigwide.net/ns/webpup-homepage'
+  const pages = 'https://bigwide.net/ns/pages', legacy = 'https://bigwide.net/ns/webpup-pages', mark = 'https://bigwide.net/ns/webpup-homepage'
   const hostMeta = async () => ({ links: [
     { rel: pages, href: 'https://tim.example.com/pups/pages/now.md' },
     { rel: pages, href: 'https://tim.example.com/pups/pages/welcome.md', properties: { [mark]: 'true' } },
@@ -102,5 +102,12 @@ describe('Markdown twin', () => {
     expect(await twin('/', { ...opts, ownerOrigin: 'https://tim.example.com', hostMeta: async () => ({ links: [{ rel: pages, href: 'https://elsewhere.example/x.md', properties: { [mark]: 'true' } }] }) })).toBeUndefined()
     expect(await twin('/', { ...opts, ownerOrigin: 'https://tim.example.com', hostMeta: async () => { throw new Error('x') } })).toBeUndefined()
     expect(await twin('/p/md/a.md', opts)).toBeUndefined()
+  })
+
+  it('takes page links with the former rel too, the first marked one of both', async () => {
+    const o = (links: object[]) => ({ ...opts, ownerOrigin: 'https://tim.example.com', hostMeta: async () => ({ links }) })
+    const page = (rel: string, name: string) => ({ rel, href: `https://tim.example.com/pups/pages/${name}.md`, properties: { [mark]: 'true' } })
+    expect(await twin('/', o([page(legacy, 'a'), page(pages, 'b')]))).toBe('https://tim.example.com/pups/pages/a.md')
+    expect(await twin('/', o([page(pages, 'b'), page(legacy, 'a')]))).toBe('https://tim.example.com/pups/pages/b.md')
   })
 })

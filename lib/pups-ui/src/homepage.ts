@@ -15,7 +15,9 @@ export const POST_URL_TEMPLATE_PROP = 'https://bigwide.net/ns/post-url-template'
 
 /** The page link property that makes a page the site's home page (RFC-6 "Pages"). */
 export const WEBPUP_HOMEPAGE_PROP = 'https://bigwide.net/ns/webpup-homepage'
-const WEBPUP_PAGES_REL = 'https://bigwide.net/ns/webpup-pages'
+const PAGES_REL = 'https://bigwide.net/ns/pages'
+/** The former name of PAGES_REL (RFC-15), accepted until a later version. */
+const LEGACY_PAGES_REL = 'https://bigwide.net/ns/webpup-pages'
 
 /** What the owner chose on /pups/homepage. Undefined: webpup is not installed. */
 export interface HomepageState {
@@ -100,7 +102,7 @@ async function markdownTwin(req: Request, path: string, o: WebpupOptions): Promi
   else if (path == '/index.html' && show == 'md') file = q.get('path')
   else if ((path == '/' || path == '/index.html' || path == '/p/') && show == null) {
     const doc = await o.hostMeta?.().catch(() => undefined) as { links?: unknown } | undefined
-    const marked = (link: any) => link?.rel == WEBPUP_PAGES_REL && typeof link.href == 'string'
+    const marked = (link: any) => (link?.rel == PAGES_REL || link?.rel == LEGACY_PAGES_REL) && typeof link.href == 'string'
       && String(typeof link.properties?.[WEBPUP_HOMEPAGE_PROP] == 'string' ? link.properties[WEBPUP_HOMEPAGE_PROP] : '').trim().toLowerCase() == 'true'
     const href: string | undefined = (Array.isArray(doc?.links) ? doc.links : []).find(marked)?.href
     return href?.startsWith(`${o.ownerOrigin}/`) ? href : undefined

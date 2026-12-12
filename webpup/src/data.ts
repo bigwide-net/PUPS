@@ -12,7 +12,11 @@ export const FEED_REL = 'https://bigwide.net/ns/feed';
 /** Links to Markdown files that webpup shows as pages, in the order of the links. A link with the
  *  property HIDDEN_PROP "true" is a page that is only linked (e.g. an imprint, from the footer): it
  *  is neither a tab nor on the Pages tab. */
-export const PAGES_REL = 'https://bigwide.net/ns/webpup-pages';
+export const PAGES_REL = 'https://bigwide.net/ns/pages';
+/** The former name of PAGES_REL (RFC-15): its links count as pages too, in one list with the others.
+ *  Accepted until a later version. */
+export const LEGACY_PAGES_REL = 'https://bigwide.net/ns/webpup-pages';
+const isPageLink = (l: HostMetaLink | undefined) => l?.rel == PAGES_REL || l?.rel == LEGACY_PAGES_REL;
 export const HIDDEN_PROP = 'https://bigwide.net/ns/webpup-hidden';
 /** A page link with this property "true" is the site's home page: shown at / instead of the main
  *  feed. The first such link counts. webpup-config.json's "homepage" overrides it. */
@@ -305,7 +309,7 @@ const isTrue = (link: HostMetaLink, prop: string) =>
 /** The pages registered in host-meta.json, loaded, and the URL of the one marked as the home page.
  *  Unique names: a second imprint.md is imprint-2. */
 async function loadPages(hostMeta: HostMeta | undefined, origin: string, language?: string): Promise<{pages: SitePage[], home?: string}> {
-    const links = (Array.isArray(hostMeta?.links) ? hostMeta!.links : []).filter(l => l?.rel == PAGES_REL);
+    const links = (Array.isArray(hostMeta?.links) ? hostMeta!.links : []).filter(isPageLink);
     const urls = new Set<string>();
     const found = links.map(link => ({link, url: ownUrl(link.href, origin)}))
         .filter((p): p is {link: HostMetaLink, url: string} => !!p.url && !urls.has(p.url) && !!urls.add(p.url));
@@ -364,7 +368,7 @@ export async function loadSite(origin = location.origin): Promise<Site> {
     const config = configOf(configText);
     // The configured home page loads with the pages, unless it is one of them.
     const homeUrl = config.homepage ? ownUrl(config.homepage, origin) : undefined;
-    const registered = (Array.isArray(hostMeta?.links) ? hostMeta!.links : []).some(l => l?.rel == PAGES_REL && ownUrl(l.href, origin) == homeUrl);
+    const registered = (Array.isArray(hostMeta?.links) ? hostMeta!.links : []).some(l => isPageLink(l) && ownUrl(l.href, origin) == homeUrl);
     const configured = homeUrl ? {url: homeUrl, ...!registered && {text: getMarkdown(homeUrl)}} : undefined;
     const footerLoading = props.footer ? getMarkdown(props.footer) : Promise.resolve(undefined);
 

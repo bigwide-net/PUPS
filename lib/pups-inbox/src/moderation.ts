@@ -12,7 +12,7 @@ import { type ModerationView, sanitizeText } from 'pups-ui'
  */
 
 export const MODERATION_ENDPOINT = 'https://openrouter.ai/api/v1'
-export const MODERATION_MODEL = 'openai/gpt-5-nano'
+export const MODERATION_MODEL = 'openai/gpt-5.4-nano'
 /** Percent: comments rated at least this likely acceptable are published without review. */
 export const MODERATION_THRESHOLD = 90
 export const MODERATION_MIN_THRESHOLD = 50
@@ -248,7 +248,7 @@ export async function moderateComment(store: ModerationStore, s: ModerationSetti
     messages: [{ role: 'system', content: moderationPrompt(s) }, { role: 'user', content: JSON.stringify(data, null, 4) }],
     max_tokens: MAX_ANSWER_TOKENS,
     // As little reasoning as possible from OpenRouter: a rating needs none, and reasoning models (such as the default,
-    // gpt-5-nano) would spend tokens on it. Other APIs may refuse fields they don't know. No `temperature` either:
+    // gpt-5.4-nano) would spend tokens on it. Other APIs may refuse fields they don't know. No `temperature` either:
     // reasoning models refuse one.
     ...isOpenRouter(s.endpoint) && { reasoning: { effort: 'minimal' } },
   })

@@ -140,6 +140,17 @@ describe('well-known configuration', () => {
     expect(settings({ OWNER_HOST: 'r2.example.com', PUBLIC_BASE: 'https://cdn.example.com/r2.dev/' } as any, new URL('https://r2.example.com/')).publicBase)
       .toBe('https://cdn.example.com/r2.dev/')
   })
+  it('accepts the five profile types in PROFILE_TYPE, and nothing else', () => {
+    const withType = (t: string) => settings({ OWNER_HOST: 'tim.example.com', PROFILE_TYPE: t } as any, new URL('https://tim.example.com/'))
+    expect([withType(' forum ').profileType, withType('').profileType, s.profileType]).toEqual(['forum', undefined, undefined])
+    for (const bad of ['Forum', 'blog', 'person app']) expect(() => withType(bad), bad).toThrow(/PROFILE_TYPE must be one of/)
+  })
+  it('takes the former rel of the pages in declarations as the new one', () => {
+    const [e] = parseWellKnown(JSON.stringify([{ path: '/pups/pages/', rels: ['https://bigwide.net/ns/webpup-pages', 'https://bigwide.net/ns/pages', 'r'],
+      single_rels: ['https://bigwide.net/ns/webpup-pages'] }]), 'https://tim.example.com')
+    expect([e.rels, e.singleRels]).toEqual([['https://bigwide.net/ns/pages', 'r'], ['https://bigwide.net/ns/pages']])
+    expect(parseWellKnown(undefined, 'https://tim.example.com').find(e => e.path == '/pups/pages/')!.rels).toEqual(['https://bigwide.net/ns/pages'])
+  })
   it('accepts /pups/images/ and /pups/pages/ with link properties', () => {
     expect(parseWellKnown('[{"path":"/pups/images/"}]', 'https://tim.example.com')[0].path).toBe('/pups/images/')
     expect(parseWellKnown('[{"path":"/pups/pages/","link_properties":["https://bigwide.net/ns/webpup-hidden"]}]', 'https://tim.example.com')[0].linkProperties)

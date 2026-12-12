@@ -35,7 +35,7 @@ describe('auto-moderation', () => {
   it('settings: off by default, checked, the key kept and forgotten', async () => {
     const m = memoryStore({ safe: 1 })
     expect(moderationSettings(await m.load())).toEqual({
-      enabled: false, endpoint: 'https://openrouter.ai/api/v1', model: 'openai/gpt-5-nano', threshold: 90, criteria: '', dailyTokens: 500, notify: true,
+      enabled: false, endpoint: 'https://openrouter.ai/api/v1', model: 'openai/gpt-5.4-nano', threshold: 90, criteria: '', dailyTokens: 500, notify: true,
     })
     const off = moderationSettings(undefined)
     expect(moderationFromForm(formOf({ moderation_enabled: '1' }), off)).toEqual({ error: 'Auto-moderation needs an API key.' })
@@ -78,7 +78,7 @@ describe('auto-moderation', () => {
     expect([m.calls.length, m.calls[0]!.url, m.calls[0]!.headers.authorization]).toEqual([1, 'https://openrouter.ai/api/v1/chat/completions', 'Bearer sk-test'])
     const req = m.calls[0]!.body
     expect([req.model, req.reasoning, req.max_tokens, req.temperature, req.messages.map((x: any) => x.role)])
-      .toEqual(['openai/gpt-5-nano', { effort: 'minimal' }, 1000, undefined, ['system', 'user']])
+      .toEqual(['openai/gpt-5.4-nano', { effort: 'minimal' }, 1000, undefined, ['system', 'user']])
     expect(req.messages[0].content).toContain('<owner-criteria>\nOnly comments in English.\n</owner-criteria>')
     const data = JSON.parse(req.messages[1].content)
     expect([data.post.title, data.comment.text, data.comment.account, data.comment.author])

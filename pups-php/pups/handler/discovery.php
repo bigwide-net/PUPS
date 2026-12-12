@@ -34,7 +34,8 @@ function configDocument(Config $c): array
         'storage_base' => $c->storageBase,
         'public_base' => $c->publicBase,
         'scopes_supported' => ['identify', 'write:/appdata/', ...($c->identityTokens ? [IDENTITY_SCOPE] : [])],
-        // The keys that check identity tokens (RFC-10).
+        // The keys that check identity tokens (RFC-10). Servers that check a token find them through host-meta.json
+        // (identityLink()); this field is for apps built for earlier versions, which look for it here.
         ...($c->identityTokens ? ['jwks_uri' => $c->base . JWKS_PATH] : []),
         // Private paths have nothing but `path`.
         'well_known_paths' => array_map(fn($e) => array_filter([

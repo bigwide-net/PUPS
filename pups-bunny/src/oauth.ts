@@ -28,7 +28,8 @@ export const configDocument = (s: Settings) => ({
   storage_base: s.storageBase,
   public_base: s.publicBase,
   scopes_supported: ['identify', 'write:/appdata/', IDENTITY_SCOPE],
-  // The keys that check identity tokens (RFC-10).
+  // The keys that check identity tokens (RFC-10). Servers that check a token find them through host-meta.json
+  // (identityLink()); this field is for apps built for earlier versions, which look for it here.
   jwks_uri: `${s.issuer}${JWKS_PATH}`,
   well_known_paths: s.wellKnown.map(e => ({
     path: e.path,

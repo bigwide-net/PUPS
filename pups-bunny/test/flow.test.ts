@@ -2,10 +2,11 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { HOST_META_KEY } from '../src/hostmeta'
 import { handle } from '../src/index'
 import pkg from '../package.json'
+import { store } from '../src/settings'
 import { originPages, storage } from './fakes'
 import {
   approve, authorizeUrl, bearer, call, cimdFetches, connect, env, exchange, form, mockClientFetch, ORIGIN, PASSWORD, pkce, put,
-  registerClient, setupOwner, signedRequest, testEnv,
+  registerClient, setupOwner, signedRequest, testEnv, useVars,
 } from './helpers'
 
 const app = registerClient('app.example')
@@ -504,12 +505,12 @@ describe('feed paths', () => {
     const feed = ['https://bigwide.net/ns/feed']
     expect(c.well_known_paths).toEqual([
       { path: '/.well-known/following.opml', url: `${ORIGIN}/.well-known/following.opml` },
-      { path: '/.well-known/about.md', url: `${ORIGIN}/.well-known/about.md`, properties: ['name', 'title', 'summary', 'theme-color', 'language'].map(p => `https://bigwide.net/ns/${p}`) },
+      { path: '/.well-known/about.md', url: `${ORIGIN}/.well-known/about.md`, properties: ['name', 'title', 'summary', 'theme-color', 'language', 'profile-type'].map(p => `https://bigwide.net/ns/${p}`) },
       { path: '/.well-known/contact.vcf', url: `${ORIGIN}/.well-known/contact.vcf` },
       { path: '/feed.json', url: `${ORIGIN}/feed.json`, rels: feed },
       { path: '/feed/', url: `${ORIGIN}/feed/`, rels: feed },
       { path: '/pups/images/', url: `${ORIGIN}/pups/images/`, properties: ['https://bigwide.net/ns/avatar', 'https://bigwide.net/ns/banner'] },
-      { path: '/pups/pages/', url: `${ORIGIN}/pups/pages/`, rels: ['https://bigwide.net/ns/webpup-pages'],
+      { path: '/pups/pages/', url: `${ORIGIN}/pups/pages/`, rels: ['https://bigwide.net/ns/pages'],
         properties: ['https://bigwide.net/ns/webpup-footer'], link_properties: ['https://bigwide.net/ns/webpup-hidden', 'https://bigwide.net/ns/webpup-homepage'] },
       // Declared because the built-in receiver writes it (RFC-12).
       { path: '/pups/private/inbox.json' },
@@ -628,12 +629,47 @@ describe('host-meta.json editing', () => {
 
   it('sets the profile properties of about.md', async () => {
     const t = await connect(app, 'write:/.well-known/about.md')
-    const props = { title: 'Notes', summary: 'About me', 'theme-color': '#336699', language: 'en' }
+    const props = { title: 'Notes', summary: 'About me', 'theme-color': '#336699', language: 'en', 'profile-type': 'forum' }
     for (const [p, value] of Object.entries(props))
       expect((await edit(t.access_token, { action: 'set-property', property: `https://bigwide.net/ns/${p}`, value })).status).toBe(201)
     expect((await edit(t.access_token, { action: 'set-property', property: 'https://bigwide.net/ns/avatar', value: `${ORIGIN}/pups/images/a.png` })).status).toBe(403)
     const got = (await hostMeta()).properties
     for (const [p, value] of Object.entries(props)) expect(got[`https://bigwide.net/ns/${p}`]).toBe(value)
+    const o = await connect(other, 'write:/feed.json')
+    expect((await edit(o.access_token, { action: 'set-property', property: 'https://bigwide.net/ns/profile-type', value: 'app' })).status).toBe(403)
+  })
+
+  it("sets the configured profile type once per value, and keeps the owner's change until the value changes", async () => {
+    const prop = 'https://bigwide.net/ns/profile-type', name = 'https://bigwide.net/ns/name'
+    const before = (await env.files!.get(HOST_META_KEY))?.bytes
+    const resetMarker = () => store(env).setSetting('profile-type', undefined)
+    const stored = async () => JSON.parse(new TextDecoder().decode((await env.files!.get(HOST_META_KEY))!.bytes))
+    const etag = async () => (await env.files!.get(HOST_META_KEY))!.etag
+    const write = (doc: object) => env.files!.put(HOST_META_KEY, JSON.stringify(doc))
+    const withType = (type?: string) => {
+      useVars(type == undefined ? undefined : { PROFILE_TYPE: type })
+      return call('/.well-known/host-meta.json')
+    }
+    await env.files!.delete(HOST_META_KEY)
+    await resetMarker()
+    const doc = await (await withType('forum')).json() as any
+    expect([doc.properties, doc.links[0].rel]).toEqual([{ [prop]: 'forum' }, 'https://bigwide.net/ns/personal-storage'])
+
+    await write({ properties: { [name]: 'Tim' }, links: [] })
+    await resetMarker()
+    const r = await withType('publication')
+    expect([(await r.json() as any).properties, r.headers.get('etag')]).toEqual([{ [name]: 'Tim', [prop]: 'publication' }, await etag()])
+    await write({ properties: { [prop]: 'person' } })
+    await withType('publication')
+    expect((await stored()).properties[prop]).toBe('person')
+    await withType('organization')
+    expect((await stored()).properties[prop]).toBe('organization')
+    await withType(undefined)
+    expect((await stored()).properties[prop]).toBe('organization')
+
+    await resetMarker()
+    if (before) await env.files!.put(HOST_META_KEY, before)
+    else await env.files!.delete(HOST_META_KEY)
   })
 
   it('stores profile images in /pups/images/, served at the domain root, and sets them as URL properties', async () => {
@@ -663,7 +699,7 @@ describe('host-meta.json editing', () => {
   })
 
   it('publishes pages with titles, hidden flags and a footer, and orders them', async () => {
-    const pages = 'https://bigwide.net/ns/webpup-pages', hidden = 'https://bigwide.net/ns/webpup-hidden', client = 'https://bigwide.net/ns/pups#client'
+    const pages = 'https://bigwide.net/ns/pages', hidden = 'https://bigwide.net/ns/webpup-hidden', client = 'https://bigwide.net/ns/pups#client'
     const page = (n: string) => `${ORIGIN}/pups/pages/${n}.md`
     const before = (await env.files!.get(HOST_META_KEY))?.bytes
     await env.files!.put(HOST_META_KEY, JSON.stringify({ links: [{ rel: pages, href: page('owner') }, { rel: 'me', href: 'https://x' }] }))
@@ -701,6 +737,61 @@ describe('host-meta.json editing', () => {
     links = (await hostMeta()).links
     expect(links.map((l: any) => l.href)).toEqual([page('imprint'), 'https://x', page('owner'), page('now')])
     expect(links[2]).toEqual({ rel: pages, href: page('owner') })
+    if (before) await env.files!.put(HOST_META_KEY, before)
+    else await env.files!.delete(HOST_META_KEY)
+  })
+
+  it('changes the former rel of the pages to the new one once, keeping the order', async () => {
+    const [old, rel] = ['https://bigwide.net/ns/webpup-pages', 'https://bigwide.net/ns/pages'], hidden = 'https://bigwide.net/ns/webpup-hidden'
+    const page = (n: string) => `${ORIGIN}/pups/pages/${n}.md`
+    const before = (await env.files!.get(HOST_META_KEY))?.bytes
+    const write = (doc: object) => env.files!.put(HOST_META_KEY, JSON.stringify(doc))
+    const resetMarker = () => store(env).setSetting('pages-rel', undefined)
+    // A new environment, as after a deployment: the marker in the store counts.
+    const links = async () => {
+      useVars({})
+      return (await (await call('/.well-known/host-meta.json')).json() as any).links
+    }
+    await resetMarker()
+    await write({ links: [{ rel: old, href: page('a'), titles: { default: 'A' } }, { rel: 'me', href: 'https://x' }, { rel, href: page('b') },
+      { rel: old, href: page('c'), properties: { [hidden]: 'true' } }] })
+    expect(await links()).toEqual([{ rel, href: page('a'), titles: { default: 'A' } }, { rel: 'me', href: 'https://x' }, { rel, href: page('b') },
+      { rel, href: page('c'), properties: { [hidden]: 'true' } }])
+    // Once: a link the owner adds by hand later stays as it is.
+    await write({ links: [{ rel: old, href: page('d') }] })
+    expect(await links()).toEqual([{ rel: old, href: page('d') }])
+    useVars()
+    if (before) await env.files!.put(HOST_META_KEY, before)
+    else await env.files!.delete(HOST_META_KEY)
+  })
+
+  it('takes the former rel of the pages in add, remove and order', async () => {
+    const [old, rel] = ['https://bigwide.net/ns/webpup-pages', 'https://bigwide.net/ns/pages'], client = 'https://bigwide.net/ns/pups#client'
+    const page = (n: string) => `${ORIGIN}/pups/pages/${n}.md`
+    const before = (await env.files!.get(HOST_META_KEY))?.bytes
+    const write = (doc: object) => env.files!.put(HOST_META_KEY, JSON.stringify(doc))
+    const c = registerClient('legacy-pages.example')
+    const tok = (await connect(c, 'write:/pups/pages/')).access_token
+    // Links still stored with the former rel after the migration ran: an owner's edit.
+    await write({ links: [{ rel: old, href: page('owner') }, { rel: 'me', href: 'https://x' }, { rel: old, href: page('mine'), properties: { [client]: c.clientId } }] })
+    expect((await edit(tok, { action: 'add', rel: old, href: page('a') })).status).toBe(201)
+    expect((await edit(tok, { action: 'add', rel, href: page('b') })).status).toBe(201)
+    // The owner's link of the former rel is the same link; the app's own one is rewritten with the new rel in its place.
+    expect((await edit(tok, { action: 'add', rel, href: page('owner'), titles: { default: 'X' } })).status).toBe(409)
+    expect((await edit(tok, { action: 'add', rel, href: page('mine'), titles: { default: 'Mine' } })).status).toBe(201)
+    const mine = (n: string, more = {}) => ({ rel, href: page(n), ...more, properties: { [client]: c.clientId } })
+    expect((await hostMeta()).links).toEqual([{ rel: old, href: page('owner') }, { rel: 'me', href: 'https://x' }, mine('mine', { titles: { default: 'Mine' } }), mine('a'), mine('b')])
+    // Order with either rel covers the links of both.
+    const hrefs = async () => (await hostMeta()).links.map((l: any) => l.href)
+    expect((await edit(tok, { action: 'order', rel, hrefs: [page('a'), page('b'), page('mine')] })).status).toBe(409)
+    expect((await edit(tok, { action: 'order', rel, hrefs: [page('b'), page('owner'), page('a'), page('mine')] })).status).toBe(204)
+    expect(await hrefs()).toEqual([page('b'), 'https://x', page('owner'), page('a'), page('mine')])
+    expect((await edit(tok, { action: 'order', rel: old, hrefs: [page('owner'), page('b'), page('a'), page('mine')] })).status).toBe(204)
+    expect(await hrefs()).toEqual([page('owner'), 'https://x', page('b'), page('a'), page('mine')])
+    // Remove with the former rel removes the app's link of the new one, never the owner's.
+    expect((await edit(tok, { action: 'remove', rel: old, href: page('a') })).status).toBe(204)
+    expect((await edit(tok, { action: 'remove', rel: old, href: page('owner') })).status).toBe(204)
+    expect((await hostMeta()).links.map((l: any) => l.rel)).toEqual([old, 'me', rel, rel])
     if (before) await env.files!.put(HOST_META_KEY, before)
     else await env.files!.delete(HOST_META_KEY)
   })

@@ -20,9 +20,9 @@ write('.well-known/host-meta.json', {
         { rel: 'https://bigwide.net/ns/feed', type: 'application/feed+json', href: `${O}/feed/photos.json` },
         { rel: 'https://bigwide.net/ns/feed', type: 'application/rss+xml', href: 'https://elsewhere.example/rss.xml' },
         // Pages, in this order. The imprint is hidden: only the footer links it.
-        { rel: 'https://bigwide.net/ns/webpup-pages', type: 'text/markdown', href: `${O}/pups/pages/now.md` },
-        { rel: 'https://bigwide.net/ns/webpup-pages', type: 'text/markdown', href: `${O}/pups/pages/uses.md`, titles: { default: 'Uses' } },
-        { rel: 'https://bigwide.net/ns/webpup-pages', type: 'text/markdown', href: `${O}/pups/pages/imprint.md`,
+        { rel: 'https://bigwide.net/ns/pages', type: 'text/markdown', href: `${O}/pups/pages/now.md` },
+        { rel: 'https://bigwide.net/ns/pages', type: 'text/markdown', href: `${O}/pups/pages/uses.md`, titles: { default: 'Uses' } },
+        { rel: 'https://bigwide.net/ns/pages', type: 'text/markdown', href: `${O}/pups/pages/imprint.md`,
             properties: { 'https://bigwide.net/ns/webpup-hidden': 'true' } },
     ],
     properties: {
