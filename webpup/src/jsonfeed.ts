@@ -1,5 +1,6 @@
 // JSON Feed 1.1 (https://www.jsonfeed.org/version/1.1/) with the extensions PUPS clients write:
-// _archive (RFC-13), _source (RFC-1: inReplyTo, markdown, comments), _image (alt text). Items become the Post
+// _archive (RFC-13), _source (RFC-1: inReplyTo, markdown, comments), _image (alt text), _reactions and
+// _submissions.policies.reactions (RFC-16). Items become the Post
 // objects that postviewer (bigwide-net/lib) renders.
 import { renderMarkdown } from '@lib/postviewer/src/markdown';
 import type {ExternalScript, Post, PostInReplyTo } from '@lib/postviewer/src/types';
@@ -40,6 +41,8 @@ export interface JsonFeedItem {
     _archive?: {index?: number};
     /** Earlier drafts of RFC-7 kept the index here (RFC-13 "Earlier drafts"). */
     _pups?: {index?: number};
+    /** RFC-16: emoji → count; untrusted, read with postviewer's parseReactions. */
+    _reactions?: unknown;
 }
 
 export interface JsonFeed {
@@ -57,6 +60,8 @@ export interface JsonFeed {
     _archive?: {archive_url?: string, archive_template?: string, archive_size?: number, updates_url?: string, number?: number};
     /** Earlier drafts of RFC-7 kept archive_url and updates_url here (RFC-13 "Earlier drafts"). */
     _pups?: {pupsControlled?: boolean, archive_url?: string, updates_url?: string};
+    /** RFC-4; of it, webpup reads only the reactions the feed takes (RFC-16). */
+    _submissions?: {policies?: {reactions?: unknown}};
 }
 
 const str = (v: unknown): string | undefined => typeof v == 'string' && v.trim() ? v.trim() : undefined;

@@ -467,6 +467,33 @@ final class KeptFeed
             : ($this->commentsOpen() && allowsComments($item) ? (object) ['count' => 0, 'total' => 0] : null));
     }
 
+    /**
+     * Gives an item the `_reactions` of `old`, the stored item, in a feed whose comments this server keeps: they are
+     * the server's (RFC-16), and what the app sent is ignored. Elsewhere the item keeps what the app sent.
+     */
+    private function withReactions(\stdClass $item, ?\stdClass $old): void
+    {
+        if ($this->ownsComments())
+            setReactions($item, ($old->_reactions ?? null) instanceof \stdClass ? deepCopy($old->_reactions) : null);
+    }
+
+    /**
+     * Sets a post's `_reactions` (RFC-16) after its reactions changed. The post isn't modified otherwise and gets no
+     * `date_modified`. Returns false if there is no such post.
+     */
+    public function setReactionCounts(string $id, ?\stdClass $counts): bool
+    {
+        $at = $this->find($id, null, true);
+        if ($at === null)
+            return false;
+        $item = $this->archives[$at[0]]->items[$at[1]];
+        $before = canonical($item);
+        setReactions($item, $counts);
+        if (canonical($item) !== $before)
+            $this->changed[$at[0]] = true;
+        return true;
+    }
+
     /** Brings every post's `_source.comments` up to date, e.g. after the feed was opened for comments. */
     private function refreshComments(): void
     {
@@ -536,6 +563,7 @@ final class KeptFeed
         setIndex($item, $this->next++);
         $this->withPostUrl($item);
         $this->withComments($item, null);
+        $this->withReactions($item, null);
         if ($this->newest !== null && count($this->newestArchive()->items) < $this->size) {
             array_unshift($this->archives[$this->newest]->items, $item);
             $this->changed[$this->newest] = true;
@@ -558,6 +586,7 @@ final class KeptFeed
             $item->date_published = $old->date_published;
         $this->withPostUrl($item);
         $this->withComments($item, $old);
+        $this->withReactions($item, $old);
         $probe = clone $item;
         if (!isset($probe->date_modified) && isset($old->date_modified))
             $probe->date_modified = $old->date_modified;
@@ -695,11 +724,12 @@ final class KeptFeed
         checkQuota($this->ctx, $files);
         foreach ($files as $p => $t)
             $etag = $this->ctx->files->write($p, $t);
-        // A deleted post's comments go with it.
+        // A deleted post's comments go with it, and the reactions to all of them.
         foreach ($this->dropped as $index) {
             $comments = commentFeedPath($this->path, $index);
-            if ($this->ctx->files->stat($comments))
-                $this->ctx->files->delete($comments);
+            foreach ([$comments, reactionsPath($this->path, $index)] as $p)
+                if ($this->ctx->files->stat($p))
+                    $this->ctx->files->delete($p);
             $this->ctx->files->deleteDir(substr($comments, 0, -5) . '/');
         }
         $this->dropped = [];

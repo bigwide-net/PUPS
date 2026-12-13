@@ -10,6 +10,10 @@ namespace Pups;
  * published in the post's comment feed (comments.php), in full or as an abstract; with
  * `republish: "no"` (or a value this server doesn't know), the owner only reads them.
  *
+ * Kept feeds may also take reactions (RFC-16, reactions.php), submitted like comments: a submission of one
+ * emoji that the feed lists sets its author's reaction, an empty one removes it. Reactions never go into
+ * the inbox; this server counts them in the items' `_reactions`.
+ *
  * The endpoints do the cheap checks and queue the rest in data/mentions/queue/. The queue
  * is worked through after the response has been sent (see processQueue()), because every
  * check fetches documents from other servers. The same queue holds the mentions that the server
@@ -117,15 +121,23 @@ function commentEndpoint(Request $req, Ctx $ctx): ?Response
     [$source, $target] = webmentionParams($req);
     $post = commentTarget($ctx, $target);
     $id = 's-' . refId($source);
-    $existing = findInboxItem($ctx, $id);
+    try {
+        $existing = findInboxItem($ctx, $id);
+    } catch (ForeignInbox $e) {
+        // Reactions don't need the inbox.
+        if (!$post['reactions'])
+            throw $e;
+        $existing = null;
+    }
     if ($existing && !sameRef($existing['_inbox']['target'] ?? null, $target))
         throw new HttpError(400, 'in-reply-to-mismatch', 'This source was submitted to another post');
     // A published comment may always be sent again, to change notifyReplies (RFC-4 "Edits and deletes"); processComment() decides.
-    if ($existing && !$post['policy']['allowEdit'] && !$post['policy']['allowDelete'] && !isPublished($ctx, $target, $id))
+    // So may a reaction, which can always be changed (RFC-16): in a feed with reactions, only processComment() can tell.
+    if ($existing && !$post['reactions'] && !$post['policy']['allowEdit'] && !$post['policy']['allowDelete'] && !isPublished($ctx, $target, $id))
         throw new HttpError(400, 'edit-not-allowed', 'This comment was submitted already, and the feed allows neither edits nor deletes');
     try {
-        // The owner's own comments don't go into the inbox.
-        if (!isOwnerUrl($ctx, $source))
+        // The owner's own comments don't go into the inbox, nor do reactions; whether it is one is known only later.
+        if (!isOwnerUrl($ctx, $source) && !$post['reactions'])
             checkRoomForSubmission($ctx, $id, urlHost($source));
     } catch (InboxFull $e) {
         throw new HttpError(400, 'moderation-unavailable', $e->getMessage() . ' Try again later.');
@@ -137,9 +149,13 @@ function commentEndpoint(Request $req, Ctx $ctx): ?Response
 }
 
 /**
- * What a comment answers, if it may be commented on here: a post, or a comment published in a comment
- * feed of a kept feed (a reply). Returns ['policy', 'republish'] of the post's feed. Throws 400
- * otherwise (RFC-4: the cheap checks are synchronous).
+ * What a comment answers, if it may be commented on or reacted to here: a post, or a comment published in
+ * a comment feed of a kept feed (a reply). Returns, of the post's feed:
+ * - 'policy': the comments policy, or null if it takes none; with reactions, with a `minLength` of at least 2 (RFC-16);
+ * - 'republish';
+ * - 'reactions': the reactions it takes, in its order, if this server counts them (in a kept feed), else [];
+ * - 'depth': the depth a comment would have, 1 on a post.
+ * Throws 400 otherwise (RFC-4: the cheap checks are synchronous).
  */
 function commentTarget(Ctx $ctx, string $target): array
 {
@@ -166,15 +182,22 @@ function commentTarget(Ctx $ctx, string $target): array
     if (($s['url'] ?? null) !== commentUrl($ctx->config))
         throw new HttpError(400, 'invalid_request', 'This feed doesn\'t accept comments at this endpoint');
     $policy = is_array($s['policies'] ?? null) && is_array($s['policies']['comments'] ?? null) ? policy($s['policies']['comments']) : null;
-    if ($policy === null)
+    // Reactions are counted only where this server writes the items: in a kept feed (RFC-16 "Notes for servers").
+    $reactions = $exists ? reactionList(is_array($s['policies'] ?? null) ? $s['policies']['reactions'] ?? null : null) : [];
+    if ($reactions && commentThread($ctx, $target) === null)
+        $reactions = [];
+    if ($policy === null && !$reactions)
         throw new HttpError(400, 'comments-disabled', 'This feed accepts no comments');
     if (!$exists)
         throw new HttpError(400, 'target-gone', 'The post doesn\'t exist');
     if (!$open)
         throw new HttpError(400, 'comments-disabled', 'The post is closed for comments');
-    if ($depth > $policy['maxDepth'])
+    // With reactions, which have no depth, processComment() checks it once it knows that the submission is a comment (RFC-16 "Synchronous checks").
+    if ($policy !== null && !$reactions && $depth > $policy['maxDepth'])
         throw new HttpError(400, 'max-depth', "Replies are nested at most {$policy['maxDepth']} levels deep here");
-    return ['policy' => $policy, 'republish' => is_string($s['republish'] ?? null) ? $s['republish'] : 'no'];
+    if ($policy !== null && $reactions)
+        $policy['minLength'] = max(2, $policy['minLength']);
+    return ['policy' => $policy, 'republish' => is_string($s['republish'] ?? null) ? $s['republish'] : 'no', 'reactions' => $reactions, 'depth' => $depth];
 }
 
 /**
@@ -539,8 +562,14 @@ function processComment(Ctx $ctx, array $job)
     } catch (HttpError $e) {
         return $fail($e->error === 'invalid_request' ? 'target-gone' : $e->error, $e->getMessage());
     }
-    $policy = $target['policy'];
-    $existing = findInboxItem($ctx, $id);
+    ['policy' => $policy, 'reactions' => $reactions] = $target;
+    try {
+        $existing = findInboxItem($ctx, $id);
+    } catch (ForeignInbox $e) {
+        if (!$reactions)
+            throw $e;
+        $existing = null;
+    }
     $published = publishedComment($ctx, $target['ref'], $id);
     try {
         $found = findItem($ctx, $source);
@@ -552,7 +581,13 @@ function processComment(Ctx $ctx, array $job)
         $gone = true;
     }
     if ($gone) {
-        if (($existing || $published) && $policy['allowDelete']) {
+        // A deleted reaction is removed, if it is still its account's current one (RFC-16 "One reaction per account").
+        if ($reactions && unreact($ctx, $target['ref'], $source, $reactions)) {
+            writeStatus($ctx, $id, ['status' => 'deleted']);
+            Log::event('reaction.deleted', ['source' => $source, 'target' => $target['ref']]);
+            return;
+        }
+        if (($existing || $published) && ($policy['allowDelete'] ?? false)) {
             removeInboxItem($ctx, $id);
             if ($published)
                 withdrawComment($ctx, $target['ref'], $id);
@@ -567,16 +602,22 @@ function processComment(Ctx $ctx, array $job)
         return $fail($found['feed']['page'] ? 'invalid-feed' : 'ambiguous-source', 'The comment could not be found in the author feed.');
     if ($found['feed']['page'])
         return $fail('invalid-feed', 'The author feed must be an RSS 2.0 or JSON Feed.');
+    if ($post['inReplyTo'] === null)
+        return $fail('in-reply-to-missing', 'The comment has no inReplyTo.');
+    if (!sameRef($post['inReplyTo'], $target['ref']))
+        return $fail('in-reply-to-mismatch', 'The comment\'s inReplyTo is not the post it was submitted to.');
+    if ($reactions && ($kind = submissionKind($post))['kind'] !== 'comment')
+        return processReaction($ctx, $job, $reactions, $post, $found['feed'], $kind['text'] ?? null, (bool) $existing, $fail);
+    if ($policy === null)
+        return $fail('comments-disabled', 'This feed accepts reactions, but no comments.');
+    if ($target['depth'] > $policy['maxDepth'])
+        return $fail('max-depth', "Replies are nested at most {$policy['maxDepth']} levels deep here.");
     $editNotAllowed = fn() => $fail('edit-not-allowed', 'This comment was submitted already, and the feed doesn\'t allow edits.');
     // An edit of a published comment that changes only notifyReplies is allowed anyway, so that is decided below.
     if ($existing && !$published && !$policy['allowEdit'])
         return $editNotAllowed();
-    if ($post['inReplyTo'] === null)
-        return $fail('in-reply-to-missing', 'The comment has no inReplyTo.');
     if ($target['republish'] === 'summary' && !(is_string($post['url'] ?? null) && preg_match('#^https?://#i', $post['url']) && isCleanUrlString($post['url'])))
         return $fail('link-missing', 'Only an abstract of the comment is published here, so it needs a link to its full text.');
-    if (!sameRef($post['inReplyTo'], $target['ref']))
-        return $fail('in-reply-to-mismatch', 'The comment\'s inReplyTo is not the post it was submitted to.');
     $account = $post['account'] ?? $found['feed']['account'];
     $sourceHost = urlHost($found['feed']['url']);
     if ($policy['requireSocialSpec'] && $account === null)
@@ -674,6 +715,34 @@ function processComment(Ctx $ctx, array $job)
     }
     writeStatus($ctx, $id, $approve ? ['status' => 'pending'] : ['status' => 'success', 'pubDate' => $date]);
     Log::event('comment.delivered', ['source' => $source, 'target' => $target['ref'], 'edit' => $existing || $published, 'approve' => $approve]);
+}
+
+/**
+ * A reaction (RFC-16): `text`, one emoji, sets the reaction of the submission's account to the target, without it the
+ * submission removes it. It always needs a socialspec account on the host of the author feed, which is its author,
+ * and is never published or put into the inbox; this server counts it. A comment from the same item that waits for
+ * approval (`waiting`) is replaced by it.
+ */
+function processReaction(Ctx $ctx, array $job, array $order, array $post, array $feed, ?string $text, bool $waiting, callable $fail)
+{
+    $account = $post['account'] ?? $feed['account'];
+    if ($account === null)
+        return $fail('socialspec-missing', 'A reaction needs a socialspec account.');
+    $host = accountHost($account);
+    if ($host === null || $host !== urlHost($feed['url']))
+        return $fail('socialspec-mismatch', 'The socialspec account must be on the host of the author feed.');
+    $reaction = $text === null ? null : matchReaction($text, $order);
+    if ($text !== null && $reaction === null)
+        return $fail('reaction-not-allowed', 'The reactions here are ' . implode(' ', $order) . '.');
+    try {
+        react($ctx, $job['target'], $host, $reaction, $job['source'], $order);
+    } catch (HttpError $e) {
+        return $fail('target-gone', $e->getMessage());
+    }
+    if ($waiting)
+        removeInboxItem($ctx, $job['id']);
+    writeStatus($ctx, $job['id'], $reaction === null ? ['status' => 'deleted'] : ['status' => 'success', 'reaction' => $reaction]);
+    Log::event($reaction === null ? 'reaction.removed' : 'reaction.counted', ['source' => $job['source'], 'target' => $job['target'], 'account' => "@$host", 'reaction' => $reaction]);
 }
 
 // --- Discovery -----------------------------------------------------------------------------

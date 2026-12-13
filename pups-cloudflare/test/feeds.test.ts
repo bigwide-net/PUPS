@@ -133,6 +133,37 @@ describe('kept feeds', () => {
     expect((await call('/feed/talk/comments/0.json')).status).toBe(404)
   })
 
+  it('count reactions on the posts, and keep who gave them where nothing serves it', async () => {
+    const COMMENTS = `${ORIGIN}/pups/comments`
+    const submissions = { url: COMMENTS, republish: 'full', policies: { comments: { minLength: 2 }, reactions: '👍❤️' } }
+    expect((await put('/feed/likes.json', token, feedBody({ _submissions: submissions }), { 'if-none-match': '*' })).status).toBe(201)
+    expect((await post('/feed/likes.json', { id: 'p-1', content_text: 'Like me' })).status).toBe(201)
+    const target = `${ORIGIN}/feed/likes.json#p-1`
+    const react = async (id: string, content: string) => {
+      const src = 'https://bob.example/likes.json'
+      web.set(src, { body: JSON.stringify({ version: 'https://jsonfeed.org/version/1.1', title: 'Bob', items: [
+        { id, content_text: content, _source: { accounts: { socialspec: '@bob.example' }, inReplyTo: target } }] }) })
+      const res = await call(COMMENTS, { method: 'POST', body: form({ source: `${src}#${id}`, target }), headers: { origin: 'https://bob.example' } })
+      expect(res.status).toBe(201)
+      await settle()
+      return await (await call(res.headers.get('location')!)).json() as any
+    }
+    expect(await react('r-1', '❤')).toMatchObject({ status: 'success', reaction: '❤️' })
+    expect((await stored('/feed/likes.json')).items[0]._reactions).toEqual({ '❤️': 1 })
+    const RECORD = '/pups/private/reactions/feed/likes/0.json'
+    expect((await stored(RECORD)).post['bob.example'].reaction).toBe('❤️')
+    expect((await call(RECORD)).status).not.toBe(200)
+    expect(await react('r-2', '')).toMatchObject({ status: 'deleted' })
+    expect((await stored('/feed/likes.json')).items[0]._reactions).toBeUndefined()
+    expect(await env.FILES.head(RECORD.slice(1)) != null).toBe(false)
+
+    // A deleted post takes its reactions along.
+    await react('r-3', '👍')
+    expect(await env.FILES.head(RECORD.slice(1)) != null).toBe(true)
+    expect((await post('/feed/likes.json', { id: 'p-1', _pups: { delete: true } })).status).toBe(200)
+    expect(await env.FILES.head(RECORD.slice(1)) != null).toBe(false)
+  })
+
   it('auto-moderation: the owner turns it on, comments rated acceptable are published at once, and the owner may reject them', async () => {
     const COMMENTS = `${ORIGIN}/pups/comments`
     const submissions = { url: COMMENTS, republish: 'full', policies: { comments: { minLength: 2 } } }

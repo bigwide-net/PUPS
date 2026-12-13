@@ -39,6 +39,14 @@ export interface CommentFeeds {
    * every reply after what it answers, each with its address; nothing if it wasn't there.
    */
   unpublish(target: string, id: string): Promise<{ item: Record<string, any>; address: string }[]>
+  /**
+   * Sets the reaction of `account` (a host) to `target`, a post or a published comment, as submitted in `source`, or
+   * removes it without `reaction`, and writes the item's counts in the order of `order` (RFC-16). Refuses a `target` that
+   * doesn't exist (anymore).
+   */
+  react(target: string, account: string, reaction: string | undefined, source: string, order: string[]): Promise<void>
+  /** Removes the reaction to `target` that came from `source`, if it is still its account's. Returns whether there was one. */
+  unreact(target: string, source: string, order: string[]): Promise<boolean>
 }
 
 /** RFC-4, whose `_commenting` carries `notifyReplies`. */
@@ -92,12 +100,12 @@ const canonical = (v: unknown): string => {
 }
 
 /**
- * Whether a comment as it would be republished from `item` is the published one, apart from its dates and replies, and
+ * Whether a comment as it would be republished from `item` is the published one, apart from its dates, replies and reactions, and
  * with `exceptNotify` also apart from `notifyReplies`.
  */
 export function isSameComment(item: InboxItem, published: Record<string, any>, exceptNotify = false): boolean {
   const strip = (c: Record<string, any>) => {
-    const { date_published: _p, date_modified: _m, _commenting, ...rest } = JSON.parse(JSON.stringify(c))
+    const { date_published: _p, date_modified: _m, _commenting, _reactions: _r, ...rest } = JSON.parse(JSON.stringify(c))
     if (!exceptNotify && _commenting != undefined) rest._commenting = _commenting
     if (rest._source) {
       delete rest._source.comments

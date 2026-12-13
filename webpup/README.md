@@ -11,6 +11,9 @@ in the visitor's browser, without any server code:
 - **comments** on posts that have a comment feed ([RFC-1](https://github.com/bigwide-net/RFCs/blob/main/RFC-1-Source-for-JSON-Feeds.md)
   `_source.comments`, which PUPS writes for the comments the owner approved): "3 comments" opens them
   below the post, and on the post's own page they are open; replies open under their comment;
+- **reactions** ([RFC-16](https://github.com/bigwide-net/RFCs/blob/main/RFC-16-Reactions.md) `_reactions`) on posts
+  and comments: in a feed that takes one or two reactions, each with its count; otherwise the total with the three
+  most frequent, which opens the list of all reactions given, by count;
 - one tab per further feed registered in `host-meta.json` (`/feed/<name>.json`), named by the link's
   `titles` (in the site's language, else `default`), else by the feed's own title;
 - **Following**, **About** and **Contact** from the [SocialSpec](https://socialspec.org) files; on Following, each

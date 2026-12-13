@@ -8,6 +8,7 @@ import {
   checkRoomForSubmission, excerptHtml, findInboxItem, ForeignInbox, type InboxContext, InboxFull, inboxItem, modifyInbox, publishedItem, putInboxItem,
   removeInboxItem, SOURCE_ABOUT, withModerationNote,
 } from './inbox'
+import { matchReaction, reactionList, submissionKind } from './reactions'
 import { processSend, queueMentions, RETRY_MS, SEND_PREFIX } from './sender'
 
 /**
@@ -16,6 +17,10 @@ import { processSend, queueMentions, RETRY_MS, SEND_PREFIX } from './sender'
  * inbox (RFC-12). Comments on a feed with `republish: "full"` or `"summary"` wait there for the owner's approval, and
  * are then published in the post's comment feed (Receiver.commentFeeds), in full or as an abstract; with
  * `republish: "no"` (or a value this server doesn't know), the owner only reads them.
+ *
+ * Feeds that the server keeps may also take reactions (RFC-16), submitted like comments: a submission of one emoji
+ * that the feed lists sets its author's reaction, an empty one removes it. Reactions never go into the inbox; the
+ * server counts them in the items' `_reactions` (Receiver.commentFeeds).
  *
  * The endpoints do the cheap checks and queue the rest. The queue is worked through after the response has been
  * sent (processQueue(), with the platform's waitUntil), because every check fetches documents from other servers. The
@@ -204,17 +209,20 @@ export async function commentEndpoint(req: Request, r: Receiver): Promise<Respon
     const post = await commentTarget(r, target)
     const id = `s-${await refId(source)}`
     const existing = await findInboxItem(r, id).catch(e => {
+      // Reactions don't need the inbox.
+      if (e instanceof ForeignInbox && post.reactions) return undefined
       if (e instanceof ForeignInbox) throw new ReceiverError(400, 'moderation-unavailable', "The owner's inbox is not available.")
       throw e
     })
     if (existing && !sameRef(existing._inbox?.target, target))
       throw new ReceiverError(400, 'in-reply-to-mismatch', 'This source was submitted to another post')
     // A published comment may always be sent again, to change notifyReplies (RFC-4 "Edits and deletes"); processComment() decides.
-    if (existing && !post.policy.allowEdit && !post.policy.allowDelete && !await r.commentFeeds?.published(target, id))
+    // So may a reaction, which can always be changed (RFC-16): in a feed with reactions, only processComment() can tell.
+    if (existing && !post.reactions && !post.policy!.allowEdit && !post.policy!.allowDelete && !await r.commentFeeds?.published(target, id))
       throw new ReceiverError(400, 'edit-not-allowed', 'This comment was submitted already, and the feed allows neither edits nor deletes')
     try {
-      // The owner's own comments don't go into the inbox.
-      if (!isOwnerUrl(r, source)) await checkRoomForSubmission(r, id, urlHost(source))
+      // The owner's own comments don't go into the inbox, nor do reactions; whether it is one is known only later.
+      if (!isOwnerUrl(r, source) && !post.reactions) await checkRoomForSubmission(r, id, urlHost(source))
     } catch (e) {
       if (e instanceof InboxFull) throw new ReceiverError(400, 'moderation-unavailable', `${e.message} Try again later.`)
       throw e
@@ -237,12 +245,23 @@ export async function commentStatusEndpoint(req: Request, id: string, r: Receive
   })
 }
 
+/** What a submission answers, and the rules that apply to it: see commentTarget(). */
+interface Target {
+  /** The comments policy, if the feed takes comments; with reactions, with a `minLength` of at least 2 (RFC-16). */
+  policy?: Policy
+  republish: string
+  /** The reactions the feed takes, in its order, if it takes any, and this server counts them: in a kept feed. */
+  reactions?: string[]
+  /** The depth a comment would have: 1 on a post, 2 on a comment on a post. */
+  depth: number
+}
+
 /**
- * What a comment answers, if it may be commented on here: a post, or a comment published in a comment feed of a kept
- * feed (a reply). Returns the policy and `republish` of the post's feed. Throws 400 otherwise (RFC-4: the cheap checks
- * are synchronous).
+ * What a comment answers, if it may be commented on or reacted to here: a post, or a comment published in a comment
+ * feed of a kept feed (a reply). Returns the policies and `republish` of the post's feed. Throws 400 otherwise (RFC-4:
+ * the cheap checks are synchronous).
  */
-async function commentTarget(r: Receiver, target: string): Promise<{ policy: Policy; republish: string }> {
+async function commentTarget(r: Receiver, target: string): Promise<Target> {
   const [url, id] = splitRef(target)
   if (id == undefined) throw new ReceiverError(400, 'invalid_request', 'Only comments on posts and comments are accepted: target must be a feed URL + #id')
   if (r.feeds.ownerPath(url) == undefined) throw new ReceiverError(400, 'invalid_request', 'target is not a feed on this server')
@@ -263,13 +282,18 @@ async function commentTarget(r: Receiver, target: string): Promise<{ policy: Pol
     ;[s, exists, open, depth] = [await submissionsOf(r, found.feed), !!found.item, !!found.item?.allowComments, 1]
   }
   if (s?.url !== commentUrl(r)) throw new ReceiverError(400, 'invalid_request', "This feed doesn't accept comments at this endpoint")
-  const policy = s.policies && typeof s.policies == 'object' && s.policies.comments && typeof s.policies.comments == 'object' && !Array.isArray(s.policies.comments)
-    ? toPolicy(s.policies.comments) : undefined
-  if (!policy) throw new ReceiverError(400, 'comments-disabled', 'This feed accepts no comments')
+  const policies = s.policies && typeof s.policies == 'object' && !Array.isArray(s.policies) ? s.policies : {}
+  const policy = policies.comments && typeof policies.comments == 'object' && !Array.isArray(policies.comments) ? toPolicy(policies.comments) : undefined
+  // Reactions are counted only where the server writes the items: in a kept feed (RFC-16 "Notes for servers").
+  const list = exists ? reactionList(policies.reactions) : []
+  const reactions = list.length && await r.commentFeeds?.isPublishable(target) ? list : undefined
+  if (!policy && !reactions) throw new ReceiverError(400, 'comments-disabled', 'This feed accepts no comments')
   if (!exists) throw new ReceiverError(400, 'target-gone', "The post doesn't exist")
   if (!open) throw new ReceiverError(400, 'comments-disabled', 'The post is closed for comments')
-  if (depth > policy.maxDepth) throw new ReceiverError(400, 'max-depth', `Replies are nested at most ${policy.maxDepth} levels deep here`)
-  return { policy, republish: typeof s.republish == 'string' ? s.republish : 'no' }
+  // With reactions, which have no depth, processComment() checks it once it knows that the submission is a comment (RFC-16 "Synchronous checks").
+  if (policy && !reactions && depth > policy.maxDepth) throw new ReceiverError(400, 'max-depth', `Replies are nested at most ${policy.maxDepth} levels deep here`)
+  if (policy && reactions) policy.minLength = Math.max(2, policy.minLength)
+  return { ...policy && { policy }, ...reactions && { reactions }, depth, republish: typeof s.republish == 'string' ? s.republish : 'no' }
 }
 
 /**
@@ -530,8 +554,11 @@ async function processComment(r: Receiver, job: Job) {
     if (!(e instanceof ReceiverError)) throw e
     return fail(e.code == 'invalid_request' ? 'target-gone' : e.code, e.message)
   }
-  const { policy } = target
-  const existing = await findInboxItem(r, id)
+  const { policy, reactions } = target
+  const existing = await findInboxItem(r, id).catch(e => {
+    if (e instanceof ForeignInbox && reactions) return undefined
+    throw e
+  })
   const published = await r.commentFeeds?.published(job.target, id)
   let found, gone = false
   try {
@@ -544,7 +571,13 @@ async function processComment(r: Receiver, job: Job) {
     gone = true
   }
   if (gone) {
-    if ((existing || published) && policy.allowDelete) {
+    // A deleted reaction is removed, if it is still its account's current one (RFC-16 "One reaction per account").
+    if (reactions && await r.commentFeeds!.unreact(job.target, source, reactions)) {
+      await writeStatus(r, id, { status: 'deleted' })
+      r.log('reaction.deleted', { source, target: job.target })
+      return
+    }
+    if ((existing || published) && policy?.allowDelete) {
       await removeInboxItem(r, id)
       if (published) await withdrawComment(r, job.target, id)
       await writeStatus(r, id, { status: 'deleted' })
@@ -556,11 +589,17 @@ async function processComment(r: Receiver, job: Job) {
   const post = found!.item
   if (!post) return fail(found!.feed.page ? 'invalid-feed' : 'ambiguous-source', 'The comment could not be found in the author feed.')
   if (found!.feed.page) return fail('invalid-feed', 'The author feed must be an RSS 2.0 or JSON Feed.')
+  if (post.inReplyTo == undefined) return fail('in-reply-to-missing', 'The comment has no inReplyTo.')
+  if (!sameRef(post.inReplyTo, job.target)) return fail('in-reply-to-mismatch', "The comment's inReplyTo is not the post it was submitted to.")
+  if (reactions) {
+    const kind = submissionKind(post)
+    if (kind.kind != 'comment') return processReaction(r, job, reactions, post, found!.feed, kind.kind == 'reaction' ? kind.text : undefined, !!existing, fail)
+  }
+  if (!policy) return fail('comments-disabled', 'This feed accepts reactions, but no comments.')
+  if (target.depth > policy.maxDepth) return fail('max-depth', `Replies are nested at most ${policy.maxDepth} levels deep here.`)
   const editNotAllowed = () => fail('edit-not-allowed', "This comment was submitted already, and the feed doesn't allow edits.")
   // An edit of a published comment that changes only notifyReplies is allowed anyway, so that is decided below.
   if (existing && !published && !policy.allowEdit) return editNotAllowed()
-  if (post.inReplyTo == undefined) return fail('in-reply-to-missing', 'The comment has no inReplyTo.')
-  if (!sameRef(post.inReplyTo, job.target)) return fail('in-reply-to-mismatch', "The comment's inReplyTo is not the post it was submitted to.")
   if (target.republish == 'summary' && !(typeof post.url == 'string' && /^https?:\/\//i.test(post.url) && isCleanUrlString(post.url)))
     return fail('link-missing', 'Only an abstract of the comment is published here, so it needs a link to its full text.')
   let account = post.account ?? found!.feed.account
@@ -647,4 +686,30 @@ async function processComment(r: Receiver, job: Job) {
   }
   await writeStatus(r, id, approve ? { status: 'pending' } : { status: 'success', pubDate: date })
   r.log('comment.delivered', { source, target: job.target, edit: !!(existing || published), approve })
+}
+
+/**
+ * A reaction (RFC-16): `text`, one emoji, sets the reaction of the submission's account to the target, without it the
+ * submission removes it. It always needs a socialspec account on the host of the author feed, which is its author, and
+ * is never published or put into the inbox; the server counts it. A comment from the same item that waits for approval
+ * (`waiting`) is replaced by it.
+ */
+async function processReaction(r: Receiver, job: Job, order: string[], post: Post, feed: Feed, text: string | undefined, waiting: boolean,
+  fail: (code: string, text: string) => Promise<void>) {
+  const account = post.account ?? feed.account
+  if (account == undefined) return fail('socialspec-missing', 'A reaction needs a socialspec account.')
+  const host = accountHost(account)
+  if (host == undefined || host != urlHost(feed.url)) return fail('socialspec-mismatch', 'The socialspec account must be on the host of the author feed.')
+  const reaction = text == undefined ? undefined : matchReaction(text, order)
+  if (text != undefined && reaction == undefined) return fail('reaction-not-allowed', `The reactions here are ${order.join(' ')}.`)
+  try {
+    await r.commentFeeds!.react(job.target, host, reaction, job.source, order)
+  } catch (e) {
+    const x = refusal(e)
+    if (!x) throw e
+    return fail('target-gone', x.message)
+  }
+  if (waiting) await removeInboxItem(r, job.id!)
+  await writeStatus(r, job.id!, reaction == undefined ? { status: 'deleted' } : { status: 'success', reaction })
+  r.log(reaction == undefined ? 'reaction.removed' : 'reaction.counted', { source: job.source, target: job.target, account: `@${host}`, reaction })
 }

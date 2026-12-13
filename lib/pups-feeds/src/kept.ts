@@ -6,7 +6,8 @@
  * archives.
  *
  * If the feed's `_submissions` names the server's comment endpoint, the server also keeps the posts'
- * `_source.comments` (RFC-1): the comment feed and the counts that comments.ts writes.
+ * `_source.comments` (RFC-1): the comment feed and the counts that comments.ts writes; and their `_reactions`
+ * (RFC-16), the counts of their reactions, which apps can't set.
  *
  * Only feed files with `"_pups": { "pupsControlled": true }` are kept; others are ordinary files. Documents stay plain
  * JSON values, so that fields the server doesn't know survive unchanged.
@@ -14,6 +15,8 @@
  * The package does no I/O of its own: the server reads files through a FeedHost, writes what commit() returns, and
  * does both under its lock.
  */
+
+import { reactionsPath, setReactions } from './reactions'
 
 export const FEED_REL = 'https://bigwide.net/ns/feed'
 export const FEED_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-7-Feed-Publishing-with-PUPS.md'
@@ -469,6 +472,15 @@ export class KeptFeed {
     setComments(item, c && c.count ? deepCopy(c) : this.commentsOpen() && allowsComments(item) ? { count: 0, total: 0 } : undefined)
   }
 
+  /**
+   * Gives an item the `_reactions` of `old`, the stored item, in a feed whose comments the server keeps: they are the
+   * server's (RFC-16), and what the app sent is ignored. Elsewhere the item keeps what the app sent.
+   */
+  private withReactions(item: Item, old: Item | undefined) {
+    if (!this.ownsComments()) return
+    setReactions(item, old && isObject(old._reactions) ? deepCopy(old._reactions) : undefined)
+  }
+
   /** Brings every post's `_source.comments` up to date, e.g. after the feed was opened for comments. */
   private async refreshComments() {
     for (let n = 0; n <= (this.newest ?? -1); n++)
@@ -501,6 +513,20 @@ export class KeptFeed {
     return true
   }
 
+  /**
+   * Sets a post's `_reactions` (RFC-16) after its reactions changed. The post isn't modified otherwise and gets no
+   * `date_modified`. False if there is no such post.
+   */
+  async setReactionCounts(id: string, counts: JsonObject | undefined): Promise<boolean> {
+    const at = await this.find(id, undefined, true)
+    if (!at) return false
+    const item = this.archiveItems(at[0])[at[1]]!
+    const before = canonical(item)
+    setReactions(item, counts)
+    if (canonical(item) != before) this.changed.add(at[0])
+    return true
+  }
+
   private nowIso = () => new Date(this.host.now()).toISOString().slice(0, 19) + 'Z'
 
   /**
@@ -523,6 +549,7 @@ export class KeptFeed {
     setIndex(item, this.next++)
     await this.withPostUrl(item)
     this.withComments(item, undefined)
+    this.withReactions(item, undefined)
     if (this.newest != undefined && ((await this.newestArchive()).items as Item[]).length < this.size) {
       this.archiveItems(this.newest).unshift(item)
       this.changed.add(this.newest)
@@ -541,6 +568,7 @@ export class KeptFeed {
     if (typeof old.date_published == 'string' && typeof item.date_published != 'string') item.date_published = old.date_published
     await this.withPostUrl(item)
     this.withComments(item, old)
+    this.withReactions(item, old)
     const probe = { ...item }
     if (probe.date_modified == undefined && old.date_modified != undefined) probe.date_modified = old.date_modified
     if (canonical(probe) == canonical(old)) return false
@@ -649,12 +677,13 @@ export class KeptFeed {
     const text = JSON.stringify(await this.feedFile(), null, 4)
     files.push({ path: this.path, text })
     this.changed.clear()
-    // A deleted post's comments go with it, and the replies to them.
+    // A deleted post's comments go with it, and the replies to them, and the reactions to all of them.
     const deletes: string[] = []
     for (const index of this.dropped) {
       const top = commentFeedPath(this.path, index)
       const ids = (parseJsonFeed(await this.host.read(top))?.items as Item[] ?? []).map(itemId).filter(i => i != undefined) as string[]
       deletes.push(...await replyFeeds(this.host, this.path, index, ids), top)
+      if (await this.host.read(reactionsPath(this.path, index)) != undefined) deletes.push(reactionsPath(this.path, index))
     }
     this.dropped = []
     return { files, deletes, text }

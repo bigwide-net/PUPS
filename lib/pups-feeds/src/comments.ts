@@ -3,6 +3,7 @@ import {
   type FeedHost, type FeedPathEntry, isFeedPath, isKept, itemId, itemIndex, type JsonObject, keptFileOwner, KeptFeed, parseJsonFeed, replyFeeds,
   setComments,
 } from './kept'
+import { countReactions, parseReactions, type Reactions, reactionsPath, reactionsText, setReactions } from './reactions'
 
 /**
  * Comment feeds (RFC-7 "Publishing comments"): the comments on the owner's posts, and the replies to them, that the
@@ -247,10 +248,11 @@ export async function publishComment(host: FeedHost, t: Thread, build: (republis
     setComments(comment, open)
     items.unshift(comment)
   } else {
-    // An edit keeps the date of publication and the replies (RFC-4 "Edits and deletes").
+    // An edit keeps the date of publication, the replies (RFC-4 "Edits and deletes") and the reactions (RFC-16).
     const old = items[at]!
     if (typeof old.date_published == 'string') comment.date_published = old.date_published
     setComments(comment, commentsOf(old) ?? open)
+    setReactions(comment, isObject(old._reactions) ? old._reactions : undefined)
     const { date_modified: _, ...oldRest } = old
     if (canonical(comment) != canonical(oldRest)) comment.date_modified = isoNow(host)
     else if (old.date_modified != undefined) comment.date_modified = old.date_modified
@@ -278,7 +280,50 @@ export async function unpublishComment(host: FeedHost, t: Thread, id: string)
       if (isObject(reply) && itemId(reply) != undefined) removed.push({ item: reply, address: withId(host.publicUrl(path!), itemId(reply)!) })
   }
   level.doc!.items = items!.filter(i => i != comment)
-  return { committed: await writeThread(host, t, await replyFeeds(host, t.path, t.index, [id])), removed }
+  const committed = await writeThread(host, t, await replyFeeds(host, t.path, t.index, [id]))
+  // Their reactions go with them (RFC-16 "Notes for servers").
+  const path = reactionsPath(t.path, t.index)
+  const record = parseReactions(await host.read(path))
+  const ids = removed.map(({ item }) => itemId(item)).filter(i => i != undefined && record.comments?.[i])
+  if (ids.length) {
+    for (const i of ids) delete record.comments![i!]
+    const text = reactionsText(record)
+    if (text == undefined) committed.deletes.push(path)
+    else committed.files.unshift({ path, text })
+  }
+  return { committed, removed }
+}
+
+/**
+ * Changes the reactions to what `t` answers, the post or a published comment (RFC-16 "One reaction per account"), and
+ * its counts. `change` gets the item's reactions by account and returns whether it changed them. Returns false, and
+ * writes nothing, if it didn't. Like the comment feeds, the record and the counts are written under the feed's lock.
+ */
+export async function changeReactions(host: FeedHost, t: Thread, order: string[], change: (e: Reactions) => boolean)
+  : Promise<Committed | undefined> {
+  const path = reactionsPath(t.path, t.index)
+  const record = parseReactions(await host.read(path))
+  const commentId = t.depth > 1 ? last(t.levels).parent : undefined
+  const e: Reactions = (commentId == undefined ? record.post : record.comments?.[commentId]) ?? {}
+  if (!change(e)) return
+  if (commentId == undefined) record.post = e
+  else (record.comments ??= {})[commentId] = e
+  const counts = countReactions(e, order)
+  const files: Committed['files'] = []
+  if (commentId == undefined) await t.feed.setReactionCounts(itemId(t.post)!, counts)
+  else {
+    const level = t.levels[t.levels.length - 2]!
+    const item = find(level.doc, commentId)
+    if (!item) throw new FeedError(409, 'conflict', "The comment isn't published anymore.")
+    setReactions(item, counts)
+    files.push({ path: level.path, text: JSON.stringify(level.doc, null, 4) })
+  }
+  const c = await t.feed.commit()
+  const text = reactionsText(record)
+  // The record first: the counts follow from it.
+  return {
+    ...c, files: [...text == undefined ? [] : [{ path, text }], ...files, ...c.files], deletes: [...text == undefined ? [path] : [], ...c.deletes],
+  }
 }
 
 /** What the comment feeds need from the server. */
@@ -347,6 +392,34 @@ export function commentFeeds(o: CommentFeedOptions) {
     }),
     /** The item that `target` names: a post of a kept feed, or a published comment. */
     item: async (target: string) => (await thread(target))?.parent,
+    /**
+     * Sets the reaction of `account` (a host) to `target`, a post or a published comment, as given in the submission
+     * `source`, or removes it without `reaction` (RFC-16), and writes the item's counts in the order of `order`, the
+     * feed's reactions. Refused with 409 if `target` doesn't exist (anymore).
+     */
+    react: (target: string, account: string, reaction: string | undefined, source: string, order: string[]) => locked(target, async t => {
+      if (!t) throw new FeedError(409, 'conflict', "What the reaction answers doesn't exist anymore, or its feed isn't kept by this server.")
+      const c = await changeReactions(o.host, t, order, e => {
+        const old = e[account]
+        if (reaction == undefined) delete e[account]
+        else e[account] = { reaction, source }
+        return reaction == undefined ? old != undefined : old?.reaction != reaction || old.source != source
+      })
+      if (c) await o.write(c)
+    }),
+    /**
+     * Removes the reaction to `target` that came from the submission `source`, if it is still the current reaction of
+     * its account (RFC-16: deleting the item removes it). Returns whether there was one.
+     */
+    unreact: (target: string, source: string, order: string[]) => locked(target, async t => {
+      const c = t && await changeReactions(o.host, t, order, e => {
+        const account = Object.keys(e).find(a => e[a]!.source == source)
+        if (account != undefined) delete e[account]
+        return account != undefined
+      })
+      if (c) await o.write(c)
+      return !!c
+    }),
     /** Removes a published comment, with its replies, from those on `target`. Returns what was removed, the comment first. */
     unpublish: (target: string, id: string) => locked(target, async t => {
       const r = t && await unpublishComment(o.host, t, id)

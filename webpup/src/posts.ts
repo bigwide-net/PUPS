@@ -5,12 +5,14 @@ import { addHtml, newHtml } from '@lib/postviewer/src/dom';
 import { loadExternalScripts } from '@lib/postviewer/src/external-scripts';
 import { markImageBlocks } from '@lib/postviewer/src/image-blocks';
 import { createPostParts } from '@lib/postviewer/src/post-card';
+import { parseReactions, reactionPolicy } from '@lib/postviewer/src/reactions';
 import type { EmbedService } from '@lib/postviewer/src/types';
 import { icon } from '@lib/socialspec/src/icons';
 import type { ContactEntry } from '@lib/socialspec/src/vcard';
 import { postComments } from './comments';
 import { findItem, loadArchive, type Config, type Site, type SiteFeed } from './data';
 import { attachmentDetails, embedScripts, fileName, itemAttachments, itemComments, itemId, itemIndex, itemTags, toPost, type JsonFeed, type JsonFeedItem } from './jsonfeed';
+import { reactionsView } from './reactions';
 import { href, isSitePath, type Route } from './router';
 
 /** How many archives "Older posts" looks through for the first post the feed file doesn't have. */
@@ -115,6 +117,9 @@ function addAttachments(parts: HTMLElement[], item: JsonFeedItem, imageUrl: stri
     parts.splice(body >= 0 ? body + 1 : parts.length, 0, list);
 }
 
+/** The reactions a feed takes (RFC-16). Only the feed file has `_submissions`; it applies to the archives too. */
+const offeredReactions = (feed: SiteFeed) => reactionPolicy(feed.json._submissions?.policies?.reactions);
+
 /** A post as a card. Its comments, if any, are open on the post's own page (`page.page == 'post'`), else closed. */
 function postCard(item: JsonFeedItem, feed: SiteFeed, page: Route, ctx: PostContext): HTMLElement {
     const post = toPost(item, ctx.site.origin + '/');
@@ -126,6 +131,10 @@ function postCard(item: JsonFeedItem, feed: SiteFeed, page: Route, ctx: PostCont
         parts.push(newHtml('ul', {class: 'wp-tags', 'aria-label': 'Tags'}, tags.map(t => newHtml('li', {}, t))));
 
     const actions = newHtml('div', {class: 'wp-post-actions'});
+    const offered = offeredReactions(feed);
+    const reactions = reactionsView(parseReactions(item._reactions), offered);
+    if (reactions)
+        actions.appendChild(reactions);
     // The post's own page if it has an index, else its place on this page.
     const n = itemIndex(item);
     const permalink = n != undefined ? href({page: 'post', feed: feed.name, index: n}) : id ? href(page, '#' + encodeURIComponent(id)) : undefined;
@@ -135,7 +144,7 @@ function postCard(item: JsonFeedItem, feed: SiteFeed, page: Route, ctx: PostCont
     if (post.link && !isOwnPage(post.link, ctx.site))
         addHtml(actions, 'a', {class: 'wp-post-action', href: post.link, target: '_blank', rel: 'noopener'}, [icon('external', 15), 'Open']);
     const commentsRef = itemComments(item, ctx.site.origin + '/');
-    const comments = commentsRef && postComments(commentsRef.feedUrl, commentsRef.count, page.page == 'post');
+    const comments = commentsRef && postComments(commentsRef.feedUrl, commentsRef.count, page.page == 'post', offered);
     if (comments)
         actions.appendChild(comments.button);
     if (ctx.email?.href)

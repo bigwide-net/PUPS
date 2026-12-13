@@ -240,6 +240,25 @@ body:not([data-state="loading"]) .wp-loading { display: none; }
 button.wp-post-action { border: 0; background: none; cursor: pointer; }
 .wp-comments-toggle[aria-expanded="true"] { color: var(--wp-text); }
 
+/* Reactions (reactions.ts, RFC-16): chips with the emoji and the count, first among the post's actions and below a
+   comment; with many reactions possible, a chip with the top three and the total that opens the list of all. */
+.wp-reactions { position: relative; display: inline-flex; align-items: center; gap: 6px; align-self: center; }
+.wp-reaction, .wp-reactions-summary {
+    display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border: 1px solid var(--wp-line-soft); border-radius: 999px;
+    color: var(--wp-muted); font: 500 14px var(--wp-ui-font); line-height: 1.4; white-space: nowrap;
+}
+.wp-reaction-emoji, .wp-reactions-top { font-size: 15px; letter-spacing: 1px; }
+.wp-reactions-summary { list-style: none; cursor: pointer; }
+.wp-reactions-summary::-webkit-details-marker { display: none; }
+.wp-reactions-summary:hover, .wp-reactions[open] .wp-reactions-summary { color: var(--wp-text); background: var(--wp-bg); }
+.wp-reactions-list {
+    position: absolute; left: 0; top: calc(100% + 6px); z-index: 10; margin: 0; padding: 8px; list-style: none;
+    display: flex; flex-wrap: wrap; gap: 6px; width: max-content; max-width: min(320px, 80vw);
+    background: var(--wp-popup); border: 1px solid var(--wp-line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+}
+.wp-post-actions > .wp-reactions { margin: 0 4px 0 8px; }
+.comment > .wp-reactions { margin-top: 8px; }
+
 /* Comments (comments.ts): postviewer's comment lists, below the post's actions; replies indented under their comment. */
 .wp-comments { margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--wp-line-soft); }
 .wp-comments .commentMeta, .wp-comments .commentReplies { font-family: var(--wp-ui-font); }

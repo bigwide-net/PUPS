@@ -132,13 +132,13 @@ function isPublished(Ctx $ctx, string $target, string $id): bool
 
 /**
  * Whether a comment as it would be republished from `inboxItem` is the published one, apart from
- * its dates and replies, and with `exceptNotify` also apart from `notifyReplies`.
+ * its dates, replies and reactions, and with `exceptNotify` also apart from `notifyReplies`.
  */
 function isSameComment(array $inboxItem, \stdClass $published, bool $exceptNotify = false): bool
 {
     $strip = function (\stdClass $c) use ($exceptNotify) {
         $c = deepCopy($c);
-        unset($c->date_published, $c->date_modified);
+        unset($c->date_published, $c->date_modified, $c->_reactions);
         // The server adds the feed and its title to the target when it publishes (setInReplyTo()).
         if (isset($c->_source->inReplyTo))
             $c->_source->inReplyTo = replyRef($c->_source->inReplyTo);
@@ -335,11 +335,12 @@ function publishComment(Ctx $ctx, array $inboxItem, ?\stdClass &$built = null): 
             setComments($comment, $open);
             array_unshift($doc->items, $comment);
         } else {
-            // An edit keeps the date of publication and the replies (RFC-4 "Edits and deletes").
+            // An edit keeps the date of publication, the replies (RFC-4 "Edits and deletes") and the reactions (RFC-16).
             $old = $doc->items[$at];
             if (is_string($old->date_published ?? null))
                 $comment->date_published = $old->date_published;
             setComments($comment, commentsOf($old) ?? $open);
+            setReactions($comment, ($old->_reactions ?? null) instanceof \stdClass ? $old->_reactions : null);
             if (canonical($comment) !== canonical((object) array_diff_key((array) $old, ['date_modified' => 0])))
                 $comment->date_modified = gmdate('Y-m-d\TH:i:s\Z', intdiv($ctx->now(), 1000));
             elseif (isset($old->date_modified))
@@ -380,6 +381,8 @@ function unpublishComment(Ctx $ctx, string $target, string $id): array
         $doc->items = array_values(array_filter($doc->items, fn($i) => itemId($i) !== $id));
         dropReplies($ctx, $thread['path'], $thread['index'], $id);
         writeThread($ctx, $thread);
+        // Their reactions go with them (RFC-16 "Notes for servers").
+        dropCommentReactions($ctx, $thread['path'], $thread['index'], array_filter(array_map(fn($r) => itemId($r['item']), $removed), 'is_string'));
         return $removed;
     });
 }
