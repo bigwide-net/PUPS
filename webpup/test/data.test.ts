@@ -212,6 +212,15 @@ describe('loadSite', () => {
         expect((await loadSite(O)).config).toEqual({embeds: 'on', themeSelector: false});
     });
 
+    it('shows the PUPS badge only if the config says true', async () => {
+        mockFetch({'/webpup-config.json': '{"pups-badge": true}'});
+        expect((await loadSite(O)).config.pupsBadge).toBe(true);
+        for (const text of ['{}', '{"pups-badge": "yes"}']) {
+            mockFetch({'/webpup-config.json': text});
+            expect((await loadSite(O)).config.pupsBadge).toBeUndefined();
+        }
+    });
+
     it('shows the Markdown file of the config’s homepage at /, asked for as text/markdown', async () => {
         mockFetch({
             '/webpup-config.json': '{"homepage": "/index.md"}',

@@ -39,7 +39,7 @@ const css = [
 const { code } = await esbuild.transform(css, { loader: 'css', minify: !dev, target: ['chrome111', 'firefox113', 'safari16.2'] });
 fs.writeFileSync(path.join(out, 'webpup.css'), code);
 
-for (const f of ['index.html', 'theme.css'])
+for (const f of ['index.html', 'theme.css', 'pups-badge.png'])
     fs.copyFileSync(path.join(dir, 'src', f), path.join(out, f));
 fs.rmSync(path.join(out, 'webpup-config.json'), { force: true });
 

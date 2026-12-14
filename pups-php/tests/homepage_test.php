@@ -44,7 +44,7 @@ test('homepage: the page needs the owner, and lists the themes with their thumbn
 test('homepage: install webpup with a theme and the theme browser, change it, remove it', function () {
     $t = new T();
     $site = $t->config->siteDir;
-    $page = homepage($t, ['webpup' => 'install', 'theme' => 'night', 'theme_selector' => '1']);
+    $page = homepage($t, ['webpup' => 'install', 'theme' => 'night', 'theme_selector' => '1', 'pups_badge' => '1']);
     contains($page->text, 'webpup is now the homepage of alice.pups.test.');
     // The files are at the domain root, and the theme is the chosen one.
     eq(file_get_contents("$site/webpups.js"), file_get_contents(\Pups\webpupSource() . '/webpups.js'));
@@ -58,7 +58,9 @@ test('homepage: install webpup with a theme and the theme browser, change it, re
     eq($t->get('/index.html')->text, $home->text);
     eq($t->get('/webpups.js')->header('content-type'), 'text/javascript; charset=utf-8');
     eq($t->get('/webpup-themes/paper.css')->status, 200);
-    eq($t->get('/webpup-config.json')->json(), ['theme-selector' => true, 'settings-url' => '/pups/homepage', 'owner-link' => '/pups/']);
+    eq($t->get('/webpup-config.json')->json(), ['theme-selector' => true, 'pups-badge' => true, 'settings-url' => '/pups/homepage', 'owner-link' => '/pups/']);
+    $badge = $t->get('/pups-badge.png');
+    eq([$badge->status, $badge->header('content-type'), $badge->text], [200, 'image/png', file_get_contents(\Pups\webpupSource() . '/pups-badge.png')]);
     $etag = $home->header('etag');
     eq($t->get('/', ['if-none-match' => $etag])->status, 304);
 
@@ -66,6 +68,7 @@ test('homepage: install webpup with a theme and the theme browser, change it, re
     $page = homepage($t, ['show' => '1'])->text;
     contains($page, '<input type="radio" name="theme" value="night" checked>');
     contains($page, '<input type="checkbox" name="theme_selector" value="1" checked>');
+    contains($page, '<input type="checkbox" name="pups_badge" value="1" checked>');
     contains($page, 'Remove webpup');
     contains($t->get('/pups/')->text, 'Your homepage is <a href="/">webpup</a>');
 
@@ -74,7 +77,7 @@ test('homepage: install webpup with a theme and the theme browser, change it, re
     contains(homepage($t, ['webpup' => 'install', 'theme' => 'default'])->text, 'Saved.');
     ok(!file_exists("$site/webpup-themes"), 'no themes without the theme browser');
     eq(trim(preg_replace('#/\*.*?\*/#s', '', file_get_contents("$site/theme.css"))), '', 'no rules: webpup’s own look');
-    eq($t->get('/webpup-config.json')->json(), ['theme-selector' => false, 'embeds' => 'consent', 'settings-url' => '/pups/homepage', 'owner-link' => '/pups/']);
+    eq($t->get('/webpup-config.json')->json(), ['theme-selector' => false, 'pups-badge' => false, 'embeds' => 'consent', 'settings-url' => '/pups/homepage', 'owner-link' => '/pups/']);
     eq($t->get('/webpup-themes/paper.css')->status, 404);
 
     eq(homepage($t, ['webpup' => 'install', 'theme' => '../config'])->status, 400, 'only listed themes');
@@ -92,7 +95,7 @@ test('homepage: keeps a theme.css of the owner, and disables the owner link in c
     contains($page, '<input type="radio" name="theme" value="custom" checked>');
     homepage($t, ['webpup' => 'install', 'theme' => 'custom']);
     eq(file_get_contents("$site/theme.css"), 'body { color: red; }');
-    eq($t->get('/webpup-config.json')->json(), ['theme-selector' => false, 'settings-url' => '/pups/homepage']);
+    eq($t->get('/webpup-config.json')->json(), ['theme-selector' => false, 'pups-badge' => false, 'settings-url' => '/pups/homepage']);
 });
 
 test('homepage: an index.html of the owner is served at /, and never replaced', function () {

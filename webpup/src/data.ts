@@ -47,13 +47,15 @@ export interface SiteProps {
  *  ownerLink ("owner-link"): a link to the owner pages at the very bottom of the page. settingsUrl
  *  ("settings-url"): where the owner changes the theme (the theme selector says so); both are
  *  paths on this site, set by a server that installs webpup, like pups-php. homepage: the path of a
- *  Markdown file on this site, e.g. "/index.md", shown at / instead of the main feed. */
+ *  Markdown file on this site, e.g. "/index.md", shown at / instead of the main feed. pupsBadge
+ *  ("pups-badge"): the "Running on PUPS" badge in the footer; off unless it says true. */
 export interface Config {
     embeds: 'on' | 'consent' | 'off';
     themeSelector: boolean;
     ownerLink?: string;
     settingsUrl?: string;
     homepage?: string;
+    pupsBadge?: boolean;
 }
 
 /** A Markdown file of the site: a page, or the footer. */
@@ -280,6 +282,7 @@ function configOf(text: string | undefined): Config {
         ...sitePath(json?.['owner-link']) && {ownerLink: sitePath(json['owner-link'])},
         ...sitePath(json?.['settings-url']) && {settingsUrl: sitePath(json['settings-url'])},
         ...sitePath(json?.homepage) && {homepage: sitePath(json.homepage)},
+        ...json?.['pups-badge'] == true && {pupsBadge: true},
     };
 }
 

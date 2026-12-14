@@ -25,6 +25,8 @@ export interface HomepageState {
   theme: string
   /** Show all themes at the bottom of the page. */
   themeSelector: boolean
+  /** Show the "Running on PUPS" badge in the footer. Missing in settings saved before it existed: off. */
+  pupsBadge?: boolean
 }
 
 /**
@@ -124,12 +126,13 @@ export async function webpupResponse(req: Request, path: string, state: Homepage
     return siteFile(req, 'text/html', twin ? html.replace('</head>', `<link rel="alternate" type="text/markdown" href="${h(twin)}">\n</head>`) : html)
   }
   if (path == '/webpups.js' || path == '/webpup.css') return siteFile(req, file(path)!.type, file(path)!.text!)
+  if (path == '/pups-badge.png') return siteFile(req, file(path)!.type, decode(file(path)!.base64!))
   if (path == '/theme.css')
     return siteFile(req, 'text/css', `/* webpup theme: ${state.theme}. Installed by PUPS; choose another one at ${o.settingsUrl} */\n` +
       (state.theme == 'default' ? '' : file(`/webpup-themes/${state.theme}.css`)?.text ?? ''))
   if (path == '/webpup-config.json')
     return siteFile(req, 'application/json', JSON.stringify({
-      'theme-selector': state.themeSelector, 'settings-url': o.settingsUrl, ...o.ownerLink && { 'owner-link': o.ownerLink },
+      'theme-selector': state.themeSelector, 'pups-badge': !!state.pupsBadge, 'settings-url': o.settingsUrl, ...o.ownerLink && { 'owner-link': o.ownerLink },
     }, null, 2) + '\n')
   const theme = file(path)
   if (state.themeSelector && /^\/webpup-themes\/([a-z0-9-]+\.(css|jpg)|index\.json)$/.test(path) && theme)
@@ -232,6 +235,10 @@ ${choices.join('\n')}
 <legend>Theme browser</legend>
 <label><input type="checkbox" name="theme_selector" value="1"${o.state?.themeSelector ? ' checked' : ''}> <span>Show all themes at the bottom of the page,
 so that you and your visitors can try them</span></label>
+</fieldset>
+<fieldset>
+<legend>Badge</legend>
+<label><input type="checkbox" name="pups_badge" value="1"${o.state?.pupsBadge ? ' checked' : ''}> <span>Show the “Running on PUPS” badge at the bottom of the page</span></label>
 </fieldset>
 ${confirmFields(o.confirm)}
 <p><button type="submit" name="webpup" value="install">${installed ? 'Save' : 'Install webpup'}</button>${installed ? ' <button type="submit" name="webpup" value="remove">Remove webpup</button>' : ''}</p>

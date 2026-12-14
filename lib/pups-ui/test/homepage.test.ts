@@ -34,6 +34,10 @@ describe('webpup', () => {
     expect(await webpupResponse(get('/webpup-themes/paper.css'), '/webpup-themes/paper.css', state, opts)).toBeUndefined()
     expect((await webpupResponse(get('/webpup-themes/paper.jpg'), '/webpup-themes/paper.jpg', { ...state, themeSelector: true }, opts))!.headers.get('content-type'))
       .toBe('image/jpeg')
+    const badge = (await webpupResponse(get('/pups-badge.png'), '/pups-badge.png', state, opts))!
+    expect([badge.headers.get('content-type'), (await badge.arrayBuffer()).byteLength]).toEqual(['image/png', expect.any(Number)])
+    expect(await (await webpupResponse(get('/webpup-config.json'), '/webpup-config.json', { ...state, pupsBadge: true }, opts))!.json()).toMatchObject({ 'pups-badge': true })
+    expect(await (await webpupResponse(get('/webpup-config.json'), '/webpup-config.json', state, opts))!.json()).toMatchObject({ 'pups-badge': false })
     expect(await webpupResponse(get('/feed.json'), '/feed.json', state, opts)).toBeUndefined()
     expect(await webpupResponse(new Request('https://tim.example.com/', { method: 'POST' }), '/', state, opts)).toBeUndefined()
   })
@@ -51,8 +55,9 @@ describe('pages', () => {
   it('offer webpup on the start page and the homepage page', async () => {
     const start = await startPage(site, { hasOwner: true, homepage: 'none', configUrl: 'https://tim.example.com/personal-storage.json', nav: '' }).text()
     expect(start).toContain('<a href="/pups/homepage">Install webpup</a>')
-    const page = await homepagePage(site, { kind: 'webpup', state: { theme: 'paper', themeSelector: true }, confirm, nav: '' }).text()
+    const page = await homepagePage(site, { kind: 'webpup', state: { theme: 'paper', themeSelector: true, pupsBadge: true }, confirm, nav: '' }).text()
     expect(page).toContain('<input type="radio" name="theme" value="paper" checked>')
+    expect(page).toContain('<input type="checkbox" name="pups_badge" value="1" checked>')
     expect(page).toContain('Remove webpup')
     expect(page).toContain('<code>https://tim.example.com/p/{feed}/post/{index}</code>')
     expect(page).not.toContain('Your own page')

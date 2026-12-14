@@ -15,7 +15,7 @@ const POST_URL_TEMPLATE_PROP = 'https://bigwide.net/ns/post-url-template';
 /** The page link property that makes a page the site's home page (RFC-6 "Pages"). */
 const WEBPUP_HOMEPAGE_PROP = 'https://bigwide.net/ns/webpup-homepage';
 /** webpup's files besides index.html, the themes and the config, served as they are. */
-const WEBPUP_ASSETS = ['/webpups.js' => 'text/javascript', '/webpup.css' => 'text/css', '/theme.css' => 'text/css'];
+const WEBPUP_ASSETS = ['/webpups.js' => 'text/javascript', '/webpup.css' => 'text/css', '/theme.css' => 'text/css', '/pups-badge.png' => 'image/png'];
 
 /** The copy of webpup that comes with PUPS. */
 function webpupSource(): string
@@ -80,8 +80,8 @@ function removeTree(string $dir): void
     @rmdir($dir);
 }
 
-/** Copies webpup to the domain root, with the theme ('custom' keeps theme.css) and the theme selector on or off. */
-function installWebpup(Config $c, string $theme, bool $themeSelector): void
+/** Copies webpup to the domain root, with the theme ('custom' keeps theme.css), the theme selector and the PUPS badge on or off. */
+function installWebpup(Config $c, string $theme, bool $themeSelector, bool $badge = false): void
 {
     $src = webpupSource();
     $dst = $c->siteDir;
@@ -99,7 +99,7 @@ function installWebpup(Config $c, string $theme, bool $themeSelector): void
         foreach (glob("$src/webpup-themes/*") ?: [] as $f)
             copy($f, "$dst/webpup-themes/" . basename($f));
     }
-    writeSiteFile("$dst/webpup-config.json", json_encode(['theme-selector' => $themeSelector] + installedWebpupConfig($c), JSON_FLAGS | JSON_PRETTY_PRINT) . "\n");
+    writeSiteFile("$dst/webpup-config.json", json_encode(['theme-selector' => $themeSelector, 'pups-badge' => $badge] + installedWebpupConfig($c), JSON_FLAGS | JSON_PRETTY_PRINT) . "\n");
     // Last, so that the page appears only when its files are there.
     writeSiteFile("$dst/index.html", file_get_contents("$src/index.html"));
 }
@@ -144,7 +144,7 @@ function siteFile(Request $req, string $path, string $type, ?string $body = null
 {
     $body ??= file_get_contents($path);
     $etag = '"' . substr(sha1($body), 0, 16) . '"';
-    $headers = ['Content-Type' => "$type; charset=utf-8", 'Cache-Control' => 'no-cache', 'ETag' => $etag, 'X-Content-Type-Options' => 'nosniff'];
+    $headers = ['Content-Type' => str_starts_with($type, 'image/') ? $type : "$type; charset=utf-8", 'Cache-Control' => 'no-cache', 'ETag' => $etag, 'X-Content-Type-Options' => 'nosniff'];
     return $req->header('if-none-match') === $etag ? new Response(304, $headers) : new Response(200, $headers, $body);
 }
 
@@ -288,9 +288,10 @@ function homepageEndpoint(Request $req, Ctx $ctx): Response
         if ($do !== 'install' || !(isset(webpupThemes()[$theme]) || $theme === 'default' || $theme === 'custom' && $kind === 'webpup' && installedTheme($c) === 'custom'))
             return homepagePage($ctx, null, 'Choose a theme.');
         $selector = field($form, 'theme_selector') === '1';
-        installWebpup($c, $theme, $selector);
+        $badge = field($form, 'pups_badge') === '1';
+        installWebpup($c, $theme, $selector, $badge);
         setPostUrlTemplate($ctx, true);
-        Log::event('webpup.installed', ['theme' => $theme, 'themeSelector' => $selector]);
+        Log::event('webpup.installed', ['theme' => $theme, 'themeSelector' => $selector, 'pupsBadge' => $badge]);
         return homepagePage($ctx, $kind === 'webpup' ? 'Saved.' : "webpup is now the homepage of $c->host.");
     });
 }
@@ -313,6 +314,7 @@ when your apps change these files.</p>';
     $installed = $kind === 'webpup';
     $current = $installed ? installedTheme($c) : 'default';
     $selector = $installed && (installedWebpupConfig($c)['theme-selector'] ?? false) === true;
+    $badge = $installed && (installedWebpupConfig($c)['pups-badge'] ?? false) === true;
     $outdated = $installed && @file_get_contents("$c->siteDir/webpups.js") !== file_get_contents(webpupSource() . '/webpups.js');
     $themes = ['default' => ['Default', 'webpup’s own look, light or dark like the visitor’s system']] + webpupThemes();
     $radio = fn(string $id, string $title, string $description, bool $image = true) => '<label><input type="radio" name="theme" value="' . h($id) . '"'
@@ -336,6 +338,10 @@ write your feeds link new posts to it: <code>host-meta.json</code> tells them th
 <legend>Theme browser</legend>
 <label><input type="checkbox" name="theme_selector" value="1"' . ($selector ? ' checked' : '') . '> <span>Show all themes at the bottom of the page,
 so that you and your visitors can try them</span></label>
+</fieldset>
+<fieldset>
+<legend>Badge</legend>
+<label><input type="checkbox" name="pups_badge" value="1"' . ($badge ? ' checked' : '') . '> <span>Show the “Running on PUPS” badge at the bottom of the page</span></label>
 </fieldset>
 ' . ownerConfirm($ctx) . '
 <p><button type="submit" name="webpup" value="install">' . ($installed ? 'Save' : 'Install webpup') . '</button>'

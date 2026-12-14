@@ -114,7 +114,7 @@ function receiverRoutes(req: Request, path: string, s: Settings, env: Env): Prom
  */
 async function homeRoutes(req: Request, path: string, s: Settings, env: Env): Promise<Response | undefined> {
   if (s.originUrl || (req.method != 'GET' && req.method != 'HEAD')) return
-  const webpup = ['/', '/index.html', '/webpups.js', '/webpup.css', '/theme.css', '/webpup-config.json'].includes(path) ||
+  const webpup = ['/', '/index.html', '/webpups.js', '/webpup.css', '/theme.css', '/webpup-config.json', '/pups-badge.png'].includes(path) ||
     path.startsWith('/p/') || path.startsWith('/webpup-themes/')
   if (!webpup) return
   const own = await env.files!.get(OWN_INDEX_KEY)

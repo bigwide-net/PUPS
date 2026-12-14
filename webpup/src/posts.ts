@@ -13,6 +13,7 @@ import { postComments } from './comments';
 import { findItem, loadArchive, type Config, type Site, type SiteFeed } from './data';
 import { attachmentDetails, embedScripts, fileName, itemAttachments, itemComments, itemId, itemIndex, itemTags, toPost, type JsonFeed, type JsonFeedItem } from './jsonfeed';
 import { reactionsView } from './reactions';
+import { sharesView } from './shares';
 import { href, isSitePath, type Route } from './router';
 
 /** How many archives "Older posts" looks through for the first post the feed file doesn't have. */
@@ -135,6 +136,9 @@ function postCard(item: JsonFeedItem, feed: SiteFeed, page: Route, ctx: PostCont
     const reactions = reactionsView(parseReactions(item._reactions), offered);
     if (reactions)
         actions.appendChild(reactions);
+    const shares = sharesView(item._shares);
+    if (shares)
+        actions.appendChild(shares);
     // The post's own page if it has an index, else its place on this page.
     const n = itemIndex(item);
     const permalink = n != undefined ? href({page: 'post', feed: feed.name, index: n}) : id ? href(page, '#' + encodeURIComponent(id)) : undefined;

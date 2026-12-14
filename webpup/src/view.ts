@@ -360,12 +360,18 @@ export function renderPage(app: HTMLElement, s: Site, requested: Route, ctx: Pos
     return {title, feed: followed};
 }
 
+/** Where the "Running on PUPS" badge leads. */
+const PUPS_URL = 'https://bigwide.net/intro/pups/';
+
 function footer(s: Site): HTMLElement {
     const foot = newHtml('footer', {class: 'wp-footer'});
     if (s.footer?.markdown.trim())
         addHtml(foot, 'div', {class: 'wp-footer-text wp-md'}, siteMarkdown(s, s.footer.markdown, s.footer.url));
     if (s.feeds.length)
         addHtml(foot, 'p', {}, ['Feeds: ', ...s.feeds.flatMap((f, i) => [i ? ', ' : '', external(f.url, {type: 'application/feed+json'}, f.name ? feedTitle(f) : 'Posts')])]);
+    if (s.config.pupsBadge)
+        addHtml(foot, 'p', {class: 'wp-pups-badge'}, newHtml('a', {href: PUPS_URL, title: 'Running on PUPS, the Personal Upload Server'},
+            newHtml('img', {src: '/pups-badge.png', alt: 'Running on PUPS', width: '64', height: '64'})));
     if (s.config.ownerLink)
         addHtml(foot, 'p', {class: 'wp-owner-link'}, newHtml('a', {href: s.config.ownerLink}, 'Owner'));
     return foot;

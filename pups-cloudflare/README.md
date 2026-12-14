@@ -66,7 +66,7 @@ Don't move a Worker that is set up to another domain by changing `OWNER_HOST`: p
 | `/pups/` | The start page: links to the other pages, and what your homepage is. `/` forwards here while your domain has no homepage. |
 | `/pups/setup` | First-run setup with the bootstrap secret: register a passkey and/or a password. Gone after setup. |
 | `/pups/apps` | The apps that can write to your domain, with their permissions and last use. **Remove** ends an app's access at once; **Remove and delete its files** also deletes its `/appdata/<app>/` folder. Also lists the links and properties in `host-meta.json`, each removable, and how many mentions are in your inbox. |
-| `/pups/homepage` | Install webpup as the homepage of your domain, choose its theme and the theme browser, or remove it (see [Homepage](#homepage)). |
+| `/pups/homepage` | Install webpup as the homepage of your domain, choose its theme, the theme browser and the “Running on PUPS” badge, or remove it (see [Homepage](#homepage)). |
 | `/pups/feed-settings` | *Feeds*: real-time updates (WebSub) on or off, how many subscriptions, and the trusted feed readers (see [Feeds](#feeds)). |
 | `/pups/comment-settings` | *Comments*, with comments on: how many comments wait in your inbox, and the settings of auto-moderation. |
 | `/pups/password` | Change the password, or set one as a fallback if you log in with a passkey. In auth subdomain mode this logs out every other session. |
@@ -183,7 +183,7 @@ The Worker has a small built-in receiver, the same as the PHP and Bunny implemen
 
 ## Homepage
 
-On the page *Homepage* (`/pups/homepage`) you can make **webpup** the homepage of your domain: a single-page website that shows your profile, posts and pages from the files your apps write. Choose one of its themes, and whether visitors can try all themes (the theme browser). **Remove webpup** turns it off again, and `/` forwards to the owner pages.
+On the page *Homepage* (`/pups/homepage`) you can make **webpup** the homepage of your domain: a single-page website that shows your profile, posts and pages from the files your apps write. Choose one of its themes, whether visitors can try all themes (the theme browser), and whether the page shows a “Running on PUPS” badge at the bottom (off by default). **Remove webpup** turns it off again, and `/` forwards to the owner pages.
 
 - webpup's files come with the Worker (from pups-ui); nothing is copied to R2. `/` and webpup's pretty URLs (`/p/about`, `/p/feed/photos`, …) serve its `index.html`; `/webpups.js`, `/webpup.css`, `/theme.css`, `/webpup-themes/…` and `/webpup-config.json` (with `settings-url` and `owner-link`) the rest. They are revalidated on every request (`no-cache` with an ETag).
 - **Markdown browsers.** Markdown browsers like [bonBon](https://github.com/scripting/bonBon) don't run webpup's script. For them, `index.html` links the Markdown file that the page shows, with `<link rel="alternate" type="text/markdown" href="…">`: at `/`, the page that `host-meta.json` marks as the home page (link property `https://bigwide.net/ns/webpup-homepage`); at `/p/md/<path>`, that file.

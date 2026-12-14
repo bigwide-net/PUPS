@@ -120,7 +120,7 @@ The default host name is `alice-php.pups.test`, so that it doesn't collide with 
 | --- | --- |
 | `/` | Your homepage: webpup, or an `index.html` of your own in the domain's folder. Without one, it forwards to `/pups/`. |
 | `/pups/` | Start page of the owner pages. |
-| `/pups/homepage` | **Homepage.** Install webpup, choose its theme and whether visitors see the theme browser, or remove it. |
+| `/pups/homepage` | **Homepage.** Install webpup, choose its theme, whether visitors see the theme browser and the “Running on PUPS” badge, or remove it. |
 | `/pups/setup` | First-run setup with the setup secret: checks, then a passkey and/or a password. Gone after setup. |
 | `/pups/apps` | **Your apps.** Every grant: the app's domain, its self-declared name, the permissions, when it was approved and last used. **Remove** ends an app's access at once; **Remove and delete its files** also deletes its `/appdata/<app>/` folder. For apps with `identity-tokens`, the sites where they acted as you in the last 30 days. Also lists the links and properties in `host-meta.json`, each removable. With mentions on, it shows how many are in your inbox. The key that signs identity tokens, with a button that replaces it. |
 | `/pups/feed-settings` | **Feeds.** Real-time updates (WebSub): on or off, how many subscriptions, and the trusted feed readers. |
@@ -248,8 +248,9 @@ On the page *Homepage* (`/pups/homepage`, also linked from the start page and th
 
 - **a theme**: webpup's default look or one of its ten themes, each with a preview. A `theme.css` you wrote yourself is kept, as the choice *Your own theme.css*;
 - **the theme browser**: a row of all themes at the bottom of the page, where you and your visitors can try them. Off by default.
+- **the badge**: a “Running on PUPS” badge at the bottom of the page, linked to [bigwide.net](https://bigwide.net/intro/pups/). Off by default.
 
-**Install webpup** copies webpup to the domain's folder (next to `index.php`): `index.html`, `webpups.js`, `webpup.css`, `theme.css` (the theme), `webpup-config.json`, and `webpup-themes/` while the theme browser is on. **Save** writes them again, with your new choices; your other settings in `webpup-config.json`, such as `embeds`, stay. **Remove webpup** deletes these files, and `/` forwards to the owner pages again.
+**Install webpup** copies webpup to the domain's folder (next to `index.php`): `index.html`, `webpups.js`, `webpup.css`, `theme.css` (the theme), `pups-badge.png`, `webpup-config.json`, and `webpup-themes/` while the theme browser is on. **Save** writes them again, with your new choices; your other settings in `webpup-config.json`, such as `embeds`, stay. **Remove webpup** deletes these files, and `/` forwards to the owner pages again.
 
 - `/` and webpup's pretty URLs (`/p/about`, `/p/feed/photos`, …) serve its `index.html`. `.htaccess` lets the web server deliver its script, styles and themes directly; everything else goes through `index.php`.
 - **Home page.** `/` can show a Markdown page instead of your feed: add `"homepage": "/index.md"` (any Markdown file on your domain) to `webpup-config.json`, or let an app mark one of your pages in `host-meta.json` (link property `https://bigwide.net/ns/webpup-homepage`). See [webpup's README](../webpup/README.md#home-page).

@@ -14,6 +14,8 @@ in the visitor's browser, without any server code:
 - **reactions** ([RFC-16](https://github.com/bigwide-net/RFCs/blob/main/RFC-16-Reactions.md) `_reactions`) on posts
   and comments: in a feed that takes one or two reactions, each with its count; otherwise the total with the three
   most frequent, which opens the list of all reactions given, by count;
+- **share counts** ([RFC-17](https://github.com/bigwide-net/RFCs/blob/main/RFC-17-Sharing-and-Linking.md#share-counts)
+  `_shares`) on posts: a chip with a share icon and the count, after the reactions, also capped counts like `100+`;
 - one tab per further feed registered in `host-meta.json` (`/feed/<name>.json`), named by the link's
   `titles` (in the site's language, else `default`), else by the feed's own title;
 - **Following**, **About** and **Contact** from the [SocialSpec](https://socialspec.org) files; on Following, each
@@ -34,6 +36,7 @@ in the visitor's browser, without any server code:
 | `webpups.js` | The script (about 100 KB). |
 | `webpup.css` | The default look, light and dark. |
 | `theme.css` | Empty. Replace it with a theme (see `themes/`) or your own CSS. |
+| `pups-badge.png` | The "Running on PUPS" badge, shown with `"pups-badge": true` (see below). |
 | `webpup-themes/` | Optional: the themes for the theme selector (`index.json`, `<id>.css`, `<id>.jpg`). |
 | `webpup-config.json` | Optional settings, see below. Not in `dist/`: without it, the page shows the theme selector. |
 
@@ -246,6 +249,9 @@ yourself, with the home page's URL (it is then on every page).
 - `owner-link`: a path on the site, e.g. `"/pups/"`. The very bottom of every page then has a small
   **Owner** link to it. pups-php adds it when it serves the file (`webpup_owner_link` in its
   `config.php` turns it off).
+- `pups-badge`: `true` shows the "Running on PUPS" badge (`/pups-badge.png`) in the footer, linked to
+  [bigwide.net](https://bigwide.net/intro/pups/). Off by default. The PUPS servers set it from their
+  Homepage page.
 - `settings-url`: a path on the site where the owner chooses the theme, e.g. `"/pups/homepage"`. The
   theme selector then tells the owner to keep a theme or remove the selector there, instead of
   explaining which files to copy. pups-php adds it.

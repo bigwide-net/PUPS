@@ -134,7 +134,7 @@ describe('the homepage', () => {
 
   it('installs webpup with a theme and the theme browser, changes it, and removes it', async () => {
     const prop = 'https://bigwide.net/ns/post-url-template'
-    expect(await (await homepage({ webpup: 'install', theme: 'night', theme_selector: '1' })).text()).toContain('webpup is now the homepage of tim.example.com.')
+    expect(await (await homepage({ webpup: 'install', theme: 'night', theme_selector: '1', pups_badge: '1' })).text()).toContain('webpup is now the homepage of tim.example.com.')
     const home = await call('/')
     const html = await home.text()
     expect([home.status, home.headers.get('content-type'), home.headers.get('content-security-policy')]).toEqual([200, 'text/html; charset=utf-8', null])
@@ -146,7 +146,8 @@ describe('the homepage', () => {
     expect(await (await call('/theme.css')).text()).toMatch(/^\/\* webpup theme: night\./)
     expect((await call('/webpup-themes/paper.css')).status).toBe(200)
     expect(await (await call('/webpup-config.json')).json())
-      .toEqual({ 'theme-selector': true, 'settings-url': `${ORIGIN}/pups/homepage`, 'owner-link': `${ORIGIN}/pups/` })
+      .toEqual({ 'theme-selector': true, 'pups-badge': true, 'settings-url': `${ORIGIN}/pups/homepage`, 'owner-link': `${ORIGIN}/pups/` })
+    expect((await call('/pups-badge.png')).headers.get('content-type')).toBe('image/png')
     expect((await (await call('/.well-known/host-meta.json')).json() as any).properties[prop]).toBe(`${ORIGIN}/p/{feed}/post/{index}`)
     expect(await (await call('/pups/')).text()).toContain('Your homepage is <a href="https://tim.example.com/">webpup</a>')
 
@@ -192,7 +193,7 @@ describe('the homepage', () => {
     await homepage({ webpup: 'install', theme: 'paper' })
     useEnv({ ...env, WEBPUP_OWNER_LINK: 'false' })
     try {
-      expect(await (await call('/webpup-config.json')).json()).toEqual({ 'theme-selector': false, 'settings-url': `${ORIGIN}/pups/homepage` })
+      expect(await (await call('/webpup-config.json')).json()).toEqual({ 'theme-selector': false, 'pups-badge': false, 'settings-url': `${ORIGIN}/pups/homepage` })
       useEnv({ ...env, ORIGIN_FALLBACK: 'true' })
       expect(await (await call('/pups/')).text()).toContain('Your homepage is your own website')
       expect(await (await call('/pups/homepage', { method: 'POST', body: form({ password: PASSWORD, show: '1' }) })).text()).not.toContain('name="theme"')

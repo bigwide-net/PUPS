@@ -185,6 +185,14 @@ describe('view', () => {
         expect([link.getAttribute('href'), link.textContent, link.target]).toEqual(['/pups/', 'Owner', '']);
     });
 
+    it('shows the PUPS badge above the owner link, if the config says so', () => {
+        expect(render(site(), {page: 'feed'}).app.querySelector('.wp-pups-badge')).toBeNull();
+        const app = render(site({config: {embeds: 'on', themeSelector: false, pupsBadge: true, ownerLink: '/pups/'}}), {page: 'feed'}).app;
+        const badge = app.querySelector('footer > p.wp-pups-badge + p.wp-owner-link')!.previousElementSibling!;
+        expect([badge.querySelector('a')!.getAttribute('href'), badge.querySelector('img')!.getAttribute('src'), badge.querySelector('img')!.alt])
+            .toEqual(['https://bigwide.net/intro/pups/', '/pups-badge.png', 'Running on PUPS']);
+    });
+
     it('shows a post on a page of its own, found by its index, and links posts to that page', async () => {
         const items = [{id: 'p2', title: 'Second', content_text: 'B', url: `${O}/p/feed/post/2`, _archive: {index: 2}}, {id: 'p1', title: 'First', content_text: 'A', _pups: {index: 1}}];
         const s = site({feeds: [feed(undefined, items)]});

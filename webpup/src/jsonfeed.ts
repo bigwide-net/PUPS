@@ -1,5 +1,5 @@
 // JSON Feed 1.1 (https://www.jsonfeed.org/version/1.1/) with the extensions PUPS clients write:
-// _archive (RFC-13), _source (RFC-1: inReplyTo, markdown, comments), _image (alt text), _reactions and
+// _archive (RFC-13), _source (RFC-1: inReplyTo, markdown, comments), _image (alt text), _reactions (RFC-16), _shares (RFC-17) and
 // _submissions.policies.reactions (RFC-16). Items become the Post
 // objects that postviewer (bigwide-net/lib) renders.
 import { renderMarkdown } from '@lib/postviewer/src/markdown';
@@ -43,6 +43,8 @@ export interface JsonFeedItem {
     _pups?: {index?: number};
     /** RFC-16: emoji → count; untrusted, read with postviewer's parseReactions. */
     _reactions?: unknown;
+    /** RFC-17: `{count}`, an integer or a capped count like "100+"; untrusted, read with parseShares. */
+    _shares?: unknown;
 }
 
 export interface JsonFeed {

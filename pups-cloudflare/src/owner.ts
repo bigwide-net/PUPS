@@ -380,7 +380,7 @@ export async function homepage(req: Request, s: Settings, env: Env): Promise<Res
   }
   const theme = String(form.get('theme') ?? '')
   if (action != 'install' || !isTheme(theme)) return session.reply(page({ error: 'Choose a theme.' }))
-  await db.setSetting('homepage', { theme, themeSelector: form.get('theme_selector') == '1' } satisfies HomepageState)
+  await db.setSetting('homepage', { theme, themeSelector: form.get('theme_selector') == '1', pupsBadge: form.get('pups_badge') == '1' } satisfies HomepageState)
   await setPostUrlTemplate(s, env, true)
   return session.reply(page({ message: kind == 'webpup' ? 'Saved.' : `webpup is now the homepage of ${s.ownerHost}.` }))
 }
