@@ -252,7 +252,7 @@ function inboxSection(Ctx $ctx, bool $mentions, bool $comments): string
         $items = inboxItems($ctx);
         $count = fn(array $types) => count(array_filter($items, fn($i) => in_array($i['_inbox']['type'] ?? null, $types, true)));
         $state = '<p>' . implode(', ', array_filter([
-            $mentions ? $count(['mention', 'reply']) . ' mentions and replies' : null,
+            $mentions ? $count(['mention', 'reply', 'share', 'quote', 'link']) . ' mentions and replies' : null,
             $comments ? $count(['submission']) . ' comments waiting for you' : null,
         ])) . ' (at most ' . MAX_INBOX_ITEMS . ' items, ' . MAX_ITEMS_PER_HOST . ' per site).'
             . ($mentions && queueLength($ctx) ? ' ' . queueLength($ctx) . ' webmentions are still being checked.' : '') . '</p>';

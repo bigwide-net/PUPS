@@ -7,7 +7,8 @@
  *
  * If the feed's `_submissions` names the server's comment endpoint, the server also keeps the posts'
  * `_source.comments` (RFC-1): the comment feed and the counts that comments.ts writes; and their `_reactions`
- * (RFC-16), the counts of their reactions, which apps can't set.
+ * (RFC-16), the counts of their reactions, which apps can't set. In every kept feed, the server keeps the posts'
+ * `_shares` (RFC-17), the counts of the shares that the built-in receiver verified (shares.ts).
  *
  * Only feed files with `"_pups": { "pupsControlled": true }` are kept; others are ordinary files. Documents stay plain
  * JSON values, so that fields the server doesn't know survive unchanged.
@@ -17,6 +18,7 @@
  */
 
 import { reactionsPath, setReactions } from './reactions'
+import { type ShareCount, sharesPath, setShares } from './shares'
 
 export const FEED_REL = 'https://bigwide.net/ns/feed'
 export const FEED_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-7-Feed-Publishing-with-PUPS.md'
@@ -481,6 +483,14 @@ export class KeptFeed {
     setReactions(item, old && isObject(old._reactions) ? deepCopy(old._reactions) : undefined)
   }
 
+  /**
+   * Gives an item the `_shares` of `old`, the stored item, in every kept feed: they are the server's (RFC-17), and what
+   * the app sent is ignored.
+   */
+  private withShares(item: Item, old: Item | undefined) {
+    setShares(item, old && isObject(old._shares) ? deepCopy(old._shares) : undefined)
+  }
+
   /** Brings every post's `_source.comments` up to date, e.g. after the feed was opened for comments. */
   private async refreshComments() {
     for (let n = 0; n <= (this.newest ?? -1); n++)
@@ -527,6 +537,20 @@ export class KeptFeed {
     return true
   }
 
+  /**
+   * Sets a post's `_shares` (RFC-17) after its shares changed: `{count}` with a count, none without. The post isn't
+   * modified otherwise and gets no `date_modified`. False if there is no such post.
+   */
+  async setShareCounts(id: string, count: ShareCount | undefined): Promise<boolean> {
+    const at = await this.find(id, undefined, true)
+    if (!at) return false
+    const item = this.archiveItems(at[0])[at[1]]!
+    const before = canonical(item)
+    setShares(item, count ? { count } : undefined)
+    if (canonical(item) != before) this.changed.add(at[0])
+    return true
+  }
+
   private nowIso = () => new Date(this.host.now()).toISOString().slice(0, 19) + 'Z'
 
   /**
@@ -550,6 +574,7 @@ export class KeptFeed {
     await this.withPostUrl(item)
     this.withComments(item, undefined)
     this.withReactions(item, undefined)
+    this.withShares(item, undefined)
     if (this.newest != undefined && ((await this.newestArchive()).items as Item[]).length < this.size) {
       this.archiveItems(this.newest).unshift(item)
       this.changed.add(this.newest)
@@ -569,6 +594,7 @@ export class KeptFeed {
     await this.withPostUrl(item)
     this.withComments(item, old)
     this.withReactions(item, old)
+    this.withShares(item, old)
     const probe = { ...item }
     if (probe.date_modified == undefined && old.date_modified != undefined) probe.date_modified = old.date_modified
     if (canonical(probe) == canonical(old)) return false
@@ -677,13 +703,14 @@ export class KeptFeed {
     const text = JSON.stringify(await this.feedFile(), null, 4)
     files.push({ path: this.path, text })
     this.changed.clear()
-    // A deleted post's comments go with it, and the replies to them, and the reactions to all of them.
+    // A deleted post's comments go with it, and the replies to them, the reactions to all of them, and its shares.
     const deletes: string[] = []
     for (const index of this.dropped) {
       const top = commentFeedPath(this.path, index)
       const ids = (parseJsonFeed(await this.host.read(top))?.items as Item[] ?? []).map(itemId).filter(i => i != undefined) as string[]
       deletes.push(...await replyFeeds(this.host, this.path, index, ids), top)
-      if (await this.host.read(reactionsPath(this.path, index)) != undefined) deletes.push(reactionsPath(this.path, index))
+      for (const path of [reactionsPath(this.path, index), sharesPath(this.path, index)])
+        if (await this.host.read(path) != undefined) deletes.push(path)
     }
     this.dropped = []
     return { files, deletes, text }

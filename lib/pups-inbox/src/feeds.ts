@@ -2,6 +2,7 @@ import type { ChildNode, Document, Element } from 'domhandler'
 import { findAll, findOne, getInnerHTML, textContent } from 'domutils'
 import { parseDocument } from 'htmlparser2'
 import { asciiHost, isElement, normalizeSpace, wellFormed } from './content'
+import { type ShareLink, shareLinks } from './shares'
 
 /**
  * Reading the posts that mentions and comments point to: fetching them with limits, parsing JSON Feed, RSS 2.0 and
@@ -38,6 +39,8 @@ export interface Post {
   notifyReplies?: false
   /** HTML pages: the reply links first, then every other link of the post. */
   links: string[]
+  /** The links to feed items in the HTML (`data-feed-href`, RFC-17), with the kind of card they are in. */
+  feedLinks: ShareLink[]
 }
 
 export interface Feed {
@@ -193,6 +196,7 @@ export async function loadFeed(src: FeedSource, url: string): Promise<Feed> {
   if (feed.page)
     for (const item of feed.items) {
       item.links = item.links.map(l => resolveUrl(doc.url, l))
+      item.feedLinks = item.feedLinks.map(l => ({ ...l, href: resolveUrl(doc.url, l.href) }))
       if (item.inReplyTo != undefined) item.inReplyTo = resolveUrl(doc.url, item.inReplyTo)
       item.url = item.url == undefined ? doc.url : resolveUrl(doc.url, item.url)
     }
@@ -278,6 +282,7 @@ function jsonFeed(j: Record<string, any>): Omit<Feed, 'url'> {
       author: firstName(it.authors) ?? str(obj(it.author)?.name) ?? feedAuthor,
       account: str(obj(src.accounts)?.socialspec), inReplyTo: replyRef(src.inReplyTo), date: isoDate(str(it.date_published)),
       allowComments: obj(it._commenting)?.allowComments !== false, ...obj(it._commenting)?.notifyReplies === false && { notifyReplies: false }, links: [],
+      feedLinks: shareLinks(str(it.content_html) ?? ''),
     })
   }
   // RFC-13 archive fields.
@@ -340,13 +345,14 @@ function rssFeed(xml: string): Omit<Feed, 'url'> | undefined {
       const c = kid(it, ns, 'commenting')
       return !!c && text(kid(c, ns, field))?.toLowerCase() == 'false'
     })
+    const html = text(kid(it, NS_CONTENT, 'encoded')) ?? text(kid(it, undefined, 'description'))
     items.push({
-      id, url: text(kid(it, undefined, 'link')), title: text(kid(it, undefined, 'title')),
-      html: text(kid(it, NS_CONTENT, 'encoded')) ?? text(kid(it, undefined, 'description')),
+      id, url: text(kid(it, undefined, 'link')), title: text(kid(it, undefined, 'title')), html,
       markdown: text(kid(it, NS_SOURCE, 'markdown')),
       author: text(kid(it, NS_DC, 'creator')) ?? text(kid(it, undefined, 'author')),
       account: rssAccount(it), inReplyTo: text(kid(it, NS_SOURCE, 'inReplyTo')),
       date: isoDate(text(kid(it, undefined, 'pubDate'))), allowComments: !off('allowComments'), ...off('notifyReplies') && { notifyReplies: false }, links: [],
+      feedLinks: shareLinks(html ?? ''),
     })
   }
   return { title: text(kid(ch, undefined, 'title')), account: rssAccount(ch), submissions, next, page: false, items }
@@ -364,7 +370,7 @@ const firstWithClass = (root: Element | Document, cls: string): Element | undefi
 /**
  * An HTML page as a feed with one post: the first h-entry, with its text in e-content and its title in p-name;
  * without one, the body and the page title (RFC-11). `links` holds the reply links (u-in-reply-to, rel=in-reply-to)
- * first, then every other link of the post.
+ * first, then every other link of the post; `feedLinks` the links to feed items in the h-entry's content, or the body.
  */
 export function parseHtmlPage(html: string): Omit<Feed, 'url'> {
   const doc = parseDocument(wellFormed(html))
@@ -385,11 +391,12 @@ export function parseHtmlPage(html: string): Omit<Feed, 'url'> {
     const isReply = classes(a).includes('u-in-reply-to') || (a.attribs.rel ?? '').toLowerCase().split(/\s+/).includes('in-reply-to')
     ;(isReply ? reply : other).push(href)
   }
+  const inner = getInnerHTML(content ?? root)
   const item: Post = {
     url: url?.attribs.href || undefined,
     title: entry ? txt(firstWithClass(entry, 'p-name')) : pageTitle,
-    html: getInnerHTML(content ?? root), author: authorName, inReplyTo: reply[0], allowComments: true,
-    links: [...new Set([...reply, ...other])],
+    html: inner, author: authorName, inReplyTo: reply[0], allowComments: true,
+    links: [...new Set([...reply, ...other])], feedLinks: shareLinks(inner),
   }
   // A p-name that is the whole entry (an h-entry without e-content) is no title.
   if (entry && !content && item.title == txt(entry)) item.title = undefined

@@ -146,6 +146,43 @@ describe('kept feeds', () => {
     expect(storage.has(RECORD.slice(1))).toBe(false)
   })
 
+  it('count shares of the posts in every kept feed, and drop new ones once a post reached the limit', async () => {
+    const MENTION = `${ORIGIN}/pups/mention`
+    // No _submissions: shares go to the owner's mention endpoint, whatever the feed takes.
+    expect((await put('/feed/shared.json', token, feedBody(), { 'if-none-match': '*' })).status).toBe(201)
+    expect((await post('/feed/shared.json', { id: 'p-1', content_text: 'Share me' })).status).toBe(201)
+    const target = `${ORIGIN}/feed/shared.json#p-1`
+    const src = 'https://bob.example/shares.json'
+    const share = async () => {
+      const res = await call(MENTION, { method: 'POST', body: form({ source: `${src}#s-1`, target }), headers: { origin: 'https://bob.example' } })
+      await settle()
+      return res
+    }
+    web.set(src, { body: JSON.stringify({ version: 'https://jsonfeed.org/version/1.1', title: 'Bob', items: [{
+      id: 's-1', content_html: `<blockquote class="sharing-card h-cite u-repost-of"><a class="u-url p-name" href="${ORIGIN}/p/1" data-feed-href="${target}">Share me</a></blockquote>`,
+      authors: [{ name: 'Bob' }], _source: { accounts: { socialspec: '@bob.example' } },
+    }] }) })
+    expect((await share()).status).toBe(202)
+    expect([(await stored('/feed/shared.json')).items[0]._shares, (await stored('/feed/shared/feed.000000.json')).items[0]._shares]).toEqual([{ count: 1 }, { count: 1 }])
+    expect((await stored('/pups/private/inbox.json')).items.find((i: any) => i._inbox.target == target)._inbox.type).toBe('share')
+    const RECORD = '/pups/private/shares/feed/shared/0.json'
+    expect((await stored(RECORD)).sources).toEqual([`${src}#s-1`])
+    expect((await call(RECORD)).status).not.toBe(200)
+    web.set(src, { status: 410, body: '' })
+    await share()
+    expect((await stored('/feed/shared.json')).items[0]._shares).toBeUndefined()
+    expect(storage.has(RECORD.slice(1))).toBe(false)
+
+    storage.set(RECORD.slice(1), { bytes: new TextEncoder().encode(JSON.stringify({ sources: Array.from({ length: 100 }, (_, i) => `https://s${i}.example/f.json#1`) })), changed: Date.now() })
+    // A new share is accepted, but processing drops it: no inbox item, and the count is "100+" once a source goes.
+    expect((await share()).status).toBe(202)
+    expect((await stored('/pups/private/inbox.json')).items.some((i: any) => i._inbox.target == target)).toBe(false)
+    web.set('https://s0.example/f.json', { status: 410, body: '' })
+    const gone = await call(MENTION, { method: 'POST', body: form({ source: 'https://s0.example/f.json#1', target }), headers: { origin: 'https://s0.example' } })
+    await settle()
+    expect([gone.status, (await stored('/feed/shared.json')).items[0]._shares, (await stored(RECORD)).sources.length]).toEqual([202, { count: '100+' }, 99])
+  })
+
   it('auto-moderation: the owner turns it on, comments rated acceptable are published at once, and the owner may reject them', async () => {
     const COMMENTS = `${ORIGIN}/pups/comments`
     const submissions = { url: COMMENTS, republish: 'full', policies: { comments: { minLength: 2 } } }

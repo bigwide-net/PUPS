@@ -2,6 +2,7 @@ import { escapeHtml as h, isCleanUrlString, sanitizeText, visible } from 'pups-u
 import { plainText, textHtml } from './content'
 import { type Post, urlHost } from './feeds'
 import { type ModerationRating, moderationNote } from './moderation'
+import type { ShareKind } from './shares'
 
 /**
  * The owner's inbox (RFC-12): a private JSON Feed at /pups/private/inbox.json with the mentions (RFC-11) and the
@@ -29,7 +30,8 @@ export const MAX_ITEMS_PER_HOST = 10
 const EXCERPT_CHARS = 500
 const MAX_ATTEMPTS = 5
 
-export type ItemType = 'mention' | 'reply' | 'submission'
+/** Shares, quotes and links (RFC-17) are mentions of a post too. */
+export type ItemType = 'mention' | 'reply' | 'submission' | ShareKind
 export type InboxItem = Record<string, any>
 export type InboxFeed = Record<string, any> & { items: InboxItem[] }
 
@@ -227,7 +229,8 @@ export async function checkRoomForSubmission(c: InboxContext, id: string, host: 
  */
 const originText = (type: ItemType, source: string, account: string | undefined, edit = false, toComment = false) => {
   const noun = toComment ? 'reply' : 'comment'
-  return `${{ submission: edit ? `Edited ${noun}` : toComment ? 'Reply' : 'Comment', reply: 'Reply', mention: 'Mention' }[type]} from ${account ?? urlHost(source)}.`
+  const what = { submission: edit ? `Edited ${noun}` : toComment ? 'Reply' : 'Comment', reply: 'Reply', mention: 'Mention', share: 'Share', quote: 'Quote', link: 'Link' }
+  return `${what[type]} from ${account ?? urlHost(source)}.`
 }
 
 /**

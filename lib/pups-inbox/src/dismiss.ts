@@ -172,7 +172,7 @@ export async function inboxSummary(r: Receiver): Promise<InboxSummary | undefine
   try {
     const items = await inboxItems(r)
     const count = (types: string[]) => items.filter(i => types.includes(i._inbox?.type)).length
-    return { ...base, mentions: count(['mention', 'reply']), comments: count(['submission']) }
+    return { ...base, mentions: count(['mention', 'reply', 'share', 'quote', 'link']), comments: count(['submission']) }
   } catch (e) {
     if (e instanceof ForeignInbox) return { ...base, mentions: 0, comments: 0, error: e.message }
     throw e

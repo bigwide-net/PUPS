@@ -241,7 +241,7 @@ function dropOldestMention(array &$items): bool
 function originText(string $type, string $source, ?string $account, bool $edit = false, bool $toComment = false): string
 {
     $noun = $toComment ? 'reply' : 'comment';
-    $what = ['submission' => $edit ? "Edited $noun" : ucfirst($noun), 'reply' => 'Reply'][$type] ?? 'Mention';
+    $what = ['submission' => $edit ? "Edited $noun" : ucfirst($noun), 'reply' => 'Reply', 'share' => 'Share', 'quote' => 'Quote', 'link' => 'Link'][$type] ?? 'Mention';
     return "$what from " . ($account ?? urlHost($source)) . '.';
 }
 

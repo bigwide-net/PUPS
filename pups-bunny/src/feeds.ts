@@ -1,5 +1,6 @@
 import {
-  archiveOwner, commentFeeds, type Committed, FeedError, type FeedHost, isFeedPath, isKeptText, keptFileOwner, postItem, putKeptFeed, readItem,
+  archiveOwner, type CommentFeedOptions, type Committed, FeedError, type FeedHost, isFeedPath, isKeptText, keptFileOwner, postItem, putKeptFeed,
+  readItem,
 } from 'pups-feeds'
 import { commentUrl } from 'pups-inbox'
 import { POST_URL_TEMPLATE_PROP } from 'pups-ui'
@@ -149,10 +150,11 @@ export async function postItemEndpoint(req: Request, rawPath: string, s: Setting
 }
 
 /**
- * The comment feeds of the owner's kept feeds (RFC-7 "Publishing comments", pups-feeds) for the built-in receiver: approved
- * comments are published under the lock of their post's feed. `ownerPath` maps the URLs of posts to storage paths.
+ * The owner's kept feeds (pups-feeds) for the built-in receiver: approved comments are published in their comment feeds
+ * (RFC-7 "Publishing comments", commentFeeds()), and shares are counted in their posts' `_shares` (RFC-17,
+ * shareCounter()), each under the lock of the post's feed. `ownerPath` maps the URLs of posts to storage paths.
  */
-export const serverCommentFeeds = async (s: Settings, env: Env, ownerPath: (url: string) => string | undefined) => commentFeeds({
+export const serverFeedOptions = async (s: Settings, env: Env, ownerPath: (url: string) => string | undefined): Promise<CommentFeedOptions> => ({
   host: await feedHostWithHub(s, env), wellKnown: s.wellKnown, ownerPath,
   withLock: (feedPath, fn) => withFeedLock(feedPath, fn),
   write: async c => void await feedErrors(async () => writeCommitted(c, s, env)),

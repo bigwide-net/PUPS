@@ -1,6 +1,7 @@
+import { commentFeeds, shareCounter } from 'pups-feeds'
 import { INBOX_PATH, inboxKey, isOwnEndpoint, type Job, processQueue, type Receiver, type Status } from 'pups-inbox'
 import { keyOf } from './files'
-import { serverCommentFeeds } from './feeds'
+import { serverFeedOptions } from './feeds'
 import { isPrivate, parsePath, pathFromPublicUrl } from './paths'
 import { type Env, type Settings, store } from './settings'
 
@@ -28,6 +29,7 @@ function ownerPath(url: string, s: Settings): string | undefined {
 
 export async function receiver(s: Settings, env: Env): Promise<Receiver> {
   const db = store(env)
+  const kept = await serverFeedOptions(s, env, url => ownerPath(url, s))
   return {
     base: s.ownerOrigin, ownerHost: s.ownerHost.replace(/:\d+$/, ''), me: s.me, mentions: s.mentions, comments: s.comments,
     maxUploadBytes: s.maxUploadBytes, key: await inboxKey(await db.secret()), now: () => Date.now(),
@@ -69,7 +71,8 @@ export async function receiver(s: Settings, env: Env): Promise<Receiver> {
         return status ? JSON.parse(status) as Status : undefined
       },
     },
-    commentFeeds: await serverCommentFeeds(s, env, url => ownerPath(url, s)),
+    commentFeeds: commentFeeds(kept),
+    shares: shareCounter(kept),
     moderation: {
       load: async () => await db.moderationSettings() ?? undefined,
       save: json => db.setModerationSettings(json),

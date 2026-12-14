@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { ARCHIVE_SPEC, archiveOwner, type FeedHost, FeedError, isFeedPath, postItem, putKeptFeed, readItem } from '../src'
+import {
+  ARCHIVE_SPEC, archiveOwner, type FeedHost, FeedError, isFeedPath, postItem, putKeptFeed, readItem, SHARE_LIMIT, shareCounter, SHARES_DIR,
+} from '../src'
 
 // The PHP tests of kept feeds (pups-php/tests/feed_test.php), against the shared logic with in-memory storage.
 const ORIGIN = 'https://alice.pups.test'
@@ -202,5 +204,75 @@ describe('kept feeds', () => {
     expect([res.status, res.body.item._archive.index]).toEqual([201, 0])
     expect(res.body.item.id).toMatch(/^p-[\w-]{16}$/)
     expect(Object.keys(res.body.item)[0]).toBe('id')
+  })
+})
+
+describe('share counts (RFC-17)', () => {
+  /** The main feed with a post `p1` in archive 0, and a share counter on it; the feed doesn't take comments. */
+  async function shares() {
+    const t = server()
+    await t.put('/feed.json', feedBody())
+    await t.post({ id: 'p1', content_text: 'Post 1' })
+    const counter = shareCounter({
+      host: t.host, wellKnown: WELL_KNOWN, ownerPath: url => t.host.pathFromPublicUrl(url), withLock: (_, fn) => fn(),
+      write: async c => {
+        c.files.forEach(f => t.files.set(f.path, f.text))
+        c.deletes.forEach(p => t.files.delete(p))
+      },
+    })
+    const first = () => t.stored('/feed.json').items[0]
+    return { ...t, counter, first, archived: () => t.stored('/feed/feed.000000.json').items[0] }
+  }
+  const src = (n: number) => `https://s${n}.example/feed.json#x`
+
+  it('are counted once per source in every kept feed, in the feed file and the archive, and removed again', async () => {
+    const t = await shares()
+    expect(await t.counter.count(`${FEED}#p1`, src(1), true)).toBe('counted')
+    expect(await t.counter.count(`${archive(0)}#p1`, src(1), true)).toBe('counted')
+    expect([t.first()._shares, t.archived()._shares]).toEqual([{ count: 1 }, { count: 1 }])
+    expect(t.first().date_modified).toBeUndefined()
+    expect(JSON.parse(t.files.get(`${SHARES_DIR}/feed/0.json`)!)).toEqual({ sources: [src(1)] })
+    expect(await t.counter.count(`${FEED}#p1`, src(2), true)).toBe('counted')
+    expect(t.first()._shares).toEqual({ count: 2 })
+    expect(await t.counter.count(`${FEED}#p1`, src(3), false)).toBe('unknown')
+    expect(await t.counter.count(`${FEED}#p1`, src(1), false)).toBe('removed')
+    expect(await t.counter.count(`${FEED}#p1`, src(2), false)).toBe('removed')
+    expect([t.first()._shares, t.archived()._shares, t.files.has(`${SHARES_DIR}/feed/0.json`)]).toEqual([undefined, undefined, false])
+    // Not a post of a kept feed.
+    expect(await t.counter.count(`${FEED}#nope`, src(1), true)).toBe('unknown')
+    expect(await t.counter.count('https://other.example/feed.json#p1', src(1), true)).toBe('unknown')
+  })
+
+  it('stop at the limit for good', async () => {
+    const t = await shares()
+    t.files.set(`${SHARES_DIR}/feed/0.json`, JSON.stringify({ sources: Array.from({ length: SHARE_LIMIT - 1 }, (_, i) => src(i)) }))
+    expect(await t.counter.count(`${FEED}#p1`, src(500), true)).toBe('counted')
+    expect([t.first()._shares, t.archived()._shares]).toEqual([{ count: '100+' }, { count: '100+' }])
+    expect(JSON.parse(t.files.get(`${SHARES_DIR}/feed/0.json`)!).capped).toBe(true)
+    expect(await t.counter.count(`${FEED}#p1`, src(501), true)).toBe('capped')
+    expect(await t.counter.count(`${FEED}#p1`, src(500), true)).toBe('counted')
+    expect(await t.counter.count(`${FEED}#p1`, src(500), false)).toBe('removed')
+    expect(await t.counter.count(`${FEED}#p1`, src(1), false)).toBe('removed')
+    expect(t.first()._shares).toEqual({ count: '100+' })
+    const record = JSON.parse(t.files.get(`${SHARES_DIR}/feed/0.json`)!)
+    expect([record.sources.length, record.capped]).toEqual([SHARE_LIMIT - 2, true])
+    expect(await t.counter.count(`${FEED}#p1`, src(1), true)).toBe('capped')
+  })
+
+  it("are the server's: an app's edit keeps them, and what an app sends is ignored", async () => {
+    const t = await shares()
+    await t.counter.count(`${FEED}#p1`, src(1), true)
+    expect((await t.post({ id: 'p1', content_text: 'Post 1, edited', _shares: { count: 50 } })).status).toBe(200)
+    expect([t.first().content_text, t.first()._shares, t.archived()._shares]).toEqual(['Post 1, edited', { count: 1 }, { count: 1 }])
+    const doc = t.stored('/feed.json')
+    doc.items[0].content_text = 'Post 1, edited twice'
+    delete doc.items[0]._shares
+    await t.put('/feed.json', doc)
+    expect(t.first()._shares).toEqual({ count: 1 })
+    expect((await t.post({ id: 'p2', content_text: 'Post 2', _shares: { count: 7 } })).status).toBe(201)
+    expect(t.first()._shares).toBeUndefined()
+    // A deleted post's record goes with it.
+    const r = await postItem(t.host, '/feed.json', { id: 'p1', _pups: { delete: true } }, t.files.get('/feed.json'))
+    expect(r.committed!.deletes).toContain(`${SHARES_DIR}/feed/0.json`)
   })
 })

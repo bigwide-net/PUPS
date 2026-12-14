@@ -14,6 +14,9 @@ namespace Pups;
  * emoji that the feed lists sets its author's reaction, an empty one removes it. Reactions never go into
  * the inbox; this server counts them in the items' `_reactions`.
  *
+ * Mentions whose source links to a post of the owner with `data-feed-href` are shares, quotes or links (RFC-17,
+ * shares.php): they go into the inbox, and this server counts them in the post's `_shares`.
+ *
  * The endpoints do the cheap checks and queue the rest in data/mentions/queue/. The queue
  * is worked through after the response has been sent (see processQueue()), because every
  * check fetches documents from other servers. The same queue holds the mentions that the server
@@ -386,6 +389,12 @@ function finishResponse(): string
 
 // --- Mentions (RFC-11 "Verifying") -------------------------------------------------------------
 
+/**
+ * Verifies a mention (RFC-11) and puts it into the inbox, or removes it from there if it no longer verifies. A target
+ * with `#id` is a share, quote or link if the source links to it with `data-feed-href` (RFC-17 "Receiving"), counted in
+ * the post's `_shares`, and else a reply. Shares, quotes and links have the inbox id of a reply, so that a source that
+ * changes from one to the other replaces its item; one that no longer verifies as a share is no longer counted.
+ */
 function processMention(Ctx $ctx, array $job): void
 {
     $c = $ctx->config;
@@ -393,10 +402,17 @@ function processMention(Ctx $ctx, array $job): void
     $reply = str_contains($target, '#');
     $id = ($reply ? 'r-' : 'm-') . refId($source, $target);
     $log = fn(string $result, array $extra = []) => Log::event("mention.$result", ['source' => $source, 'target' => $target] + $extra);
+    // A share that no longer verifies is no longer counted (RFC-17 "Share counts").
+    $uncount = function () use ($ctx, $reply, $source, $target) {
+        if ($reply && changeShares($ctx, $target, $source, false) === true)
+            Log::event('share.removed', ['source' => $source, 'target' => $target]);
+    };
     try {
         $found = findItem($ctx, $source);
     } catch (FetchError $e) {
         // A deleted post withdraws its mention; any other error changes nothing (RFC-11 "Delivering").
+        if ($e->gone)
+            $uncount();
         if ($e->gone && removeInboxItem($ctx, $id))
             $log('removed', ['reason' => $e->getMessage()]);
         else
@@ -405,6 +421,8 @@ function processMention(Ctx $ctx, array $job): void
     }
     $post = $found['item'];
     if (!$post) {
+        if ($found['complete'])
+            $uncount();
         if ($found['complete'] && removeInboxItem($ctx, $id))
             $log('removed', ['reason' => 'item not found']);
         else
@@ -415,7 +433,12 @@ function processMention(Ctx $ctx, array $job): void
         $log('ignored', ['reason' => 'the owner\'s own post']);
         return;
     }
-    $valid = $reply ? replyTargetsOwner($ctx, $post, $found['feed'], $target) : in_array(ownerHost($c), handles(handleText($post)), true);
+    // A link to the target with data-feed-href makes a share, quote or link (RFC-17 "Receiving"); only without one is it a reply.
+    $kind = $reply ? shareKind($post['feedLinks'], $target) : null;
+    if ($kind === null)
+        $uncount();
+    $type = $kind ?? ($reply ? 'reply' : 'mention');
+    $valid = $reply ? replyTargetsOwner($ctx, $post, $found['feed'], $target, $kind !== null) : in_array(ownerHost($c), handles(handleText($post)), true);
     if ($valid === null) {
         $log('invalid', ['reason' => 'the target could not be checked']);
         return;
@@ -424,21 +447,27 @@ function processMention(Ctx $ctx, array $job): void
         removeInboxItem($ctx, $id) ? $log('removed', ['reason' => 'no longer mentions the owner']) : $log('invalid', ['reason' => 'doesn\'t mention the owner']);
         return;
     }
+    // A share is counted, unless the post takes no more (RFC-17 "Share counts").
+    if ($kind !== null && changeShares($ctx, $target, $source, true) === 'capped') {
+        Log::event('share.capped', ['source' => $source, 'target' => $target]);
+        return;
+    }
     [$author, $account] = attribution($post, $found['feed'], $found['feed']['url']);
     try {
-        putInboxItem($ctx, inboxItem($ctx, $id, $reply ? 'reply' : 'mention', $source, $target, $post, excerptHtml($post), $author, $account));
+        putInboxItem($ctx, inboxItem($ctx, $id, $type, $source, $target, $post, excerptHtml($post), $author, $account));
     } catch (InboxFull $e) {
         $log('refused', ['reason' => $e->getMessage()]);
         return;
     }
-    $log('delivered', ['type' => $reply ? 'reply' : 'mention']);
+    $log('delivered', ['type' => $type]);
 }
 
 /**
  * Does a post answer the target, and is the target the owner's item (RFC-11 "Verifying a
- * reply")? Null if that can't be decided now.
+ * reply")? With `linked`, the post links to the target (RFC-17), and only the target is checked.
+ * Null if that can't be decided now.
  */
-function replyTargetsOwner(Ctx $ctx, array $post, array $feed, string $target): ?bool
+function replyTargetsOwner(Ctx $ctx, array $post, array $feed, string $target, bool $linked = false): ?bool
 {
     $c = $ctx->config;
     try {
@@ -448,10 +477,10 @@ function replyTargetsOwner(Ctx $ctx, array $post, array $feed, string $target): 
     }
     if (!$t['item'])
         return $t['complete'] ? false : null;
-    $answers = $feed['page']
+    $answers = $linked || ($feed['page']
         // An HTML page links to the target, or to the target item's permalink.
         ? (bool) array_filter($post['links'], fn($l) => sameRef($l, $target) || ($t['item']['url'] !== null && $l === $t['item']['url']))
-        : sameRef($post['inReplyTo'], $target);
+        : sameRef($post['inReplyTo'], $target));
     if (!$answers)
         return false;
     [$url] = splitRef($target);

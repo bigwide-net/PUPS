@@ -11,7 +11,8 @@ namespace Pups;
  * A parsed feed: ['url', 'title', 'account', 'submissions' (?array), 'next' (?string),
  * 'updates' (?string: the feed file of an RFC-13 archive), 'parent' (?string: the item an RFC-7
  * comment feed answers, `_pups.inReplyTo`), 'page' (true for an HTML page), 'items']. An item: ['id' (?string), 'url', 'title', 'html',
- * 'text', 'markdown', 'author', 'account', 'inReplyTo', 'date', 'allowComments', 'notifyReplies', 'links'].
+ * 'text', 'markdown', 'author', 'account', 'inReplyTo', 'date', 'allowComments', 'notifyReplies', 'links', 'feedLinks'].
+ * `feedLinks` are the links of the HTML content to feed items, with the kind of the card they are in (shareLinks(), RFC-17).
  * `notifyReplies` is false if the author wants no reply mentions (RFC-4 `commenting`, RFC-11 "Opting out").
  */
 
@@ -162,6 +163,7 @@ function loadFeed(Ctx $ctx, string $url): array
     if ($feed['page'])
         foreach ($feed['items'] as &$item) {
             $item['links'] = array_map(fn($l) => resolveUrl($doc['url'], $l), $item['links']);
+            $item['feedLinks'] = array_map(fn($l) => ['href' => resolveUrl($doc['url'], $l['href'])] + $l, $item['feedLinks']);
             $item['inReplyTo'] = $item['inReplyTo'] === null ? null : resolveUrl($doc['url'], $item['inReplyTo']);
             $item['url'] = $item['url'] === null ? $doc['url'] : resolveUrl($doc['url'], $item['url']);
         }
@@ -217,9 +219,12 @@ function parseFeed(string $body): ?array
     $t = ltrim($body, "\xEF\xBB\xBF \t\r\n");
     if (str_starts_with($t, '{')) {
         $j = json_decode($t, true, 128);
-        return is_array($j) && is_string($j['version'] ?? null) && str_starts_with($j['version'], 'https://jsonfeed.org/version/') ? jsonFeed($j) : null;
-    }
-    return str_starts_with($t, '<') && preg_match('/<rss[\s>]/', substr($t, 0, 4096)) ? rssFeed($t) : null;
+        $feed = is_array($j) && is_string($j['version'] ?? null) && str_starts_with($j['version'], 'https://jsonfeed.org/version/') ? jsonFeed($j) : null;
+    } else
+        $feed = str_starts_with($t, '<') && preg_match('/<rss[\s>]/', substr($t, 0, 4096)) ? rssFeed($t) : null;
+    if ($feed)
+        $feed['items'] = array_map(fn($i) => $i + ['feedLinks' => shareLinks($i['html'] ?? '')], $feed['items']);
+    return $feed;
 }
 
 function jsonFeed(array $j): array
@@ -372,6 +377,7 @@ function parseHtmlPage(string $html): array
         'author' => $authorName, 'account' => null, 'inReplyTo' => $reply[0] ?? null, 'date' => null, 'allowComments' => true, 'notifyReplies' => true,
         'links' => array_values(array_unique([...$reply, ...$other])),
     ];
+    $item['feedLinks'] = shareLinks($item['html']);
     // A p-name that is the whole entry (an h-entry without e-content) is no title.
     if ($entry && !$content && $item['title'] === $text($entry))
         $item['title'] = null;

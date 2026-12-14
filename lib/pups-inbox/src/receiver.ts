@@ -9,6 +9,7 @@ import {
   removeInboxItem, SOURCE_ABOUT, withModerationNote,
 } from './inbox'
 import { matchReaction, reactionList, submissionKind } from './reactions'
+import { type ShareCounter, type ShareKind, shareKind } from './shares'
 import { processSend, queueMentions, RETRY_MS, SEND_PREFIX } from './sender'
 
 /**
@@ -21,6 +22,10 @@ import { processSend, queueMentions, RETRY_MS, SEND_PREFIX } from './sender'
  * Feeds that the server keeps may also take reactions (RFC-16), submitted like comments: a submission of one emoji
  * that the feed lists sets its author's reaction, an empty one removes it. Reactions never go into the inbox; the
  * server counts them in the items' `_reactions` (Receiver.commentFeeds).
+ *
+ * A mention whose source links to one of the owner's posts with `data-feed-href` is a share, quote or link (RFC-17):
+ * it goes into the inbox as such, and the server counts it in the post's `_shares` (Receiver.shares), up to the limit,
+ * after which the post takes no more.
  *
  * The endpoints do the cheap checks and queue the rest. The queue is worked through after the response has been
  * sent (processQueue(), with the platform's waitUntil), because every check fetches documents from other servers. The
@@ -99,6 +104,8 @@ export interface Receiver extends InboxContext {
   commentFeeds?: CommentFeeds
   /** Auto-moderation of comments (moderation.ts): its settings and token counts, if the server offers it. */
   moderation?: ModerationStore
+  /** The share counts of the owner's posts (RFC-17), if the server keeps feeds. */
+  shares?: ShareCounter
   log(event: string, data?: Record<string, unknown>): void
 }
 
@@ -406,23 +413,33 @@ async function processMention(r: Receiver, { source, target }: Job) {
   const reply = target.includes('#')
   const id = (reply ? 'r-' : 'm-') + await refId(source, target)
   const log = (result: string, extra: Record<string, unknown> = {}) => r.log(`mention.${result}`, { source, target, ...extra })
+  // A share that no longer verifies is no longer counted (RFC-17 "Share counts").
+  const uncount = async () => {
+    if (reply && await r.shares?.count(target, source, false) == 'removed') r.log('share.removed', { source, target })
+  }
   let found
   try {
     found = await findItem(r.feeds, source)
   } catch (e) {
     if (!(e instanceof FetchError)) throw e
     // A deleted post withdraws its mention; any other error changes nothing (RFC-11 "Delivering").
+    if (e.gone) await uncount()
     if (e.gone && await removeInboxItem(r, id)) log('removed', { reason: e.message })
     else log('invalid', { reason: e.message })
     return
   }
   const post = found.item
   if (!post) {
+    if (found.complete) await uncount()
     if (found.complete && await removeInboxItem(r, id)) log('removed', { reason: 'item not found' })
     else log('invalid', { reason: 'item not found' })
     return
   }
   if (urlHost(source) == r.ownerHost) return log('ignored', { reason: "the owner's own post" })
+  // A link to the target with data-feed-href makes a share, quote or link (RFC-17 "Receiving"); only without one is it a reply.
+  const kind = reply ? shareKind(post.feedLinks, href => sameRef(href, target)) : undefined
+  if (kind) return processShare(r, id, kind, source, target, post, found.feed)
+  await uncount()
   const valid = reply ? await replyTargetsOwner(r, post, found.feed, target) : handles(handleText(post)).includes(r.ownerHost)
   if (valid == undefined) return log('invalid', { reason: 'the target could not be checked' })
   if (!valid) {
@@ -441,10 +458,43 @@ async function processMention(r: Receiver, { source, target }: Job) {
 }
 
 /**
+ * A share, quote or link of the owner's post `target` (RFC-17 "Receiving"): counted in the post's `_shares`, and
+ * delivered to the inbox with its kind as type, unless the post takes no more shares.
+ */
+async function processShare(r: Receiver, id: string, kind: ShareKind, source: string, target: string, post: Post, feed: Feed) {
+  const log = (result: string, extra: Record<string, unknown> = {}) => r.log(`mention.${result}`, { source, target, ...extra })
+  const valid = await targetsOwner(r, target)
+  if (valid == undefined) return log('invalid', { reason: 'the target could not be checked' })
+  if (!valid) {
+    if (await removeInboxItem(r, id)) log('removed', { reason: "the target isn't the owner's" })
+    else log('invalid', { reason: "the target isn't the owner's" })
+    return
+  }
+  if (await r.shares?.count(target, source, true) == 'capped') return r.log('share.capped', { source, target })
+  const [author, account] = attribution(post, feed, feed.url)
+  try {
+    await putInboxItem(r, inboxItem(r, id, kind, source, target, post, excerptHtml(post), author, account))
+  } catch (e) {
+    if (!(e instanceof InboxFull)) throw e
+    return log('refused', { reason: e.message })
+  }
+  log('delivered', { type: kind })
+}
+
+/**
  * Does a post answer the target, and is the target the owner's item (RFC-11 "Verifying a reply")? Undefined if that
  * can't be decided now.
  */
-async function replyTargetsOwner(r: Receiver, post: Post, feed: Feed, target: string): Promise<boolean | undefined> {
+const replyTargetsOwner = (r: Receiver, post: Post, feed: Feed, target: string) => targetsOwner(r, target, item => feed.page
+  // An HTML page links to the target, or to the target item's permalink.
+  ? post.links.some(l => sameRef(l, target) || (item.url != undefined && l == item.url))
+  : sameRef(post.inReplyTo, target))
+
+/**
+ * Is the target the owner's item (RFC-11 "Verifying a reply"), and does `answers` accept it? Undefined if that can't be
+ * decided now.
+ */
+async function targetsOwner(r: Receiver, target: string, answers = (_: Post) => true): Promise<boolean | undefined> {
   let t
   try {
     t = await findItem(r.feeds, target)
@@ -453,11 +503,7 @@ async function replyTargetsOwner(r: Receiver, post: Post, feed: Feed, target: st
     return e.gone ? false : undefined
   }
   if (!t.item) return t.complete ? false : undefined
-  const answers = feed.page
-    // An HTML page links to the target, or to the target item's permalink.
-    ? post.links.some(l => sameRef(l, target) || (t.item!.url != undefined && l == t.item!.url))
-    : sameRef(post.inReplyTo, target)
-  if (!answers) return false
+  if (!answers(t.item)) return false
   const [url] = splitRef(target)
   if (urlHost(url) == r.ownerHost || r.feeds.ownerPath(url) != undefined) return true
   // Republished for the owner: the item carries the owner's account, in a feed with submissions.

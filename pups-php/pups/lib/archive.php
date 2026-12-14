@@ -494,6 +494,29 @@ final class KeptFeed
         return true;
     }
 
+    /** Gives an item the `_shares` of `old`, the stored item: they are the server's (RFC-17), and what the app sent is ignored. */
+    private function withShares(\stdClass $item, ?\stdClass $old): void
+    {
+        setShares($item, ($old->_shares ?? null) instanceof \stdClass ? deepCopy($old->_shares) : null);
+    }
+
+    /**
+     * Sets a post's `_shares` (RFC-17) for `count` sharing posts, after they changed. The post isn't modified otherwise
+     * and gets no `date_modified`. Returns false if there is no such post.
+     */
+    public function setShareCounts(string $id, int $count): bool
+    {
+        $at = $this->find($id, null, true);
+        if ($at === null)
+            return false;
+        $item = $this->archives[$at[0]]->items[$at[1]];
+        $before = canonical($item);
+        setShares($item, sharesValue($count));
+        if (canonical($item) !== $before)
+            $this->changed[$at[0]] = true;
+        return true;
+    }
+
     /** Brings every post's `_source.comments` up to date, e.g. after the feed was opened for comments. */
     private function refreshComments(): void
     {
@@ -564,6 +587,7 @@ final class KeptFeed
         $this->withPostUrl($item);
         $this->withComments($item, null);
         $this->withReactions($item, null);
+        $this->withShares($item, null);
         if ($this->newest !== null && count($this->newestArchive()->items) < $this->size) {
             array_unshift($this->archives[$this->newest]->items, $item);
             $this->changed[$this->newest] = true;
@@ -587,6 +611,7 @@ final class KeptFeed
         $this->withPostUrl($item);
         $this->withComments($item, $old);
         $this->withReactions($item, $old);
+        $this->withShares($item, $old);
         $probe = clone $item;
         if (!isset($probe->date_modified) && isset($old->date_modified))
             $probe->date_modified = $old->date_modified;
@@ -724,10 +749,10 @@ final class KeptFeed
         checkQuota($this->ctx, $files);
         foreach ($files as $p => $t)
             $etag = $this->ctx->files->write($p, $t);
-        // A deleted post's comments go with it, and the reactions to all of them.
+        // A deleted post's comments go with it, the reactions to all of them, and its shares.
         foreach ($this->dropped as $index) {
             $comments = commentFeedPath($this->path, $index);
-            foreach ([$comments, reactionsPath($this->path, $index)] as $p)
+            foreach ([$comments, reactionsPath($this->path, $index), sharesPath($this->path, $index)] as $p)
                 if ($this->ctx->files->stat($p))
                     $this->ctx->files->delete($p);
             $this->ctx->files->deleteDir(substr($comments, 0, -5) . '/');
