@@ -40,13 +40,15 @@ export const normalizeSpace = (s: string) => stripUnsafe(wellFormed(s), ' ').rep
 /**
  * Whether an element is fallback HTML (RFC-8) that a received post is shown and published without, with all it contains:
  * that of feed actions (RFC-9, `without-extension-actions`), links to the actions of the system the post comes from,
- * which are no part of the post and only that system's own; and the "In reply to …" line (RFC-1, `without-extension-source-inreplyto`),
- * as the receiver knows what the post answers (RFC-4 "What is republished"). Other fallbacks stay.
+ * which are no part of the post and only that system's own. Other fallbacks stay.
  */
 export const isRemovedFallback = (className: string | undefined) =>
-  !!className && /(?:^|\s)without-extension-(?:actions|source-inreplyto)(?:\s|$)/.test(className)
+  !!className && /(?:^|\s)without-extension-actions(?:\s|$)/.test(className)
 
-/** The visible text of HTML, without the fallbacks of isRemovedFallback(). `skipCode` leaves out `code` and `pre`, as handles there don't count. */
+/**
+ * The visible text of HTML, without the fallbacks of isRemovedFallback(). `skipCode` leaves out `code`, `pre` and RFC-17
+ * cards (`sharing-card`, another author's post), as handles there don't count (RFC-11).
+ */
 export function visibleText(html: string, skipCode = false): string {
   let out = ''
   const walk = (nodes: ChildNode[]) => {
@@ -54,7 +56,7 @@ export function visibleText(html: string, skipCode = false): string {
       if (n.type == 'text') out += n.data
       else if (isElement(n)) {
         const tag = n.name.toLowerCase()
-        if (isRemovedFallback(n.attribs.class)) continue
+        if (isRemovedFallback(n.attribs.class) || skipCode && /(?:^|\s)sharing-card(?:\s|$)/.test(n.attribs.class ?? '')) continue
         const block = BLOCK_TAGS.has(tag)
         if (block) out += ' '
         if (!HIDDEN_TAGS.has(tag) && !(skipCode && (tag == 'code' || tag == 'pre'))) walk(n.children)
@@ -97,7 +99,7 @@ export interface PostText {
   markdown?: string
 }
 
-/** The text in which handles are found: the title and the visible text, without code. */
+/** The text in which handles are found: the title and the visible text, without code and cards. */
 export function handleText(item: PostText): string {
   const body = item.html != undefined ? visibleText(item.html, true) : normalizeSpace(item.text ?? item.markdown ?? '')
   return `${item.title ?? ''} ${body}`.trim()

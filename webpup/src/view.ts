@@ -295,10 +295,10 @@ function notFound(): HTMLElement {
     ]);
 }
 
-function nothing(s: Site): HTMLElement {
+function nothing(): HTMLElement {
     return newHtml('section', {class: 'wp-notfound'}, [
         newHtml('h2', {}, 'Nothing published yet'),
-        newHtml('p', {}, `${s.host} has no feed and no profile yet. webpup shows the feed /feed.json, the feeds listed in /.well-known/host-meta.json and the SocialSpec files /.well-known/about.md, following.opml and contact.vcf.`),
+        newHtml('p', {}, 'As soon as you set up your profile and publish posts with your apps, they will appear here.'),
     ]);
 }
 
@@ -351,7 +351,7 @@ export function renderPage(app: HTMLElement, s: Site, requested: Route, ctx: Pos
         title = `${INFO_TABS.find(t => t.page == route.page)!.label} · ${name}`;
         done();
     } else {
-        panel = tabsOf(s).length ? notFound() : nothing(s);
+        panel = tabsOf(s).length ? notFound() : nothing();
         title = tabsOf(s).length ? `Page not found · ${name}` : name;
         done();
     }
@@ -371,7 +371,7 @@ function footer(s: Site): HTMLElement {
         addHtml(foot, 'p', {}, ['Feeds: ', ...s.feeds.flatMap((f, i) => [i ? ', ' : '', external(f.url, {type: 'application/feed+json'}, f.name ? feedTitle(f) : 'Posts')])]);
     if (s.config.pupsBadge)
         addHtml(foot, 'p', {class: 'wp-pups-badge'}, newHtml('a', {href: PUPS_URL, title: 'Running on PUPS, the Personal Upload Server'},
-            newHtml('img', {src: '/pups-badge.png', alt: 'Running on PUPS', width: '64', height: '64'})));
+            newHtml('img', {src: '/pups-badge.png', alt: 'Running on PUPS', width: '128', height: '128'})));
     if (s.config.ownerLink)
         addHtml(foot, 'p', {class: 'wp-owner-link'}, newHtml('a', {href: s.config.ownerLink}, 'Owner'));
     return foot;

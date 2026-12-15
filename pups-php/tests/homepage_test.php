@@ -86,6 +86,30 @@ test('homepage: install webpup with a theme and the theme browser, change it, re
     eq($t->get('/')->status, 303);
 });
 
+test('homepage: an installed webpup is updated with PUPS, keeping its theme and settings', function () {
+    $t = new T();
+    $site = $t->config->siteDir;
+    $marker = $t->config->dataDir . '/webpup-source.txt';
+    $t->get('/');
+    ok(!file_exists($marker), 'nothing to do without webpup');
+    homepage($t, ['webpup' => 'install', 'theme' => 'night', 'theme_selector' => '1', 'pups_badge' => '1']);
+    file_put_contents("$site/webpup-config.json", '{"theme-selector": true, "pups-badge": true, "embeds": "consent"}');
+    $t->get('/');
+    ok(is_file($marker), 'the first request notes the copy that is installed');
+    // Unchanged PUPS: the files aren't compared, so a changed copy stays.
+    file_put_contents("$site/webpups.js", '/* old webpup */');
+    $t->get('/');
+    eq(file_get_contents("$site/webpups.js"), '/* old webpup */');
+    // After an update of PUPS (here: a marker that names another copy), the next request installs the new webpup.
+    file_put_contents($marker, '1:1');
+    eq($t->get('/.well-known/host-meta.json')->status, 200);
+    eq(file_get_contents("$site/webpups.js"), file_get_contents(\Pups\webpupSource() . '/webpups.js'));
+    contains(file_get_contents("$site/theme.css"), '/* webpup theme: night.');
+    ok(is_file("$site/webpup-themes/paper.css"), 'the theme browser stays on');
+    eq($t->get('/webpup-config.json')->json(), ['theme-selector' => true, 'pups-badge' => true, 'embeds' => 'consent', 'settings-url' => '/pups/homepage', 'owner-link' => '/pups/']);
+    ok(file_get_contents($marker) !== '1:1', 'noted');
+});
+
 test('homepage: keeps a theme.css of the owner, and disables the owner link in config.php', function () {
     $t = new T(['webpup_owner_link' => false]);
     $site = $t->config->siteDir;
@@ -125,8 +149,15 @@ test('homepage: offered at the end of the setup', function () {
     $t = new T([], false);
     $res = $t->post('/pups/setup', ['step' => 'secret', 'secret' => SETUP_SECRET]);
     $res = $t->post('/pups/setup', ['setup' => hidden($res->text, 'setup'), 'new_password' => PASSWORD, 'new_password2' => PASSWORD]);
-    contains($res->text, '<h2>Your homepage</h2>');
-    contains($res->text, '<a href="/pups/homepage">Install webpup</a>');
+    contains($res->text, 'data-discovery="' . ORIGIN . '/.well-known/host-meta.json"');
+    contains($res->text, '<h2>Would you like a homepage?</h2>');
+    notContains($res->text, 'Manage your apps');
+    $token = hidden($res->text, 'homepage_token');
+    eq($t->post('/pups/setup', ['step' => 'homepage', 'homepage_token' => 'forged'])->status, 404);
+    contains($t->post('/pups/setup', ['step' => 'homepage', 'homepage_token' => $token])->text, '<h1>Your homepage is ready</h1>');
+    contains($t->get('/')->text, \Pups\WEBPUP_GENERATOR);
+    eq($t->get('/webpup-config.json')->json()['pups-badge'], false);
+    eq($t->post('/pups/setup', ['step' => 'homepage', 'homepage_token' => $token])->status, 404, 'the token works once');
 });
 
 test('homepage: webpup declares its post URLs in host-meta.json, which apps can’t change', function () {

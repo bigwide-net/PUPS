@@ -24,6 +24,7 @@ export const FEED_REL = 'https://bigwide.net/ns/feed'
 export const FEED_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-7-Feed-Publishing-with-PUPS.md'
 export const ARCHIVE_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-13-JSON-Feed-Archives.md'
 export const POST_URL_TEMPLATE_PROP = 'https://bigwide.net/ns/post-url-template'
+const MENTIONS_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md'
 export const SOURCE_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-1-Source-for-JSON-Feeds.md'
 const JSON_FEED_VERSION = 'https://jsonfeed.org/version/1.1'
 /** Items in the feed file (RFC-7 "Feed size"). */
@@ -35,7 +36,7 @@ const MAX_ITEM_ID = 200
 const FEED_COMMENT = `This feed is kept by a Personal Upload Server (PUPS), following ${FEED_SPEC}. ` +
   'It contains the newest items; all items are in the archives, starting with the one at _archive.archive_url.'
 /** Top-level fields of the feed file that the server sets, not the apps. */
-const MANAGED_FIELDS = ['version', 'home_page_url', 'feed_url', 'user_comment', 'next_url', 'items', '_archive', 'hubs']
+const MANAGED_FIELDS = ['version', 'home_page_url', 'feed_url', 'user_comment', 'next_url', 'items', '_archive', 'hubs', '_mentions']
 /** Names in `/feed/` that belong to the main feed, so no named feed can have them (RFC-7 "Named feeds"). */
 export const RESERVED_FEED_NAMES = ['images', 'media', 'comments']
 
@@ -73,6 +74,8 @@ export interface FeedHost {
   commentEndpoint?: string
   /** The server's WebSub hub, while it is on (websub.ts): feed files get it as their `hubs`. */
   hub?: string
+  /** The built-in receiver's mention endpoint, if it takes mentions (RFC-11 "In the feed"): feed files get it as their `_mentions`. */
+  mentionEndpoint?: string
 }
 
 /** A declared well-known path, as far as kept feeds care. */
@@ -652,9 +655,10 @@ export class KeptFeed {
   private async feedFile(): Promise<JsonObject> {
     const d: JsonObject = { version: JSON_FEED_VERSION }
     for (const [k, v] of Object.entries(this.doc))
-      if (!['version', 'items', 'author', 'next_url', '_archive', 'hubs'].includes(k)) d[k] = v
+      if (!['version', 'items', 'author', 'next_url', '_archive', 'hubs', '_mentions'].includes(k)) d[k] = v
     if (isObject(this.doc.author) && d.authors == undefined) d.authors = [this.doc.author]
     if (this.host.hub) d.hubs = feedHubs(this.host.hub)
+    if (this.host.mentionEndpoint) d._mentions = { about: MENTIONS_SPEC, url: this.host.mentionEndpoint }
     d.home_page_url = this.host.me
     d.feed_url = this.host.publicUrl(this.path)
     d.user_comment = FEED_COMMENT

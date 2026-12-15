@@ -345,7 +345,7 @@ button.wp-post-action { border: 0; background: none; cursor: pointer; }
 .wp-footer p { margin: 0; }
 .wp-footer .wp-owner-link { margin-top: 12px; font-size: 12px; }
 .wp-footer .wp-pups-badge { margin-top: 12px; line-height: 0; }
-.wp-pups-badge img { width: 64px; height: 64px; }
+.wp-pups-badge img { width: 128px; height: 128px; }
 .wp-owner-link a { color: inherit; }
 .wp-footer-text { margin-bottom: 12px; color: var(--wp-text-2); }
 .wp-footer-text p { margin: 0 0 6px; }

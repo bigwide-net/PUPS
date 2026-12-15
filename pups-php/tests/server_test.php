@@ -85,7 +85,7 @@ test('built-in server: setup, upload, ranges and the Authorization header over r
         $res = $http('POST', '/pups/setup', ['Content-Type' => 'application/x-www-form-urlencoded'], form(['step' => 'secret', 'secret' => SETUP_SECRET]));
         $res = $http('POST', '/pups/setup', ['Content-Type' => 'application/x-www-form-urlencoded'],
             form(['setup' => hidden($res['body'], 'setup'), 'new_password' => PASSWORD, 'new_password2' => PASSWORD]));
-        contains($res['body'], 'Setup complete');
+        contains($res['body'], 'Welcome to your Personal Upload Server');
 
         // A grant made directly in the state, since the fake client network exists only in-process.
         $ctx = new \Pups\Ctx(\Pups\loadConfig($dir));

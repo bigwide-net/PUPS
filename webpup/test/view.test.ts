@@ -58,12 +58,16 @@ describe('view', () => {
         expect(result.feed?.name).toBeUndefined();
     });
 
-    it('shows what a reply answers in the byline, and leaves out its "In reply to …" fallback (RFC-8)', () => {
-        const reply = {id: 'r1', _source: {inReplyTo: {value: 'https://alice.example/p/1', feedTitle: 'Alice'}},
-            content_html: '<p class="without-extension-source-inreplyto">In reply to <a href="https://alice.example/p/1">Alice</a></p><p>Agreed.</p>'};
-        const {app} = render(site({feeds: [feed(undefined, [reply])]}), {page: 'feed'});
+    it('shows what a reply answers in the byline, unless its share card names the same post (RFC-17)', () => {
+        const inReplyTo = {value: 'https://alice.example/feed.json#p1', feedTitle: 'Alice'};
+        const card = '<blockquote class="sharing-card h-cite u-repost-of"><p><a class="u-url p-name" href="https://alice.example/p/1" data-feed-href="https://alice.example/feed.json#p1">Hello</a></p></blockquote>';
+        const reply = {id: 'r1', _source: {inReplyTo}, content_html: '<p>Agreed.</p>'};
+        const share = {id: 's1', _source: {inReplyTo}, content_html: `${card}<p>Agreed.</p>`};
+        const {app} = render(site({feeds: [feed(undefined, [reply, share])]}), {page: 'feed'});
         expect(app.querySelector('#r1 .postInReplyTo')?.textContent).toBe('In reply to Alice');
         expect(app.querySelector('#r1 .postBody')?.innerHTML).toBe('<p>Agreed.</p>');
+        expect(app.querySelector('#s1 .postInReplyTo')).toBeNull();
+        expect(app.querySelector('#s1 .postBody .u-url')?.textContent).toBe('Hello');
     });
 
     it('follows the sites on Following with the follow dialog, and offers the OPML', () => {

@@ -172,6 +172,32 @@
     }
   })
 
+  // The welcome page checks discovery (RFC-6) as an app would: host-meta.json on the owner's domain must link the
+  // configuration document, and that must load.
+  const discovery = document.querySelector('[data-discovery]')
+  if (discovery) (async () => {
+    const show = (role, text) => {
+      discovery.setAttribute('role', role)
+      discovery.textContent = text
+      discovery.hidden = false
+    }
+    const hostMeta = discovery.dataset.discovery
+    try {
+      const res = await fetch(hostMeta, { cache: 'no-store' })
+      if (!res.ok) throw new Error(`${hostMeta} answers ${res.status}`)
+      const link = ((await res.json()).links || []).find(l => l.rel == 'https://bigwide.net/ns/personal-storage')
+      if (!link) throw new Error(`${hostMeta} doesn't link this server`)
+      if (link.href != discovery.dataset.config) throw new Error(`${hostMeta} links another server, ${link.href}`)
+      const config = await fetch(link.href, { cache: 'no-store' })
+      if (!config.ok) throw new Error(`${link.href} answers ${config.status}`)
+      await config.json()
+      show('status', 'Apps can find your server. All good!')
+    } catch (err) {
+      show('alert', `Apps can't find your server yet: ${err instanceof SyntaxError ? 'a discovery file is not valid JSON' : err instanceof TypeError ? `${hostMeta} could not be loaded` : err.message}. ` +
+        'Check how the server is connected to your domain (see the README), then reload this page.')
+    }
+  })()
+
   // Back and forward between pages loaded with the session.
   addEventListener('popstate', () => session ? load(location.href) : location.reload())
 })()

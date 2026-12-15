@@ -206,6 +206,23 @@ test('kept feeds: new items get the URL of their page from the post URL template
     eq(stored($t, '/feed/photos.json')['_archive']['archive_template'], ORIGIN . '/feed/photos/feed.{number}.json');
 });
 
+test('kept feeds: name the mention endpoint in _mentions while mentions are on (RFC-11), the server\'s, not in archives', function () {
+    $mentions = ['about' => 'https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md', 'url' => ORIGIN . '/pups/mention'];
+    [$t, $tok] = feedApp(['mentions' => true]);
+    createFeed($t, $tok, '/feed.json', ['_mentions' => ['url' => 'https://elsewhere.example/mention']]);
+    postTo($t, $tok, ['id' => 'a', 'content_text' => 'A']);
+    eq(stored($t, '/feed.json')['_mentions'], $mentions);
+    ok(!isset(stored($t, '/feed/feed.000000.json')['_mentions']), 'no _mentions in archives');
+    createFeed($t, $tok, '/feed/photos.json');
+    eq(stored($t, '/feed/photos.json')['_mentions'], $mentions);
+
+    [$t, $tok] = feedApp();
+    createFeed($t, $tok, '/feed.json', ['_mentions' => ['url' => 'https://elsewhere.example/mention']]);
+    postTo($t, $tok, ['id' => 'a', 'content_text' => 'A']);
+    ok(!isset(stored($t, '/feed.json')['_mentions']), 'none while mentions are off');
+    ok(!isset(stored($t, '/feed/feed.000000.json')['_mentions']), 'none in archives');
+});
+
 test('kept feeds: items through the POST fallback', function () {
     [$t, $tok] = feedApp(['post_fallback' => true]);
     eq($t->req('POST', '/pups/post?method=PUT&path=%2Ffeed.json', ['authorization' => "Bearer $tok", 'content-type' => 'application/json', 'if-none-match' => '*'], feedBody())->status, 201);

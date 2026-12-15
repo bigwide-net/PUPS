@@ -2,7 +2,7 @@ import {
   archiveOwner, type CommentFeedOptions, type Committed, FeedError, type FeedHost, isFeedPath, isKeptText, keptFileOwner, postItem, putKeptFeed,
   readItem,
 } from 'pups-feeds'
-import { commentUrl } from 'pups-inbox'
+import { commentUrl, mentionUrl } from 'pups-inbox'
 import { POST_URL_TEMPLATE_PROP } from 'pups-ui'
 import { authenticate, keyOf, requirePath, requireScope } from './files'
 import { readHostMeta } from './hostmeta'
@@ -34,6 +34,7 @@ export const feedHost = (s: Settings, env: Env): FeedHost => ({
   },
   now: () => Date.now(),
   ...s.comments && { commentEndpoint: commentUrl({ base: s.ownerOrigin }) },
+  ...s.mentions && { mentionEndpoint: mentionUrl({ base: s.ownerOrigin }) },
 })
 
 /** Turns the errors of pups-feeds into this server's. */

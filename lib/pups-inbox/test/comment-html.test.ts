@@ -45,9 +45,7 @@ describe('comment html (RFC-5)', () => {
     expect(item._source.markdown).toBe(md)
     await action(item.id, 'approve')
     const published = stored('/feed/comments/0.json').items[0]
-    // The server starts the HTML with the "In reply to …" line (RFC-4); the Markdown gets none.
-    expect([published.content_html, published._source.markdown])
-      .toEqual([`<p class="without-extension-source-inreplyto">In reply to <a href="${ORIGIN}/feed.json#p-12">Notes</a></p>${html}`, md])
+    expect([published.content_html, published._source.markdown]).toEqual([html, md])
 
     web.set('https://bob.example/comments.json', feedDoc([{ id: 'c-2', authors: [{ name: 'Bob' }], content_html: '<p>Look: <img src="https://bob.example/cat.jpg" alt="cat"></p>',
       _source: { accounts: { socialspec: '@bob.example' }, inReplyTo: `${ORIGIN}/feed.json#p-12` } }]))

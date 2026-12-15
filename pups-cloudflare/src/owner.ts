@@ -38,7 +38,7 @@ async function confirmOptions(s: Settings, env: Env) {
 // --- Setup -----------------------------------------------------------------------------
 
 interface SetupToken {
-  t: 'setup' | 'recover'
+  t: 'setup' | 'recover' | 'homepage'
   nonce: string
   exp: number
 }
@@ -56,8 +56,8 @@ export async function setup(req: Request, s: Settings, env: Env, recover = false
     if (!secret) return notFound()
     if (!await db.ownerExists()) return seeOther('/pups/setup')
   } else {
-    // After setup the page is unreachable.
-    if (await db.ownerExists()) return notFound()
+    // After setup the page is unreachable, except for the welcome page's homepage choice.
+    if (await db.ownerExists()) return req.method == 'POST' ? welcomeHomepage(req, s, env) : notFound()
     if (!secret || secret.length < 16)
       return errorPage('Setup not possible', 'Set the BOOTSTRAP_SECRET secret (at least 16 characters) first, e.g. with `wrangler secret put BOOTSTRAP_SECRET`.', 503)
   }
@@ -104,7 +104,28 @@ export async function setup(req: Request, s: Settings, env: Env, recover = false
   if (!await db.createOwner(password ? await hashPassword(password) : null, passkey)) return notFound()
   // The key that signs identity tokens (RFC-10) is made during setup, before any app can ask for one.
   await signingKey(env)
-  return setupCompletePage(s, { configUrl: s.configUrl, issuer: s.issuer, hasPasskey: !!passkey, homepage: await homepageKind(s, env) })
+  const homepage = await homepageKind(s, env)
+  const homepageToken = homepage == 'none' ? await sign({ t: 'homepage', nonce: randomToken(16), exp: Date.now() + 30 * 60_000 }, await db.secret()) : undefined
+  return setupCompletePage(s, { configUrl: s.configUrl, issuer: s.issuer, homepage, homepageToken })
+}
+
+/**
+ * "Yes, create my homepage" on the welcome page after the setup: installs webpup with its default look, once, without
+ * another confirmation. The signed token of the welcome page proves that the owner has just set up the server.
+ */
+async function welcomeHomepage(req: Request, s: Settings, env: Env): Promise<Response> {
+  const db = store(env)
+  const form = await readForm(req)
+  const st = await verify<SetupToken>(form.get('homepage_token') as string | null, await db.secret())
+  if (form.get('step') != 'homepage' || !st || st.t != 'homepage' || !await db.useNonce(st.nonce, 30 * 60_000)) return notFound()
+  if (await homepageKind(s, env) == 'none') await installWebpup(s, env, { theme: 'default', themeSelector: false })
+  return ui.homepageCreatedPage(s, s.issuer)
+}
+
+/** Makes webpup the homepage, with the owner's choices. */
+async function installWebpup(s: Settings, env: Env, state: HomepageState): Promise<void> {
+  await store(env).setSetting('homepage', state)
+  await setPostUrlTemplate(s, env, true)
 }
 
 function checkNewPassword(password: string, repeat: unknown): string | undefined {
@@ -380,7 +401,6 @@ export async function homepage(req: Request, s: Settings, env: Env): Promise<Res
   }
   const theme = String(form.get('theme') ?? '')
   if (action != 'install' || !isTheme(theme)) return session.reply(page({ error: 'Choose a theme.' }))
-  await db.setSetting('homepage', { theme, themeSelector: form.get('theme_selector') == '1', pupsBadge: form.get('pups_badge') == '1' } satisfies HomepageState)
-  await setPostUrlTemplate(s, env, true)
+  await installWebpup(s, env, { theme, themeSelector: form.get('theme_selector') == '1', pupsBadge: form.get('pups_badge') == '1' })
   return session.reply(page({ message: kind == 'webpup' ? 'Saved.' : `webpup is now the homepage of ${s.ownerHost}.` }))
 }

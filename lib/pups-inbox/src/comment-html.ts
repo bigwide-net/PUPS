@@ -7,8 +7,7 @@ import { isRemovedFallback, wellFormed } from './content'
  * policy and normalized. Markdown (preferred) is rendered with markdown-it (CommonMark with tables and strikethrough,
  * raw HTML as text), plain text becomes paragraphs; the HTML is then checked with a strict tokenizer. A comment that
  * breaks a rule is rejected with the first problem, never repaired; only unknown attributes, and the fallback HTML of
- * feed actions (RFC-9, `without-extension-actions`) and of `inReplyTo` (RFC-1, `without-extension-source-inreplyto`), are
- * removed. pups-php's commenthtml.php is a port.
+ * feed actions (RFC-9, `without-extension-actions`), are removed. pups-php's commenthtml.php is a port.
  */
 
 /** Escapes text and attribute values as RFC-5 normalizes them: `&`, `<`, `>` and `"`. */
@@ -120,7 +119,7 @@ function tokenize(html: string, spans: [number, number][] = []): Token[] {
   return tokens
 }
 
-/** Which tokens stay: not the fallbacks of actions and `inReplyTo` (see isRemovedFallback()), with all they contain. */
+/** Which tokens stay: not the fallbacks of actions (see isRemovedFallback()), with all they contain. */
 function keptTokens(tokens: Token[]): boolean[] {
   const keep = tokens.map(() => true)
   for (let i = 0; i < tokens.length; i++) {
@@ -137,7 +136,7 @@ function keptTokens(tokens: Token[]): boolean[] {
   return keep
 }
 
-/** Leaves out the fallbacks of actions and `inReplyTo` with all they contain. */
+/** Leaves out the fallbacks of actions with all they contain. */
 const withoutFallbacks = (tokens: Token[]) => {
   const keep = keptTokens(tokens)
   return tokens.filter((_, i) => keep[i])

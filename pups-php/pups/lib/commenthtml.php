@@ -6,8 +6,8 @@ namespace Pups;
  * Comment HTML and Comment Markdown (RFC-5): the content of a comment, checked against the features of the feed's
  * policy and normalized. Markdown (preferred) is rendered by markdown.php, plain text becomes paragraphs; the HTML
  * is then checked with a strict tokenizer. A comment that breaks a rule is rejected with the first problem, never
- * repaired; only unknown attributes, and the fallback HTML of feed actions (RFC-9, `without-extension-actions`) and
- * of `inReplyTo` (RFC-1, `without-extension-source-inreplyto`), are removed. A port of pups-inbox's comment-html.ts;
+ * repaired; only unknown attributes, and the fallback HTML of feed actions (RFC-9, `without-extension-actions`),
+ * are removed. A port of pups-inbox's comment-html.ts;
  * both run the cases in lib/pups-inbox/test/comment-html-cases.json.
  */
 

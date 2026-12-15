@@ -20,6 +20,7 @@ namespace Pups;
 const FEED_REL = 'https://bigwide.net/ns/feed';
 const FEED_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-7-Feed-Publishing-with-PUPS.md';
 const ARCHIVE_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-13-JSON-Feed-Archives.md';
+const MENTIONS_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md';
 const JSON_FEED_VERSION = 'https://jsonfeed.org/version/1.1';
 /** Items in the feed file (RFC-7 "Feed size"). */
 const FEED_ITEMS = 30;
@@ -31,7 +32,7 @@ const FEED_JSON = JSON_FLAGS | JSON_PRESERVE_ZERO_FRACTION;
 const FEED_COMMENT = 'This feed is kept by a Personal Upload Server (PUPS), following ' . FEED_SPEC
     . '. It contains the newest items; all items are in the archives, starting with the one at _archive.archive_url.';
 /** Top-level fields of the feed file that the server sets, not the apps. */
-const MANAGED_FIELDS = ['version', 'home_page_url', 'feed_url', 'user_comment', 'next_url', 'items', '_archive', 'hubs'];
+const MANAGED_FIELDS = ['version', 'home_page_url', 'feed_url', 'user_comment', 'next_url', 'items', '_archive', 'hubs', '_mentions'];
 /** Names in `/feed/` that belong to the main feed, so no named feed can have them (RFC-7 "Named feeds"). */
 const RESERVED_FEED_NAMES = ['images', 'media', 'comments'];
 
@@ -690,7 +691,7 @@ final class KeptFeed
         $c = $this->ctx->config;
         $d = (object) ['version' => JSON_FEED_VERSION];
         foreach ($this->doc as $k => $v)
-            if (!in_array($k, ['version', 'items', 'author', 'next_url', '_archive', 'hubs'], true))
+            if (!in_array($k, ['version', 'items', 'author', 'next_url', '_archive', 'hubs', '_mentions'], true))
                 $d->$k = $v;
         $author = $this->doc->author ?? null;
         if ($author instanceof \stdClass && !isset($d->authors))
@@ -698,6 +699,9 @@ final class KeptFeed
         // While the WebSub hub is on (websub.php).
         if (websubOn($this->ctx))
             $d->hubs = [(object) ['type' => 'WebSub', 'url' => hubUrl($c)]];
+        // While the built-in receiver takes mentions (RFC-11 "In the feed").
+        if ($c->mentions)
+            $d->_mentions = (object) ['about' => MENTIONS_SPEC, 'url' => mentionUrl($c)];
         $d->home_page_url = $c->me;
         $d->feed_url = publicUrl($this->path, $c);
         $d->user_comment = FEED_COMMENT;

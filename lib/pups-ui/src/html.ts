@@ -21,12 +21,15 @@ export interface PageOptions {
   nav?: string
   /** Extra form-action sources (the consent page redirects to the app after the POST). */
   formAction?: string[]
+  /** Extra connect-src origins (the welcome page checks discovery on the owner's domain). */
+  connectSrc?: string[]
   status?: number
 }
 
 export function page(title: string, body: string, opts: PageOptions = {}): Response {
   // Only plain origins may enter the CSP header, so no value can add a directive.
   const formAction = ["'self'", ...(opts.formAction ?? []).filter(isCspOrigin)].join(' ')
+  const connect = [...new Set(["'self'", ...(opts.connectSrc ?? []).filter(isCspOrigin)])].join(' ')
   return new Response(`<!doctype html>
 <html lang="en">
 <head>
@@ -55,7 +58,7 @@ ${body}
       'x-frame-options': 'DENY',
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'no-referrer',
-      'content-security-policy': `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self'; ` +
+      'content-security-policy': `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src ${connect}; ` +
         `form-action ${formAction}; frame-ancestors 'none'; base-uri 'none'`,
       // The management pages may hold a page session (owner.js): no page that opened them keeps a handle on them.
       ...opts.nav && { 'cross-origin-opener-policy': 'same-origin' },

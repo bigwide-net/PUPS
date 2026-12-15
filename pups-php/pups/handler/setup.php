@@ -16,9 +16,9 @@ function setupEndpoint(Request $req, Ctx $ctx): Response
 {
     $c = $ctx->config;
     return htmlErrors($c, function () use ($req, $ctx, $c) {
-        // After setup the page is unreachable.
+        // After setup the page is unreachable, except for the welcome page's homepage choice.
         if ($ctx->state->owner())
-            return notFoundPage($c);
+            return $req->method === 'POST' ? welcomeHomepage($req, $ctx) : notFoundPage($c);
         if (strlen($c->setupSecret) < MIN_SETUP_SECRET)
             return errorPage($c, 'Setup not possible', "Set 'setup_secret' in config.php to a random value of at least " . MIN_SETUP_SECRET
                 . ' characters first. You enter it on this page once, to prove that you installed this server.', 503);
@@ -66,18 +66,65 @@ function setupEndpoint(Request $req, Ctx $ctx): Response
         if ($c->identityTokens)
             signingKey($ctx);
         $wellKnown = installWellKnownRouting($c);
-        return page($c, 'Setup complete', '<h1>Setup complete</h1>
-<p>You are the owner of this Personal Upload Server. Apps can now find it from your domain, <strong>' . h($c->host) . '</strong>.</p>
-' . status($wellKnown) . '
-<p role="note">Your login now proves that you are <strong>' . h($c->host) . '</strong>. Anyone who gets it can sign in as you to every app
-that uses “sign in with your domain”, not just change your files.' . ($passkey ? '' : ' Consider adding a passkey.') . '</p>
-' . sameDomainWarning($c) . '
-<h2>Checks</h2>
-' . checksHtml(environmentChecks($ctx)) . '
-<h2>Your homepage</h2>
-' . homepageSummary($c) . '
-<p><a href="' . h($c->path('/pups/apps')) . '">Manage your apps</a></p>', ['nav' => nav($c, '')]);
+        return welcomePage($ctx, $wellKnown);
     });
+}
+
+/**
+ * The welcome page after the setup. The browser checks that apps find the server (owner.js, [data-discovery]); the
+ * server's own checks are shown only if one of them found a problem. The one question left: a homepage (webpup) or none.
+ */
+function welcomePage(Ctx $ctx, ?string $wellKnown): Response
+{
+    $c = $ctx->config;
+    $problems = array_values(array_filter(environmentChecks($ctx), fn($x) => $x[0] !== 'ok'));
+    $kind = $c->basePath !== '' ? 'folder' : homepageKind($c);
+    $continue = '<p><a href="' . h($c->path('/pups/')) . '">' . ($kind === null ? 'No, keep it blank for now' : 'Continue') . '</a></p>';
+    $homepage = match ($kind) {
+        null => '<h2>Would you like a homepage?</h2>
+<p>Right now, visitors of <a href="/">' . h($c->host) . '</a> see nothing of their own: the address leads to these pages.
+PUPS can give your domain a homepage that shows your profile, your posts and your pages, from what your apps publish. It keeps
+itself up to date, and you can change its look or remove it at any time.</p>
+<form method="post" action="' . h($c->path('/pups/setup')) . '">
+<input type="hidden" name="step" value="homepage">
+<input type="hidden" name="homepage_token" value="' . h(sign(['t' => 'homepage', 'nonce' => randomToken(16), 'exp' => $ctx->now() + 30 * 60_000], $ctx->state->secret())) . '">
+<p><button type="submit">Yes, create my homepage</button></p>
+</form>
+' . $continue,
+        'folder' => $continue,
+        default => "<h2>Your homepage</h2>\n" . homepageSummary($c) . "\n$continue",
+    };
+    return page($c, 'Welcome', '<h1>Welcome to your Personal Upload Server</h1>
+<p>Everything is set up. <strong>' . h($c->host) . '</strong> is now a home for what you publish: apps can put your posts, photos and
+profile on your own domain. Each app asks you the first time, and you decide what it may do.</p>
+' . status($wellKnown) . '
+<p data-discovery="' . h($c->origin . HOST_META_PATH) . '" data-config="' . h($c->configUrl) . '" hidden>Checking that apps can find your server…</p>
+' . ($problems ? "<h2>Please check</h2>\n<p>The server found something that needs your attention:</p>\n" . checksHtml($problems) . "\n" : '')
+        . $homepage, ['nav' => nav($c, '')]);
+}
+
+/**
+ * "Yes, create my homepage" on the welcome page: installs webpup with its default look, once, without another
+ * confirmation. The signed token of the welcome page proves that the owner has just set up the server.
+ */
+function welcomeHomepage(Request $req, Ctx $ctx): Response
+{
+    $c = $ctx->config;
+    $form = $req->form();
+    $st = verify(field($form, 'homepage_token', Limits::SIGNED), $ctx->state->secret(), $ctx->now());
+    if (field($form, 'step') !== 'homepage' || !$st || ($st['t'] ?? null) !== 'homepage' || !$ctx->state->useNonce($st['nonce'], $st['exp']))
+        return notFoundPage($c);
+    if ($c->basePath === '' && homepageKind($c) === null) {
+        installWebpup($c, 'default', false);
+        setPostUrlTemplate($ctx, true);
+        Log::event('webpup.installed', ['theme' => 'default', 'themeSelector' => false, 'pupsBadge' => false, 'welcome' => true]);
+    }
+    return page($c, 'Your homepage', '<h1>Your homepage is ready</h1>
+' . status("$c->host now has a homepage.") . '
+<p>Have a look: <a href="/">' . h($c->host) . '</a>. It shows your profile, posts and pages as soon as your apps publish them, so it may
+look empty at first.</p>
+<p>On the page <a href="' . h($c->path('/pups/homepage')) . '">Homepage</a> you can choose another look for it, or remove it again.</p>
+<p><a href="' . h($c->path('/pups/')) . '">Continue</a></p>', ['nav' => nav($c, '')]);
 }
 
 /** The authorization endpoint before the setup: how to set up the server, then log in again. */

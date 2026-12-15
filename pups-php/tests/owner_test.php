@@ -20,7 +20,7 @@ test('setup: needs the setup secret, works once, then is gone', function () {
     contains($t->post('/pups/setup', ['setup' => $token, 'new_password' => 'long enough password', 'new_password2' => 'different password'])->text, 'do not match');
     contains($t->post('/pups/setup', ['setup' => $token])->text, 'Register a passkey or choose a password');
     $res = $t->post('/pups/setup', ['setup' => $token, 'new_password' => 'long enough password', 'new_password2' => 'long enough password']);
-    contains($res->text, 'Setup complete');
+    contains($res->text, 'Welcome to your Personal Upload Server');
     eq($t->get('/pups/setup')->status, 404);
     eq($t->post('/pups/setup', ['setup' => $token, 'new_password' => 'another password!!', 'new_password2' => 'another password!!'])->status, 404);
     contains($t->post('/pups/apps', ['password' => 'long enough password'])->text, 'No app has access');
@@ -54,7 +54,7 @@ test('passkeys: register at setup, then confirm owner actions with them', functi
     eq($options['rp']['id'], 'alice.pups.test');
     eq(array_column($options['pubKeyCredParams'], 'alg')[0], -7);
     $res = $t->post('/pups/setup', ['setup' => hidden($page->text, 'setup'), 'passkey_registration' => $a->create($options)]);
-    contains($res->text, 'Setup complete');
+    contains($res->text, 'Welcome to your Personal Upload Server');
     $owner = $t->ctx->state->owner();
     eq([count($owner['passkeys']), $owner['passwordHash'], $owner['passkeys'][0]['alg']], [1, null, -7]);
 

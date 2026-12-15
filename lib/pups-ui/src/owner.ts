@@ -102,23 +102,40 @@ export interface SetupComplete {
   /** The URL of the configuration document. */
   configUrl: string
   issuer: string
-  hasPasskey: boolean
   /** Who owns the domain's homepage (homepage.ts). */
   homepage?: HomepageKind
+  /** A signed one-time token that lets the welcome page install webpup without another confirmation, while the
+   *  domain has no homepage (`setup` step `homepage`). */
+  homepageToken?: string
 }
 
-export const setupCompletePage = (site: OwnerSite, o: SetupComplete) => page('Setup complete', `<h1>Setup complete</h1>
-<p>You are the owner of this Personal Upload Server. Apps can now find it from your domain, <strong>${h(site.ownerHost)}</strong>.</p>
-<section aria-labelledby="discovery">
-<h2 id="discovery">Check discovery</h2>
-<p><a href="${h(site.ownerOrigin)}/.well-known/host-meta.json">${h(site.ownerOrigin)}/.well-known/host-meta.json</a>
-links to the configuration document <a href="${h(o.configUrl)}">${h(o.configUrl)}</a>. Both should open in your browser.</p>
-</section>
-<p role="note">Your login now proves that you are <strong>${h(site.ownerHost)}</strong>. Anyone who gets it can sign in as you to
-every app that uses “sign in with your domain”, not just change your files.${o.hasPasskey ? '' : ' Consider using a passkey.'}</p>
-${sameDomainWarning(site)}
-${o.homepage ? `<h2>Your homepage</h2>\n${homepageSummary(site, o.homepage)}` : ''}
-<p><a href="${h(o.issuer)}/pups/apps">Manage your apps</a></p>`, { site: site.ownerHost })
+/**
+ * The welcome page after the setup. It checks in the browser that apps find the server (owner.js, `[data-discovery]`), and
+ * asks the one question left: a homepage for the domain (webpup), or none for now.
+ */
+export const setupCompletePage = (site: OwnerSite, o: SetupComplete) => page('Welcome', `<h1>Welcome to your Personal Upload Server</h1>
+<p>Everything is set up. <strong>${h(site.ownerHost)}</strong> is now a home for what you publish: apps can put your posts, photos and
+profile on your own domain. Each app asks you the first time, and you decide what it may do.</p>
+<p data-discovery="${h(site.ownerOrigin)}/.well-known/host-meta.json" data-config="${h(o.configUrl)}" hidden>Checking that apps can find your server…</p>
+${o.homepage == 'none' ? `<h2>Would you like a homepage?</h2>
+<p>Right now, visitors of <a href="${h(site.ownerOrigin)}/">${h(site.ownerHost)}</a> see nothing of their own: the address leads to these pages.
+PUPS can give your domain a homepage that shows your profile, your posts and your pages, from what your apps publish. It keeps
+itself up to date, and you can change its look or remove it at any time.</p>
+<form method="post" action="/pups/setup">
+<input type="hidden" name="step" value="homepage">
+<input type="hidden" name="homepage_token" value="${h(o.homepageToken ?? '')}">
+<p><button type="submit">Yes, create my homepage</button> <a href="${h(o.issuer)}/pups/">No, keep it blank for now</a></p>
+</form>` : `${o.homepage ? `<h2>Your homepage</h2>
+${homepageSummary(site, o.homepage)}
+` : ''}<p><a href="${h(o.issuer)}/pups/">Continue</a></p>`}`, { site: site.ownerHost, connectSrc: [site.ownerOrigin, new URL(o.configUrl).origin] })
+
+/** After "Yes, create my homepage" on the welcome page: webpup is installed with its default look. */
+export const homepageCreatedPage = (site: OwnerSite, issuer: string) => page('Your homepage', `<h1>Your homepage is ready</h1>
+${status(`${site.ownerHost} now has a homepage.`)}
+<p>Have a look: <a href="${h(site.ownerOrigin)}/">${h(site.ownerHost)}</a>. It shows your profile, posts and pages as soon as your apps
+publish them, so it may look empty at first.</p>
+<p>On the page <a href="${h(issuer)}/pups/homepage">Homepage</a> you can choose another look for it, or remove it again.</p>
+<p><a href="${h(issuer)}/pups/">Continue</a></p>`, { site: site.ownerHost })
 
 /** After the recovery (/pups/recover): the new passkey or password replaced the old ones. */
 export const recoveredPage = (site: OwnerSite, issuer: string) => page('Recovered', `<h1>Recovered</h1>

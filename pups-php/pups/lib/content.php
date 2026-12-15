@@ -46,16 +46,17 @@ function normalizeSpace(string $s): string
 /**
  * Whether an element is fallback HTML (RFC-8) that a received post is shown and published without, with all it
  * contains: that of feed actions (RFC-9, `without-extension-actions`), links to the actions of the system the post
- * comes from, which are no part of the post and only that system's own; and the "In reply to …" line (RFC-1,
- * `without-extension-source-inreplyto`), as the receiver knows what the post answers (RFC-4 "What is republished").
- * Other fallbacks stay.
+ * comes from, which are no part of the post and only that system's own. Other fallbacks stay.
  */
 function isRemovedFallback(?string $className): bool
 {
-    return $className !== null && preg_match('/(?:^|\s)without-extension-(?:actions|source-inreplyto)(?:\s|$)/', $className) === 1;
+    return $className !== null && preg_match('/(?:^|\s)without-extension-actions(?:\s|$)/', $className) === 1;
 }
 
-/** The visible text of HTML, without the fallbacks of isRemovedFallback(). `skipCode` leaves out `code` and `pre`, as handles there don't count. */
+/**
+ * The visible text of HTML, without the fallbacks of isRemovedFallback(). `skipCode` leaves out `code`, `pre` and RFC-17
+ * cards (`sharing-card`, another author's post), as handles there don't count (RFC-11).
+ */
 function visibleText(string $html, bool $skipCode = false): string
 {
     $body = htmlBody($html);
@@ -68,7 +69,8 @@ function visibleText(string $html, bool $skipCode = false): string
                 $out .= $c->data;
             elseif ($c instanceof \DOMElement) {
                 $tag = strtolower($c->tagName);
-                if (isRemovedFallback($c->getAttribute('class')))
+                $class = $c->getAttribute('class');
+                if (isRemovedFallback($class) || ($skipCode && preg_match('/(?:^|\s)sharing-card(?:\s|$)/', $class) === 1))
                     continue;
                 $block = in_array($tag, BLOCK_TAGS, true);
                 $out .= $block ? ' ' : '';
@@ -108,7 +110,7 @@ function accountHost(?string $account): ?string
     return is_string($account) && preg_match('/^@([^@\s\/]+)$/u', trim($account), $m) ? asciiHost($m[1]) : null;
 }
 
-/** The text in which handles are found: the title and the visible text, without code. */
+/** The text in which handles are found: the title and the visible text, without code and cards. */
 function handleText(array $item): string
 {
     $body = $item['html'] !== null ? visibleText($item['html'], true) : normalizeSpace($item['text'] ?? $item['markdown'] ?? '');

@@ -104,6 +104,43 @@ function installWebpup(Config $c, string $theme, bool $themeSelector, bool $badg
     writeSiteFile("$dst/index.html", file_get_contents("$src/index.html"));
 }
 
+/**
+ * Brings an installed webpup up to date after PUPS was updated, with the same theme and settings. Runs on every
+ * request: it reads a small marker in the data directory, which names the copy of webpup that comes with PUPS (its
+ * script's modification time and size), and compares the files only when that copy changed. A theme that the new
+ * webpup no longer has stays as it is.
+ */
+function refreshWebpup(Config $c): void
+{
+    if ($c->basePath !== '' || $c->siteDir === null)
+        return;
+    $src = webpupSource() . '/webpups.js';
+    $stamp = @filemtime($src) . ':' . @filesize($src);
+    $marker = "$c->dataDir/webpup-source.txt";
+    if (@file_get_contents($marker) === $stamp || homepageKind($c) !== 'webpup')
+        return;
+    $lock = @fopen("$c->dataDir/webpup-refresh.lock", 'c');
+    if (!$lock)
+        return;
+    try {
+        // Another request is at it already.
+        if (!flock($lock, LOCK_EX | LOCK_NB))
+            return;
+        if (@file_get_contents("$c->siteDir/webpups.js") !== file_get_contents($src)) {
+            $theme = installedTheme($c);
+            if ($theme !== 'default' && $theme !== 'custom' && !isset(webpupThemes()[$theme]))
+                $theme = 'custom';
+            $config = installedWebpupConfig($c);
+            installWebpup($c, $theme, ($config['theme-selector'] ?? false) === true, ($config['pups-badge'] ?? false) === true);
+            Log::event('webpup.updated', ['theme' => $theme]);
+        }
+        writeSiteFile($marker, $stamp);
+    } finally {
+        flock($lock, LOCK_UN);
+        fclose($lock);
+    }
+}
+
 /** webpup's post pages: /p/feed/post/12, /p/feed/photos/post/12. */
 function webpupPostUrlTemplate(Config $c): string
 {

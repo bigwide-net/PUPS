@@ -27,6 +27,11 @@ function handle(Request $req, Ctx $ctx): Response
     ensureMentionLink($ctx);
     ensureProfileType($ctx);
     ensurePagesRel($ctx);
+    try {
+        refreshWebpup($c);
+    } catch (\Throwable $e) {
+        Log::event('error', ['url' => $req->target, 'error' => 'webpup update: ' . get_class($e) . ': ' . $e->getMessage()]);
+    }
     $ctx->pageSession = null;
     try {
         if ($req->method === 'OPTIONS' && !$ownerPage)

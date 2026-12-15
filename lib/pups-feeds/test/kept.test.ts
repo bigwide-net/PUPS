@@ -9,12 +9,12 @@ const FEED = `${ORIGIN}/feed.json`
 const archive = (n: number) => `${ORIGIN}/feed/feed.${String(n).padStart(6, '0')}.json`
 const WELL_KNOWN = [{ path: '/feed.json', rels: ['https://bigwide.net/ns/feed'] }, { path: '/feed/', rels: ['https://bigwide.net/ns/feed'] }]
 
-function server(template?: string) {
+function server(template?: string, extra: Partial<FeedHost> = {}) {
   const files = new Map<string, string>()
   let now = Date.parse('2026-11-20T10:00:00Z')
   const host: FeedHost = {
     me: `${ORIGIN}/`, publicUrl: path => ORIGIN + path, pathFromPublicUrl: url => url.startsWith(ORIGIN + '/') ? url.slice(ORIGIN.length) : undefined,
-    read: async path => files.get(path), postUrlTemplate: async () => template, now: () => now += 1000,
+    read: async path => files.get(path), postUrlTemplate: async () => template, now: () => now += 1000, ...extra,
   }
   const write = (files_: { path: string; text: string }[]) => files_.forEach(f => files.set(f.path, f.text))
   /** A request like the server makes it: errors become statuses. */
@@ -204,6 +204,23 @@ describe('kept feeds', () => {
     expect([res.status, res.body.item._archive.index]).toEqual([201, 0])
     expect(res.body.item.id).toMatch(/^p-[\w-]{16}$/)
     expect(Object.keys(res.body.item)[0]).toBe('id')
+  })
+
+  it("name the mention endpoint in _mentions while the receiver takes mentions (RFC-11), the server's, not in archives", async () => {
+    const MENTIONS = { about: 'https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md', url: `${ORIGIN}/pups/mention` }
+    const t = server(undefined, { mentionEndpoint: MENTIONS.url })
+    await t.put('/feed.json', feedBody({ _mentions: { url: 'https://elsewhere.example/mention' } }))
+    await t.post({ id: 'p0', content_text: 'Post 0' })
+    expect(t.stored('/feed.json')._mentions).toEqual(MENTIONS)
+    expect(t.stored('/feed/feed.000000.json')._mentions).toBeUndefined()
+    await t.put('/feed/photos.json', feedBody())
+    expect(t.stored('/feed/photos.json')._mentions).toEqual(MENTIONS)
+
+    const off = server()
+    await off.put('/feed.json', feedBody({ _mentions: { url: 'https://elsewhere.example/mention' } }))
+    await off.post({ id: 'p0', content_text: 'Post 0' })
+    expect(off.stored('/feed.json')._mentions).toBeUndefined()
+    expect(off.stored('/feed/feed.000000.json')._mentions).toBeUndefined()
   })
 })
 

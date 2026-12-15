@@ -83,6 +83,22 @@ describe('kept feeds', () => {
     expect(item.url).toBe(`${ORIGIN}/p/feed/post/${item._archive.index}`)
   })
 
+  it("name the mention endpoint in _mentions while mentions are on (RFC-11), the server's, not in archives", async () => {
+    const MENTIONS = { about: 'https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md', url: `${ORIGIN}/pups/mention` }
+    expect((await put('/feed/m.json', token, feedBody({ _mentions: { url: 'https://elsewhere.example/mention' } }), { 'if-none-match': '*' })).status).toBe(201)
+    expect((await post('/feed/m.json', { id: 'p0', content_text: 'Post 0' })).status).toBe(201)
+    expect(stored('/feed/m.json')._mentions).toEqual(MENTIONS)
+    expect(stored('/feed/m/feed.000000.json')._mentions).toBeUndefined()
+
+    useEnv(testEnv({ MENTIONS: 'false' }))
+    try {
+      expect((await post('/feed/m.json', { id: 'p1', content_text: 'Post 1' })).status).toBe(201)
+      expect(stored('/feed/m.json')._mentions).toBeUndefined()
+    } finally {
+      useEnv(undefined)
+    }
+  })
+
   it('publish approved comments in comment feeds, which only the server writes', async () => {
     const COMMENTS = `${ORIGIN}/pups/comments`
     const submissions = { url: COMMENTS, republish: 'full', policies: { comments: { minLength: 2 } } }
@@ -104,9 +120,11 @@ describe('kept feeds', () => {
     const approve = await call(inbox._actions.templates.approve.action.replace('{id}', item.id), { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
     const address = `${ORIGIN}/feed/talk/comments/0.json#${item.id}`
     expect([approve.status, (await approve.json() as any).actions[0].url]).toEqual([200, address])
-    expect((await stored('/feed/talk/comments/0.json')).items.map((i: any) => [i.id, i.content_html])).toEqual([[item.id, `<p class="without-extension-source-inreplyto">In reply to <a href="${ORIGIN}/p/feed/talk/post/0">Notes</a></p><p>Agreed.</p>`]])
+    expect((await stored('/feed/talk/comments/0.json')).items.map((i: any) => [i.id, i.content_html])).toEqual([[item.id, '<p>Agreed.</p>']])
     expect((await stored('/feed/talk.json')).items[0]._source.comments).toEqual({ feedUrl: `${ORIGIN}/feed/talk/comments/0.json`, count: 1, total: 1 })
     expect(await (await call(statusUrl)).json()).toMatchObject({ status: 'success', pubUrl: address })
+    expect((await stored('/feed/talk/comments/0.json'))._mentions).toBeUndefined()
+    expect((await stored('/feed/talk.json'))._mentions).toEqual({ about: 'https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md', url: `${ORIGIN}/pups/mention` })
     expect((await put('/feed/talk/comments/0.json', token, feedBody())).status).toBe(403)
     expect((await call('/feed/talk/comments/0.json')).status).toBe(200)
 
@@ -215,7 +233,7 @@ describe('kept feeds', () => {
     const status = await (await call(res.headers.get('location')!)).json() as any
     expect([status.status, status.pubUrl]).toEqual(['success', `${ORIGIN}/feed/mod/comments/0.json#${status.guid}`])
     expect((await stored('/feed/mod/comments/0.json')).items[0].content_html)
-      .toBe(`<p class="without-extension-source-inreplyto">In reply to <a href="${ORIGIN}/p/feed/mod/post/0">Notes</a></p><p>Well said.</p>`)
+      .toBe('<p>Well said.</p>')
     expect(await (await apps({ show: '1' })).text()).toContain('Used today (UTC): 700 tokens.')
 
     // In the inbox as a reply; rejected on the fallback page, it leaves the site.
