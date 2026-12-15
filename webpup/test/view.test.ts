@@ -194,7 +194,7 @@ describe('view', () => {
         const app = render(site({config: {embeds: 'on', themeSelector: false, pupsBadge: true, ownerLink: '/pups/'}}), {page: 'feed'}).app;
         const badge = app.querySelector('footer > p.wp-pups-badge + p.wp-owner-link')!.previousElementSibling!;
         expect([badge.querySelector('a')!.getAttribute('href'), badge.querySelector('img')!.getAttribute('src'), badge.querySelector('img')!.alt])
-            .toEqual(['https://bigwide.net/intro/pups/', '/pups-badge.png', 'Running on PUPS']);
+            .toEqual(['https://bigwide.net/software/pups/', '/pups-badge.png', 'Running on PUPS']);
     });
 
     it('shows a post on a page of its own, found by its index, and links posts to that page', async () => {

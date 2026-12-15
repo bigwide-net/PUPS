@@ -250,7 +250,7 @@ yourself, with the home page's URL (it is then on every page).
   **Owner** link to it. pups-php adds it when it serves the file (`webpup_owner_link` in its
   `config.php` turns it off).
 - `pups-badge`: `true` shows the "Running on PUPS" badge (`/pups-badge.png`) in the footer, linked to
-  [bigwide.net](https://bigwide.net/intro/pups/). Off by default. The PUPS servers set it from their
+  [bigwide.net](https://bigwide.net/software/pups/). Off by default. The PUPS servers set it from their
   Homepage page.
 - `settings-url`: a path on the site where the owner chooses the theme, e.g. `"/pups/homepage"`. The
   theme selector then tells the owner to keep a theme or remove the selector there, instead of

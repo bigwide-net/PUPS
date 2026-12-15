@@ -248,7 +248,7 @@ On the page *Homepage* (`/pups/homepage`, also linked from the start page and th
 
 - **a theme**: webpup's default look or one of its ten themes, each with a preview. A `theme.css` you wrote yourself is kept, as the choice *Your own theme.css*;
 - **the theme browser**: a row of all themes at the bottom of the page, where you and your visitors can try them. Off by default.
-- **the badge**: a “Running on PUPS” badge at the bottom of the page, linked to [bigwide.net](https://bigwide.net/intro/pups/). Off by default.
+- **the badge**: a “Running on PUPS” badge at the bottom of the page, linked to [bigwide.net](https://bigwide.net/software/pups/). Off by default.
 
 **Install webpup** copies webpup to the domain's folder (next to `index.php`): `index.html`, `webpups.js`, `webpup.css`, `theme.css` (the theme), `pups-badge.png`, `webpup-config.json`, and `webpup-themes/` while the theme browser is on. **Save** writes them again, with your new choices; your other settings in `webpup-config.json`, such as `embeds`, stay. **Remove webpup** deletes these files, and `/` forwards to the owner pages again.
 

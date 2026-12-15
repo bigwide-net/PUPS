@@ -361,7 +361,7 @@ export function renderPage(app: HTMLElement, s: Site, requested: Route, ctx: Pos
 }
 
 /** Where the "Running on PUPS" badge leads. */
-const PUPS_URL = 'https://bigwide.net/intro/pups/';
+const PUPS_URL = 'https://bigwide.net/software/pups/';
 
 function footer(s: Site): HTMLElement {
     const foot = newHtml('footer', {class: 'wp-footer'});
