@@ -685,22 +685,26 @@ test('persistence: keeps grants and tokens across restarts, storing only hashes'
     notContains($state, $tok['refresh_token']);
 });
 
-test('consent: identity, then one checkbox each for app data, feeds and profile, with the details collapsed', function () {
+test('consent: identity, then one checkbox for app data, feeds and profile, with the details collapsed', function () {
     $t = new T();
     $c = $t->registerClient('app.example');
     $scope = 'identify write:/appdata/app.example/ write:/feed.json write:/feed/photos.json write:/.well-known/following.opml write:/.well-known/about.md write:/pups/images/';
     $page = $t->get(T::authorizeUrl($c, $scope, T::pkce()['challenge']))->text;
     contains($page, '<input type="checkbox" checked disabled> <span>Learn that you are <strong>alice.pups.test</strong></span>');
     contains($page, '<input type="hidden" name="scope" value="identify">');
-    contains($page, 'value="write:/appdata/app.example/" checked> <span>Store its own data</span>');
-    contains($page, 'value="write:/feed.json write:/feed/photos.json write:/.well-known/following.opml" checked> <span>Manage your feeds</span>');
-    contains($page, 'value="write:/.well-known/about.md write:/pups/images/" checked> <span>Manage your profile</span>');
+    contains($page, 'value="write:/appdata/app.example/ write:/feed.json write:/feed/photos.json write:/.well-known/following.opml write:/.well-known/about.md write:/pups/images/" checked> <span>Fully access <strong>alice.pups.test</strong></span>');
+    eq(substr_count($page, 'name="scope"'), 2);
+    contains($page, '<p><strong>Store its own data</strong></p>');
+    contains($page, '<p><strong>Manage your feeds</strong></p>');
+    contains($page, '<p><strong>Manage your profile</strong></p>');
+    contains($page, '<p>Give <strong><bdi>Test App</bdi></strong> (app.example) access to your domain <strong>alice.pups.test</strong>?</p>');
+    notContains($page, 'Everything the app stores is public');
     contains($page, '<li>its own folder (<code>/appdata/app.example/</code>)</li>');
     contains($page, '<li><code>/feed/photos.json</code></li>');
     contains($page, '<li>the list of people you follow (<code>/.well-known/following.opml</code>)</li>');
     contains($page, 'Add links to your <code>host-meta.json</code>: <code>https://bigwide.net/ns/feed</code>');
     contains($page, 'Set in your <code>host-meta.json</code>: <code>https://bigwide.net/ns/name</code>');
-    eq([substr_count($page, '<details>'), substr_count($page, 'name="scope"'), str_contains($page, 'will learn your domain')], [3, 4, false]);
+    eq([substr_count($page, '<details>'), substr_count($page, 'name="scope"'), str_contains($page, 'will learn your domain')], [1, 2, false]);
 
     // Dropping the feeds and the app data keeps identity and the profile.
     $tok = $t->connect($c, $scope, ['identify', 'write:/.well-known/about.md write:/pups/images/']);

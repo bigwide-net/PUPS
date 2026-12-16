@@ -35,7 +35,7 @@ describe('untrusted input', () => {
   it('sanitizes and encodes the self-declared name on the consent screen and the apps page', async () => {
     const c = registerClient('named.example', { client_name: `Good${RLO} App\n<script>alert(1)</script>${ZWSP}"x"` })
     const page = await (await call(authorizeUrl(c, 'write:/appdata/named.example/', (await pkce()).challenge))).text()
-    expect(page).toContain('Did you mean to log in with “<bdi>Good App &lt;script&gt;alert(1)&lt;/script&gt;&quot;x&quot;</bdi>”?')
+    expect(page).toContain('Do you want to log in with <strong><bdi>Good App &lt;script&gt;alert(1)&lt;/script&gt;&quot;x&quot;</bdi></strong> (named.example)?')
     expect(page).not.toContain('<script>alert')
     expect(page).not.toContain(RLO)
     await connect(c, 'write:/appdata/named.example/')

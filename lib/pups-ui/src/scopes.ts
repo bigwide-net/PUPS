@@ -36,10 +36,7 @@ export const scopeGroup = (sc: ScopeView) => sc.kind == 'identify' ? 'identity' 
 
 /** The group of `identity-tokens`, after the path groups, with what it means in its details. */
 const actAsLabel = (ownerHost: string) => t('group.actAs', { me: `<strong>${h(ownerHost)}</strong>` })
-const actAsDetails = () => `<details>
-<summary>${t('details.summary')}</summary>
-<p>${t('details.actAs')}</p>
-</details>`
+const actAsDetails = () => details(`<p>${t('details.actAs')}</p>\n`)
 
 /** What a scope covers, for the details of its group. In /pups/private/, also what the app may do there. */
 function scopeItem(sc: PathScopeView): string {
@@ -61,37 +58,40 @@ function groupScopes(scopes: Iterable<[string, ScopeView]>) {
 const groupLabel = (g: typeof PATH_GROUPS[number], scopes: PathScopeView[]) =>
   t(g == 'private' && scopes.every(sc => sc.kind == 'read') ? 'group.privateRead' : `group.${g}`)
 
-/** The collapsed details of a group of scopes: what they cover, and the rels and properties they allow. */
-function groupDetails(g: string, scopes: PathScopeView[]): string {
+/** What a group of scopes covers, and the rels and properties they allow. */
+function groupBody(g: string, scopes: PathScopeView[]): string {
   const list = (xs: string[]) => [...new Set(xs)].map(x => `<code>${h(visible(x))}</code>`).join(', ')
   // Rels and properties come with a scope for the whole declared path.
   const whole = scopes.filter(sc => sc.prefix == sc.wellKnown?.path).map(sc => sc.wellKnown!)
   const rels = whole.flatMap(e => e.rels), props = whole.flatMap(e => e.properties)
-  return `<details>
-<summary>${t('details.summary')}</summary>
-${g == 'private' ? '' : `<p>${t('details.write')}</p>\n`}<ul>
+  return `${g == 'private' ? '' : `<p>${t('details.write')}</p>\n`}<ul>
 ${scopes.map(sc => `<li>${scopeItem(sc)}</li>`).join('\n')}
 </ul>
 ${rels.length ? `<p>${t('details.rels', { list: list(rels) })}</p>\n` : ''}${
-    props.length ? `<p>${t('details.properties', { list: list(props) })}</p>\n` : ''}</details>`
+    props.length ? `<p>${t('details.properties', { list: list(props) })}</p>\n` : ''}`
 }
+
+const details = (body: string) => `<details>\n<summary>${t('details.summary')}</summary>\n${body}</details>`
+
+/** The collapsed details of a group of scopes. */
+const groupDetails = (g: string, scopes: PathScopeView[]) => details(groupBody(g, scopes))
 
 const scopesOf = (entries: [string, ScopeView][]) => entries.map(([, sc]) => sc as PathScopeView)
 const pathGroups = (groups: Map<string, [string, ScopeView][]>) => PATH_GROUPS.filter(g => groups.has(g))
 
 /**
- * The permissions of the consent screen: identity, then one checkbox per group, which grants
- * all of the group's scopes. The paths, rels and properties are in a collapsed details element.
+ * The permissions of the consent screen, at most three: identity; one checkbox for every path scope ("Fully access"),
+ * with the groups, paths, rels and properties in a collapsed details element; acting as the owner on other sites.
  */
 export function permissionGroups(scopes: Map<string, ScopeView>, ownerHost: string): string {
-  const groups = groupScopes(scopes)
+  const groups = groupScopes(scopes), me = `<strong>${h(ownerHost)}</strong>`, paths = pathGroups(groups)
   return [
-    `<label><input type="checkbox" checked disabled> <span>${t('group.identity', { me: `<strong>${h(ownerHost)}</strong>` })}</span></label>`
+    `<label><input type="checkbox" checked disabled> <span>${t('group.identity', { me })}</span></label>`
       + (groups.has('identity') ? '\n<input type="hidden" name="scope" value="identify">' : ''),
-    ...pathGroups(groups).map(g => `<div>
-<label><input type="checkbox" name="scope" value="${h(groups.get(g)!.map(([str]) => str).join(' '))}" checked> <span>${groupLabel(g, scopesOf(groups.get(g)!))}</span></label>
-${groupDetails(g, scopesOf(groups.get(g)!))}
-</div>`),
+    ...paths.length ? [`<div>
+<label><input type="checkbox" name="scope" value="${h(paths.flatMap(g => groups.get(g)!.map(([str]) => str)).join(' '))}" checked> <span>${t('group.fullAccess', { me })}</span></label>
+${details(paths.map(g => `<p><strong>${groupLabel(g, scopesOf(groups.get(g)!))}</strong></p>\n${groupBody(g, scopesOf(groups.get(g)!))}`).join(''))}
+</div>`] : [],
     ...groups.has('actAs') ? [`<div>
 <label><input type="checkbox" name="scope" value="identity-tokens" checked> <span>${actAsLabel(ownerHost)}</span></label>
 ${actAsDetails()}

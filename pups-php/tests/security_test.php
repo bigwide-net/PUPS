@@ -51,7 +51,7 @@ test('untrusted input: sanitizes and encodes the self-declared name on the conse
     $c = $t->registerClient('app.example', ['client_name' => 'Good' . ch(0x202e) . " App\n<script>alert(1)</script>" . ch(0x200b) . '"x"']);
     $page = $t->get(T::authorizeUrl($c, 'write:/appdata/app.example/', T::pkce()['challenge']));
     eq($page->status, 200);
-    contains($page->text, 'Did you mean to log in with “<bdi>Good App &lt;script&gt;alert(1)&lt;/script&gt;&quot;x&quot;</bdi>”?');
+    contains($page->text, 'Do you want to log in with <strong><bdi>Good App &lt;script&gt;alert(1)&lt;/script&gt;&quot;x&quot;</bdi></strong> (app.example)?');
     notContains($page->text, '<script>alert');
     notContains($page->text, ch(0x202e));
     notContains($page->text, ch(0x200b));

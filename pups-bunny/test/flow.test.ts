@@ -137,7 +137,7 @@ describe('authorization request', () => {
     expect(r.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
     const html = await r.text()
     expect(html).toContain('app.example')
-    expect(html).toContain('Did you mean to log in with')
+    expect(html).toContain('Do you want to log in with')
     expect(html).toContain('<legend>app.example may then</legend>')
     expect(html).not.toContain('outside')
     expect(html).not.toContain('This app runs on this computer')
@@ -527,21 +527,22 @@ describe('feed paths', () => {
     expect(html).toContain('<li>files under <code>/feed/2026/</code></li>')
   })
 
-  it('groups the permissions: identity, then one checkbox each for app data, feeds and profile, with the details collapsed', async () => {
+  it('groups the permissions: identity, then one checkbox for app data, feeds and profile, with the details collapsed', async () => {
     const scope = 'identify write:/appdata/app.example/ write:/feed.json write:/feed/photos.json write:/.well-known/following.opml write:/.well-known/about.md write:/pups/images/'
     const { challenge } = await pkce()
     const html = await (await call(authorizeUrl(app, scope, challenge))).text()
     expect(html).toContain('<input type="checkbox" checked disabled> <span>Learn that you are <strong>tim.example.com</strong></span>')
     expect(html).toContain('<input type="hidden" name="scope" value="identify">')
-    expect(html).toContain('value="write:/appdata/app.example/" checked> <span>Store its own data</span>')
-    expect(html).toContain('value="write:/feed.json write:/feed/photos.json write:/.well-known/following.opml" checked> <span>Manage your feeds</span>')
-    expect(html).toContain('value="write:/.well-known/about.md write:/pups/images/" checked> <span>Manage your profile</span>')
+    expect(html).toContain('value="write:/appdata/app.example/ write:/feed.json write:/feed/photos.json write:/.well-known/following.opml write:/.well-known/about.md write:/pups/images/" checked> <span>Fully access <strong>tim.example.com</strong></span>')
+    expect(html).toContain('<p><strong>Store its own data</strong></p>')
+    expect(html).toContain('<p><strong>Manage your feeds</strong></p>')
+    expect(html).toContain('<p><strong>Manage your profile</strong></p>')
     expect(html).toContain('<li>its own folder (<code>/appdata/app.example/</code>)</li>')
     expect(html).toContain('<li><code>/feed/photos.json</code></li>')
     expect(html).toContain('<li>the list of people you follow (<code>/.well-known/following.opml</code>)</li>')
     expect(html).toContain('Add links to your <code>host-meta.json</code>: <code>https://bigwide.net/ns/feed</code>')
     expect(html).toContain('Set in your <code>host-meta.json</code>: <code>https://bigwide.net/ns/name</code>')
-    expect([html.split('<details>').length - 1, html.split('name="scope"').length - 1, html.includes('will learn your domain')]).toEqual([3, 4, false])
+    expect([html.split('<details>').length - 1, html.split('name="scope"').length - 1, html.includes('will learn your domain')]).toEqual([1, 2, false])
 
     // Dropping the feeds and the app data keeps identity and the profile.
     const t = await connect(app, scope, ['identify', 'write:/.well-known/about.md write:/pups/images/'])

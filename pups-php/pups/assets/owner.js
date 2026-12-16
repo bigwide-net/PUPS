@@ -48,6 +48,15 @@
     : { ...o, challenge: b64u.dec(o.challenge), user: { ...o.user, id: b64u.dec(o.user.id) },
         excludeCredentials: (o.excludeCredentials || []).map(c => ({ ...c, id: b64u.dec(c.id) })) }
 
+  // Browsers' WebAuthn messages are technical (and some contain spec URLs): say in plain words what happened.
+  const passkeyError = (err, what) => what + ' ' + ({
+    NotAllowedError: 'It was cancelled or took too long. Try again.',
+    AbortError: 'It was cancelled. Try again.',
+    InvalidStateError: 'This device already has a passkey for this site.',
+    SecurityError: 'This browser does not allow passkeys for this site.',
+    NotSupportedError: 'This browser or device does not support passkeys.',
+  }[err && err.name] || 'Try again, or use your password.')
+
   const showError = (form, message) => {
     let el = form.querySelector('[data-passkey-error]')
     if (!el) {
@@ -92,7 +101,7 @@
     try {
       res = await fetch(url, { ...init, headers: { [HEADER]: session || 'new' }, cache: 'no-store' })
     } catch (err) {
-      if (form) showError(form, `The server could not be reached (${err.message || err}).`)
+      if (form) showError(form, 'The server could not be reached. Check your connection and try again.')
       return
     }
     session = res.headers.get(HEADER)
@@ -146,7 +155,7 @@
       const values = await confirmation(form, confirm)
       if (values) send(form, submitter, values)
     } catch (err) {
-      showError(form, `The passkey did not work (${err.message || err}).`)
+      showError(form, passkeyError(err, 'The passkey did not work.'))
     }
   })
 
@@ -168,7 +177,7 @@
       values.passkey_registration = JSON.stringify(toJSON(await navigator.credentials.create({ publicKey: creationOptions(options('passkey-create-options')) })))
       send(form, null, values)
     } catch (err) {
-      showError(form, `The passkey could not be registered (${err.message || err}).`)
+      showError(form, passkeyError(err, 'The passkey could not be registered.'))
     }
   })
 
@@ -181,20 +190,20 @@
       discovery.textContent = text
       discovery.hidden = false
     }
-    const hostMeta = discovery.dataset.discovery
+    // Plain words only: the owner shouldn't have to read URLs or status codes.
+    const fail = reason => { throw new Error(reason) }
     try {
-      const res = await fetch(hostMeta, { cache: 'no-store' })
-      if (!res.ok) throw new Error(`${hostMeta} answers ${res.status}`)
-      const link = ((await res.json()).links || []).find(l => l.rel == 'https://bigwide.net/ns/personal-storage')
-      if (!link) throw new Error(`${hostMeta} doesn't link this server`)
-      if (link.href != discovery.dataset.config) throw new Error(`${hostMeta} links another server, ${link.href}`)
-      const config = await fetch(link.href, { cache: 'no-store' })
-      if (!config.ok) throw new Error(`${link.href} answers ${config.status}`)
-      await config.json()
+      const res = await fetch(discovery.dataset.discovery, { cache: 'no-store' }).catch(() => fail('your domain does not answer'))
+      if (!res.ok) fail('your domain does not point to this server yet')
+      const links = ((await res.json().catch(() => fail('your domain does not point to this server yet'))).links || [])
+      const link = links.find(l => l.rel == 'https://bigwide.net/ns/personal-storage')
+      if (!link) fail('your domain does not point to this server yet')
+      if (link.href != discovery.dataset.config) fail('your domain points to another server')
+      const config = await fetch(link.href, { cache: 'no-store' }).catch(() => fail('the server does not answer'))
+      if (!config.ok) fail('the server is not fully set up')
       show('status', 'Apps can find your server. All good!')
     } catch (err) {
-      show('alert', `Apps can't find your server yet: ${err instanceof SyntaxError ? 'a discovery file is not valid JSON' : err instanceof TypeError ? `${hostMeta} could not be loaded` : err.message}. ` +
-        'Check how the server is connected to your domain (see the README), then reload this page.')
+      show('alert', `Apps can't find your server yet: ${err.message}. Check how the server is connected to your domain (see the installation guide), then reload this page.`)
     }
   })()
 

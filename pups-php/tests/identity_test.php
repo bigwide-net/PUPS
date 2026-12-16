@@ -123,8 +123,8 @@ test('identity tokens: need their own consent group, with confirmation, and come
     $t = new T();
     $app = $t->registerClient('reader.example');
     $page = $t->get(T::authorizeUrl($app, 'identify identity-tokens', T::pkce()['challenge']))->text;
-    contains($page, '<input type="checkbox" name="scope" value="identity-tokens" checked> <span>Act as <strong>alice.pups.test</strong> on other sites');
-    contains($page, 'It can prove to any site that it acts for you, whenever you use it there.');
+    contains($page, '<input type="checkbox" name="scope" value="identity-tokens" checked> <span>Authenticate you as <strong>alice.pups.test</strong> on other sites</span>');
+    contains($page, 'It can prove to any site that it acts for you, whenever you use it there, e.g. to vote in polls');
     contains($page, 'name="password"');
     // The group comes after the path groups.
     $page = $t->get(T::authorizeUrl($app, 'identity-tokens write:/appdata/reader.example/', T::pkce()['challenge']))->text;
@@ -138,7 +138,7 @@ test('identity tokens: need their own consent group, with confirmation, and come
     [$res] = $t->approve($app, 'identity-tokens', null, 'wrong password');
     eq($res->status, 401);
     // On the apps page, as on the consent screen.
-    contains($t->post('/pups/apps', ['password' => PASSWORD])->text, '<li>Act as <strong>alice.pups.test</strong> on other sites');
+    contains($t->post('/pups/apps', ['password' => PASSWORD])->text, '<li>Authenticate you as <strong>alice.pups.test</strong> on other sites');
 });
 
 test('identity tokens: are signed tokens for one audience, which the published key checks', function () {

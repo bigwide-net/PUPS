@@ -62,8 +62,19 @@ function groupScopes(array $scopes): array
     return $groups;
 }
 
-/** The collapsed details of a group of scopes: what they cover, and the rels and properties they allow. */
+/** The collapsed details of a group of scopes. */
 function groupDetails(array $scopes): string
+{
+    return details(groupBody($scopes));
+}
+
+function details(string $body): string
+{
+    return "<details>\n<summary>" . t('details.summary') . "</summary>\n$body</details>";
+}
+
+/** What a group of scopes covers, and the rels and properties they allow. */
+function groupBody(array $scopes): string
 {
     $list = fn(array $xs) => implode(', ', array_map(fn($x) => '<code>' . h(visible($x)) . '</code>', array_unique($xs)));
     // Rels and properties come with a scope for the whole declared path.
@@ -71,11 +82,10 @@ function groupDetails(array $scopes): string
     $rels = array_merge([], ...array_map(fn($s) => $s['wellKnown']['rels'], $whole));
     $props = array_merge([], ...array_map(fn($s) => $s['wellKnown']['properties'], $whole));
     $private = array_filter($scopes, fn($s) => scopeGroup($s) === 'private');
-    return "<details>\n<summary>" . t('details.summary') . "</summary>\n" . ($private ? '' : '<p>' . t('details.write') . "</p>\n") . "<ul>\n"
+    return ($private ? '' : '<p>' . t('details.write') . "</p>\n") . "<ul>\n"
         . implode("\n", array_map(fn($s) => '<li>' . scopeItem($s) . '</li>', $scopes)) . "\n</ul>\n"
         . ($rels ? '<p>' . t('details.rels', ['list' => $list($rels)]) . "</p>\n" : '')
-        . ($props ? '<p>' . t('details.properties', ['list' => $list($props)]) . "</p>\n" : '')
-        . '</details>';
+        . ($props ? '<p>' . t('details.properties', ['list' => $list($props)]) . "</p>\n" : '');
 }
 
 /** The group of `identity-tokens`, after the path groups (RFC-10): its name, and what it means in its details. */
@@ -86,22 +96,24 @@ function actAsText(Config $c): string
 
 function actAsDetails(): string
 {
-    return "<details>\n<summary>" . t('details.summary') . "</summary>\n<p>" . t('details.actAs') . "</p>\n</details>";
+    return details('<p>' . t('details.actAs') . "</p>\n");
 }
 
 /**
- * The permissions of the consent screen: identity, then one checkbox per group, which grants
- * all of the group's scopes. The paths, rels and properties are in a collapsed details element.
+ * The permissions of the consent screen, at most three: identity; one checkbox for every path scope ("Fully access"),
+ * with the groups, paths, rels and properties in a collapsed details element; acting as the owner on other sites.
  */
 function permissionGroups(array $scopes, Config $c): string
 {
     $groups = groupScopes($scopes);
-    $out = '<label><input type="checkbox" checked disabled> <span>' . t('group.identity', ['me' => '<strong>' . h($c->host) . '</strong>']) . '</span></label>'
+    $me = '<strong>' . h($c->host) . '</strong>';
+    $out = '<label><input type="checkbox" checked disabled> <span>' . t('group.identity', ['me' => $me]) . '</span></label>'
         . (isset($groups['identity']) ? "\n" . '<input type="hidden" name="scope" value="identify">' : '');
-    foreach (PATH_GROUPS as $group)
-        if (isset($groups[$group]))
-            $out .= "\n<div>\n" . '<label><input type="checkbox" name="scope" value="' . h(implode(' ', array_keys($groups[$group]))) . '" checked> <span>'
-                . groupText($group, $groups[$group]) . "</span></label>\n" . groupDetails($groups[$group]) . "\n</div>";
+    $paths = array_values(array_filter(PATH_GROUPS, fn($g) => isset($groups[$g])));
+    if ($paths)
+        $out .= "\n<div>\n" . '<label><input type="checkbox" name="scope" value="' . h(implode(' ', array_merge(...array_map(fn($g) => array_keys($groups[$g]), $paths))))
+            . '" checked> <span>' . t('group.fullAccess', ['me' => $me]) . "</span></label>\n"
+            . details(implode('', array_map(fn($g) => '<p><strong>' . groupText($g, $groups[$g]) . "</strong></p>\n" . groupBody($groups[$g]), $paths))) . "\n</div>";
     if (isset($groups['actAs']))
         $out .= "\n<div>\n" . '<label><input type="checkbox" name="scope" value="' . IDENTITY_SCOPE . '" checked> <span>' . actAsText($c) . "</span></label>\n"
             . actAsDetails() . "\n</div>";
@@ -137,7 +149,9 @@ function consentPage(array $ar, array $scopes, Ctx $ctx, ?string $error = null, 
     $approvedBefore = $ctx->state->clientApproved($ar['clientId']);
     // Sanitized when the metadata document was read; again here, as it comes back from the signed form.
     $name = sanitizeText($ar['clientName'] ?? null, 100);
-    $app = '<strong>' . h($ar['clientHost']) . '</strong>';
+    $host = '<strong>' . h($ar['clientHost']) . '</strong>';
+    // The app's own name is self-declared, so its host is always next to it.
+    $app = $name ? '<strong><bdi>' . h($name) . '</bdi></strong> (' . h($ar['clientHost']) . ')' : $host;
     $me = '<strong>' . h($c->host) . '</strong>';
     // A request with only read scopes doesn't write anything.
     $verb = t(array_filter($scopes, fn($s) => $s['kind'] === 'write') ? 'consent.verbWrite' : 'consent.verbAccess');
@@ -146,14 +160,13 @@ function consentPage(array $ar, array $scopes, Ctx $ctx, ?string $error = null, 
     $redirectOrigin = preg_match('#^[a-z]+://[^/?\#]+#', $ar['redirectUri'], $m) ? $m[0] : '';
     $logo = $ar['logo'] ? '<img src="' . h($ar['logo']) . '" alt="" width="32" height="32"> ' : '';
     $body = '<h1>' . $logo . h($ar['clientHost']) . '</h1>
-<p>' . t('consent.didYouMean', ['name' => $name ? '“<bdi>' . h($name) . '</bdi>”' : $app]) . '</p>
-<p>' . ($identifyOnly ? t('consent.signIn', ['app' => $app, 'me' => $me]) : t('consent.wants', ['app' => $app, 'verb' => $verb, 'me' => $me])) . '</p>
-' . ($approvedBefore ? '' : '<p role="note">' . t('consent.newApp', ['app' => $app]) . '</p>') . '
+<p>' . t('consent.didYouMean', ['app' => $app]) . '</p>
+' . ($identifyOnly ? '' : '<p>' . t('consent.wants', ['app' => $app, 'me' => $me]) . "</p>\n") . ($approvedBefore ? '' : '<p role="note">' . t('consent.newApp', ['app' => $host]) . '</p>') . '
 ' . ($loopback ? '<p role="note">' . t('consent.loopback', ['address' => '<code>' . h(substr($redirectOrigin, 7)) . '</code>']) . '</p>' : '') . '
 ' . alert($error) . '
 <form method="post" action="' . h($c->path('/oauth/authorize')) . '">
 <input type="hidden" name="request" value="' . h(sign($ar, $ctx->state->secret())) . '">
-' . ($identifyOnly ? '<p>' . t('consent.learnDomain', ['app' => $app, 'me' => $me]) . "</p>\n" . '<input type="hidden" name="scope" value="identify">' : "<fieldset>
+' . ($identifyOnly ? '<p>' . t('consent.learnDomain', ['app' => $host, 'me' => $me]) . "</p>\n" . '<input type="hidden" name="scope" value="identify">' : "<fieldset>
 <legend>" . t('consent.mayThen', ['app' => h($ar['clientHost'])]) . "</legend>
 " . permissionGroups($scopes, $c) . "
 </fieldset>

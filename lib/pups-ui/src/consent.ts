@@ -36,20 +36,22 @@ export function consentPage(o: ConsentOptions): Response {
   const scopes = [...o.scopes.values()]
   const identifyOnly = scopes.every(x => x.kind == 'identify')
   const name = sanitizeText(o.clientName, 100)
-  const app = `<strong>${h(o.clientHost)}</strong>`, me = `<strong>${h(o.ownerHost)}</strong>`
+  const host = `<strong>${h(o.clientHost)}</strong>`, me = `<strong>${h(o.ownerHost)}</strong>`
+  // The app's own name is self-declared, so its host is always next to it.
+  const app = name ? `<strong><bdi>${h(name)}</bdi></strong> (${h(o.clientHost)})` : host
   // A request with only read scopes doesn't write anything.
   const verb = t(scopes.some(x => x.kind == 'write') ? 'consent.verbWrite' : 'consent.verbAccess')
   const title = t(identifyOnly ? 'title.signIn' : 'title.allow', { app: o.clientHost, me: o.ownerHost, verb })
 
   const body = `<h1>${o.logo ? `<img src="${h(o.logo)}" alt="" width="32" height="32"> ` : ''}${h(o.clientHost)}</h1>
-<p>${t('consent.didYouMean', { name: name ? `“<bdi>${h(name)}</bdi>”` : app })}</p>
-<p>${identifyOnly ? t('consent.signIn', { app, me }) : t('consent.wants', { app, verb, me })}</p>
-${o.approvedBefore ? '' : `<p role="note">${t('consent.newApp', { app })}</p>`}
+<p>${t('consent.didYouMean', { app })}</p>
+${identifyOnly ? '' : `<p>${t('consent.wants', { app, me })}</p>
+`}${o.approvedBefore ? '' : `<p role="note">${t('consent.newApp', { app: host })}</p>`}
 ${isLoopbackRedirect(o.redirectUri) ? `<p role="note">${t('consent.loopback', { address: `<code>${h(new URL(o.redirectUri).host)}</code>` })}</p>` : ''}
 ${alert(o.error)}
 <form method="post" action="${h(o.action ?? '/oauth/authorize')}">
 <input type="hidden" name="request" value="${h(o.request)}">
-${identifyOnly ? `<p>${t('consent.learnDomain', { app, me })}</p>
+${identifyOnly ? `<p>${t('consent.learnDomain', { app: host, me })}</p>
 <input type="hidden" name="scope" value="identify">` : `<fieldset>
 <legend>${t('consent.mayThen', { app: h(o.clientHost) })}</legend>
 ${permissionGroups(o.scopes, o.ownerHost)}

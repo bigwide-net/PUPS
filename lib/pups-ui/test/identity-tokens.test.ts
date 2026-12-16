@@ -67,9 +67,9 @@ describe('identity tokens (RFC-10)', () => {
   it('show the scope as a group of its own, and the log per app and site', async () => {
     const scopes = new Map<string, ScopeView>([['identify', { kind: 'identify' }], ['identity-tokens', { kind: 'identity-tokens' }]])
     const html = permissionGroups(scopes, 'tim.example.com')
-    expect(html).toContain('<input type="checkbox" name="scope" value="identity-tokens" checked> <span>Act as <strong>tim.example.com</strong> on other sites')
+    expect(html).toContain('<input type="checkbox" name="scope" value="identity-tokens" checked> <span>Authenticate you as <strong>tim.example.com</strong> on other sites</span>')
     expect(html).toContain('It can prove to any site that it acts for you')
-    expect(permissionList([['identity-tokens', { kind: 'identity-tokens' }]], 'tim.example.com')).toContain('<li>Act as <strong>tim.example.com</strong> on other sites')
+    expect(permissionList([['identity-tokens', { kind: 'identity-tokens' }]], 'tim.example.com')).toContain('<li>Authenticate you as <strong>tim.example.com</strong> on other sites')
     const log = [
       { at: 1, clientId: 'a', audience: 'https://polls.example.com' }, { at: 3, clientId: 'a', audience: 'https://polls.example.com' },
       { at: 2, clientId: 'a', audience: 'https://groups.example.com', read: true }, { at: 4, clientId: 'b', audience: 'https://x.example' },

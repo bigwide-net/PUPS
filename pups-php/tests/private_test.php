@@ -149,14 +149,16 @@ test('private areas: a group of their own on the consent screen and the apps pag
     $t = withInbox();
     $c = $t->registerClient('app.example');
     $page = $t->get(T::authorizeUrl($c, 'identify read:/pups/private/inbox/', T::pkce()['challenge']))->text;
-    contains($page, 'value="read:/pups/private/inbox/" checked> <span>Read non-public content</span>');
+    contains($page, 'value="read:/pups/private/inbox/" checked> <span>Fully access <strong>alice.pups.test</strong></span>');
+    contains($page, '<p><strong>Read non-public content</strong></p>');
     contains($page, '<li>read your inbox (<code>/pups/private/inbox/</code>)</li>');
     notContains($page, 'Manage your profile');
 
     $scope = 'write:/.well-known/about.md write:/pups/private/inbox/2026/ read:/pups/private/inbox/';
     $page = $t->get(T::authorizeUrl($c, $scope, T::pkce()['challenge']))->text;
-    contains($page, 'value="write:/.well-known/about.md" checked> <span>Manage your profile</span>');
-    contains($page, 'value="write:/pups/private/inbox/2026/ read:/pups/private/inbox/" checked> <span>Manage non-public content</span>');
+    contains($page, 'value="write:/.well-known/about.md write:/pups/private/inbox/2026/ read:/pups/private/inbox/" checked>');
+    contains($page, '<p><strong>Manage your profile</strong></p>');
+    contains($page, '<p><strong>Manage non-public content</strong></p>');
     contains($page, '<li>read, create, replace and delete files under <code>/pups/private/inbox/2026/</code></li>');
     contains($page, '<li>read your inbox (<code>/pups/private/inbox/</code>)</li>');
     ok(strpos($page, 'Manage your profile') < strpos($page, 'Manage non-public content'), 'private data comes last');
