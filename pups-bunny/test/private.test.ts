@@ -149,7 +149,7 @@ describe('declared private paths in /pups/private/', () => {
   it('are in the consent group "private data", which reads only with read scopes', async () => {
     const { challenge } = await pkce()
     let html = await (await call(authorizeUrl(reader, 'identify read:/pups/private/inbox/', challenge))).text()
-    expect(html).toContain('value="read:/pups/private/inbox/" checked> <span>Fully access <strong>tim.example.com</strong></span>')
+    expect(html).toContain('value="read:/pups/private/inbox/" checked> <span>Fully access your domain</span>')
     expect(html).toContain('<p><strong>Read non-public content</strong></p>')
     expect(html).toContain('<li>read your inbox (<code>/pups/private/inbox/</code>)</li>')
     expect(html).not.toContain('Manage your profile')

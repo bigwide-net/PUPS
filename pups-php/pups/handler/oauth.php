@@ -89,9 +89,9 @@ function groupBody(array $scopes): string
 }
 
 /** The group of `identity-tokens`, after the path groups (RFC-10): its name, and what it means in its details. */
-function actAsText(Config $c): string
+function actAsText(): string
 {
-    return t('group.actAs', ['me' => '<strong>' . h($c->host) . '</strong>']);
+    return t('group.actAs');
 }
 
 function actAsDetails(): string
@@ -112,10 +112,10 @@ function permissionGroups(array $scopes, Config $c): string
     $paths = array_values(array_filter(PATH_GROUPS, fn($g) => isset($groups[$g])));
     if ($paths)
         $out .= "\n<div>\n" . '<label><input type="checkbox" name="scope" value="' . h(implode(' ', array_merge(...array_map(fn($g) => array_keys($groups[$g]), $paths))))
-            . '" checked> <span>' . t('group.fullAccess', ['me' => $me]) . "</span></label>\n"
+            . '" checked> <span>' . t('group.fullAccess') . "</span></label>\n"
             . details(implode('', array_map(fn($g) => '<p><strong>' . groupText($g, $groups[$g]) . "</strong></p>\n" . groupBody($groups[$g]), $paths))) . "\n</div>";
     if (isset($groups['actAs']))
-        $out .= "\n<div>\n" . '<label><input type="checkbox" name="scope" value="' . IDENTITY_SCOPE . '" checked> <span>' . actAsText($c) . "</span></label>\n"
+        $out .= "\n<div>\n" . '<label><input type="checkbox" name="scope" value="' . IDENTITY_SCOPE . '" checked> <span>' . actAsText() . "</span></label>\n"
             . actAsDetails() . "\n</div>";
     return $out;
 }
@@ -137,7 +137,7 @@ function permissionList(string $scope, string $clientHost, Config $c): string
         if (isset($groups[$group]))
             $items[] = '<li>' . groupText($group, $groups[$group]) . "\n" . groupDetails($groups[$group]) . '</li>';
     if (isset($groups['actAs']))
-        $items[] = '<li>' . actAsText($c) . "\n" . actAsDetails() . '</li>';
+        $items[] = '<li>' . actAsText() . "\n" . actAsDetails() . '</li>';
     return "<ul>\n" . implode("\n", [...$items, ...$unknown]) . "\n</ul>";
 }
 
@@ -152,6 +152,8 @@ function consentPage(array $ar, array $scopes, Ctx $ctx, ?string $error = null, 
     $host = '<strong>' . h($ar['clientHost']) . '</strong>';
     // The app's own name is self-declared, so its host is always next to it.
     $app = $name ? '<strong><bdi>' . h($name) . '</bdi></strong> (' . h($ar['clientHost']) . ')' : $host;
+    // After that, the name alone.
+    $appName = $name ? '<strong><bdi>' . h($name) . '</bdi></strong>' : $host;
     $me = '<strong>' . h($c->host) . '</strong>';
     // A request with only read scopes doesn't write anything.
     $verb = t(array_filter($scopes, fn($s) => $s['kind'] === 'write') ? 'consent.verbWrite' : 'consent.verbAccess');
@@ -161,7 +163,7 @@ function consentPage(array $ar, array $scopes, Ctx $ctx, ?string $error = null, 
     $logo = $ar['logo'] ? '<img src="' . h($ar['logo']) . '" alt="" width="32" height="32"> ' : '';
     $body = '<h1>' . $logo . h($ar['clientHost']) . '</h1>
 <p>' . t('consent.didYouMean', ['app' => $app]) . '</p>
-' . ($identifyOnly ? '' : '<p>' . t('consent.wants', ['app' => $app, 'me' => $me]) . "</p>\n") . ($approvedBefore ? '' : '<p role="note">' . t('consent.newApp', ['app' => $host]) . '</p>') . '
+' . ($identifyOnly ? '' : '<p>' . t('consent.wants', ['app' => $appName, 'me' => $me]) . "</p>\n") . ($approvedBefore ? '' : '<p role="note">' . t('consent.newApp', ['app' => $host]) . '</p>') . '
 ' . ($loopback ? '<p role="note">' . t('consent.loopback', ['address' => '<code>' . h(substr($redirectOrigin, 7)) . '</code>']) . '</p>' : '') . '
 ' . alert($error) . '
 <form method="post" action="' . h($c->path('/oauth/authorize')) . '">

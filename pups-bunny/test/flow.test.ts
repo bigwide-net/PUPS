@@ -533,7 +533,7 @@ describe('feed paths', () => {
     const html = await (await call(authorizeUrl(app, scope, challenge))).text()
     expect(html).toContain('<input type="checkbox" checked disabled> <span>Learn that you are <strong>tim.example.com</strong></span>')
     expect(html).toContain('<input type="hidden" name="scope" value="identify">')
-    expect(html).toContain('value="write:/appdata/app.example/ write:/feed.json write:/feed/photos.json write:/.well-known/following.opml write:/.well-known/about.md write:/pups/images/" checked> <span>Fully access <strong>tim.example.com</strong></span>')
+    expect(html).toContain('value="write:/appdata/app.example/ write:/feed.json write:/feed/photos.json write:/.well-known/following.opml write:/.well-known/about.md write:/pups/images/" checked> <span>Fully access your domain</span>')
     expect(html).toContain('<p><strong>Store its own data</strong></p>')
     expect(html).toContain('<p><strong>Manage your feeds</strong></p>')
     expect(html).toContain('<p><strong>Manage your profile</strong></p>')

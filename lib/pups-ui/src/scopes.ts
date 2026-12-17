@@ -35,7 +35,7 @@ export const scopeGroup = (sc: ScopeView) => sc.kind == 'identify' ? 'identity' 
   : isPrivate(sc.wellKnown.path) ? 'private' : FEED_PATHS.includes(sc.wellKnown.path) ? 'feeds' : 'profile'
 
 /** The group of `identity-tokens`, after the path groups, with what it means in its details. */
-const actAsLabel = (ownerHost: string) => t('group.actAs', { me: `<strong>${h(ownerHost)}</strong>` })
+const actAsLabel = () => t('group.actAs')
 const actAsDetails = () => details(`<p>${t('details.actAs')}</p>\n`)
 
 /** What a scope covers, for the details of its group. In /pups/private/, also what the app may do there. */
@@ -89,11 +89,11 @@ export function permissionGroups(scopes: Map<string, ScopeView>, ownerHost: stri
     `<label><input type="checkbox" checked disabled> <span>${t('group.identity', { me })}</span></label>`
       + (groups.has('identity') ? '\n<input type="hidden" name="scope" value="identify">' : ''),
     ...paths.length ? [`<div>
-<label><input type="checkbox" name="scope" value="${h(paths.flatMap(g => groups.get(g)!.map(([str]) => str)).join(' '))}" checked> <span>${t('group.fullAccess', { me })}</span></label>
+<label><input type="checkbox" name="scope" value="${h(paths.flatMap(g => groups.get(g)!.map(([str]) => str)).join(' '))}" checked> <span>${t('group.fullAccess')}</span></label>
 ${details(paths.map(g => `<p><strong>${groupLabel(g, scopesOf(groups.get(g)!))}</strong></p>\n${groupBody(g, scopesOf(groups.get(g)!))}`).join(''))}
 </div>`] : [],
     ...groups.has('actAs') ? [`<div>
-<label><input type="checkbox" name="scope" value="identity-tokens" checked> <span>${actAsLabel(ownerHost)}</span></label>
+<label><input type="checkbox" name="scope" value="identity-tokens" checked> <span>${actAsLabel()}</span></label>
 ${actAsDetails()}
 </div>`] : [],
   ].join('\n')
@@ -109,7 +109,7 @@ export function permissionList(scopes: [string, ScopeView | undefined][], ownerH
 ${[
     ...groups.has('identity') ? [`<li>${t('group.identity', { me: `<strong>${h(ownerHost)}</strong>` })}</li>`] : [],
     ...pathGroups(groups).map(g => `<li>${groupLabel(g, scopesOf(groups.get(g)!))}\n${groupDetails(g, scopesOf(groups.get(g)!))}</li>`),
-    ...groups.has('actAs') ? [`<li>${actAsLabel(ownerHost)}\n${actAsDetails()}</li>`] : [],
+    ...groups.has('actAs') ? [`<li>${actAsLabel()}\n${actAsDetails()}</li>`] : [],
     ...scopes.filter(([, sc]) => !sc).map(([str]) => `<li><code>${h(visible(str))}</code></li>`),
   ].join('\n')}
 </ul>`

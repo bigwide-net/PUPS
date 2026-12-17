@@ -39,13 +39,15 @@ export function consentPage(o: ConsentOptions): Response {
   const host = `<strong>${h(o.clientHost)}</strong>`, me = `<strong>${h(o.ownerHost)}</strong>`
   // The app's own name is self-declared, so its host is always next to it.
   const app = name ? `<strong><bdi>${h(name)}</bdi></strong> (${h(o.clientHost)})` : host
+  // After that, the name alone.
+  const appName = name ? `<strong><bdi>${h(name)}</bdi></strong>` : host
   // A request with only read scopes doesn't write anything.
   const verb = t(scopes.some(x => x.kind == 'write') ? 'consent.verbWrite' : 'consent.verbAccess')
   const title = t(identifyOnly ? 'title.signIn' : 'title.allow', { app: o.clientHost, me: o.ownerHost, verb })
 
   const body = `<h1>${o.logo ? `<img src="${h(o.logo)}" alt="" width="32" height="32"> ` : ''}${h(o.clientHost)}</h1>
 <p>${t('consent.didYouMean', { app })}</p>
-${identifyOnly ? '' : `<p>${t('consent.wants', { app, me })}</p>
+${identifyOnly ? '' : `<p>${t('consent.wants', { app: appName, me })}</p>
 `}${o.approvedBefore ? '' : `<p role="note">${t('consent.newApp', { app: host })}</p>`}
 ${isLoopbackRedirect(o.redirectUri) ? `<p role="note">${t('consent.loopback', { address: `<code>${h(new URL(o.redirectUri).host)}</code>` })}</p>` : ''}
 ${alert(o.error)}

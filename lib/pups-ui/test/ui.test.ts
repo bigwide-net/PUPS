@@ -57,7 +57,7 @@ describe('consent page', () => {
     expect(html).toContain('<title>Allow app.example to write to tim.example.com?</title>')
     expect(html).toContain('<p>Give <strong>app.example</strong> access to your domain <strong>tim.example.com</strong>?</p>')
     // One checkbox for all path scopes; the groups are in its details.
-    expect(html).toContain('<input type="checkbox" name="scope" value="write:/feed.json read:/pups/private/inbox/" checked> <span>Fully access <strong>tim.example.com</strong></span>')
+    expect(html).toContain('<input type="checkbox" name="scope" value="write:/feed.json read:/pups/private/inbox/" checked> <span>Fully access your domain</span>')
     expect(html.match(/name="scope"/g)).toHaveLength(2)
     expect(html).toContain('<p><strong>Manage your feeds</strong></p>')
     expect(html).toContain('<li>read your inbox (<code>/pups/private/inbox/</code>)</li>')
@@ -71,7 +71,7 @@ describe('consent page', () => {
       ...base, clientName: '<b>App</b>', scopes: scopes(['read:/pups/private/inbox/', { kind: 'read', prefix: '/pups/private/inbox/', wellKnown: inbox }]),
     }).text()
     expect(html).toContain('<title>Allow app.example to access tim.example.com?</title>')
-    expect(html).toContain('Give <strong><bdi>&lt;b&gt;App&lt;/b&gt;</bdi></strong> (app.example) access to your domain')
+    expect(html).toContain('Give <strong><bdi>&lt;b&gt;App&lt;/b&gt;</bdi></strong> access to your domain')
     expect(html).not.toContain('data-confirm')
   })
 })

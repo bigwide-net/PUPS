@@ -7,8 +7,8 @@
   "group.private": "Manage non-public content",
   "group.privateRead": "Read non-public content",
   "group.identity": "Learn that you are {me}",
-  "group.fullAccess": "Fully access {me}",
-  "group.actAs": "Authenticate you as {me} on other sites",
+  "group.fullAccess": "Fully access your domain",
+  "group.actAs": "Authenticate you on other sites",
 
   "scope.ownFolder": "its own folder ({path})",
   "scope.filesUnder": "files under {path}",

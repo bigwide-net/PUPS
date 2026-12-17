@@ -149,7 +149,7 @@ test('private areas: a group of their own on the consent screen and the apps pag
     $t = withInbox();
     $c = $t->registerClient('app.example');
     $page = $t->get(T::authorizeUrl($c, 'identify read:/pups/private/inbox/', T::pkce()['challenge']))->text;
-    contains($page, 'value="read:/pups/private/inbox/" checked> <span>Fully access <strong>alice.pups.test</strong></span>');
+    contains($page, 'value="read:/pups/private/inbox/" checked> <span>Fully access your domain</span>');
     contains($page, '<p><strong>Read non-public content</strong></p>');
     contains($page, '<li>read your inbox (<code>/pups/private/inbox/</code>)</li>');
     notContains($page, 'Manage your profile');

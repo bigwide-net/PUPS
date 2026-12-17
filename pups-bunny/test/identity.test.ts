@@ -90,7 +90,7 @@ describe('identity tokens', () => {
       response_type: 'code', client_id: app.clientId, redirect_uri: app.redirectUri, scope: 'identify identity-tokens',
       code_challenge: 'a'.repeat(43), code_challenge_method: 'S256',
     })}`)).text()
-    expect(page).toContain('name="scope" value="identity-tokens" checked> <span>Authenticate you as <strong>tim.example.com</strong> on other sites</span>')
+    expect(page).toContain('name="scope" value="identity-tokens" checked> <span>Authenticate you on other sites</span>')
     expect(page).toContain('name="password"')
     const t = await connect(app, 'identify identity-tokens')
     expect([t.scope, !!t.refresh_token]).toEqual(['identify identity-tokens', true])

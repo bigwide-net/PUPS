@@ -67,7 +67,7 @@ describe('view', () => {
         expect(app.querySelector('#r1 .postInReplyTo')?.textContent).toBe('In reply to Alice');
         expect(app.querySelector('#r1 .postBody')?.innerHTML).toBe('<p>Agreed.</p>');
         expect(app.querySelector('#s1 .postInReplyTo')).toBeNull();
-        expect(app.querySelector('#s1 .postBody .u-url')?.textContent).toBe('Hello');
+        expect(app.querySelector('#s1 .postBody a.sharingCard .sharingTitle')?.textContent).toBe('Hello');
     });
 
     it('follows the sites on Following with the follow dialog, and offers the OPML', () => {

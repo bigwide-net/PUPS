@@ -190,7 +190,7 @@ describe('private well-known paths', () => {
   it('are a separate consent group that needs step-up', async () => {
     const { challenge } = await pkce()
     const html = await (await call(authorizeUrl(reader, `identify write:/.well-known/about.md read:${INBOX} read:/pups/private/settings.json`, challenge))).text()
-    expect(html).toContain(`value="write:/.well-known/about.md read:${INBOX} read:/pups/private/settings.json" checked> <span>Fully access <strong>tim.example.com</strong></span>`)
+    expect(html).toContain(`value="write:/.well-known/about.md read:${INBOX} read:/pups/private/settings.json" checked> <span>Fully access your domain</span>`)
     expect(html).toContain('<p><strong>Read non-public content</strong></p>')
     expect(html).toContain('<p><strong>Manage your profile</strong></p>')
     expect(html).toContain(`<li>read your inbox (<code>${INBOX}</code>)</li>`)

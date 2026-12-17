@@ -692,12 +692,12 @@ test('consent: identity, then one checkbox for app data, feeds and profile, with
     $page = $t->get(T::authorizeUrl($c, $scope, T::pkce()['challenge']))->text;
     contains($page, '<input type="checkbox" checked disabled> <span>Learn that you are <strong>alice.pups.test</strong></span>');
     contains($page, '<input type="hidden" name="scope" value="identify">');
-    contains($page, 'value="write:/appdata/app.example/ write:/feed.json write:/feed/photos.json write:/.well-known/following.opml write:/.well-known/about.md write:/pups/images/" checked> <span>Fully access <strong>alice.pups.test</strong></span>');
+    contains($page, 'value="write:/appdata/app.example/ write:/feed.json write:/feed/photos.json write:/.well-known/following.opml write:/.well-known/about.md write:/pups/images/" checked> <span>Fully access your domain</span>');
     eq(substr_count($page, 'name="scope"'), 2);
     contains($page, '<p><strong>Store its own data</strong></p>');
     contains($page, '<p><strong>Manage your feeds</strong></p>');
     contains($page, '<p><strong>Manage your profile</strong></p>');
-    contains($page, '<p>Give <strong><bdi>Test App</bdi></strong> (app.example) access to your domain <strong>alice.pups.test</strong>?</p>');
+    contains($page, '<p>Give <strong><bdi>Test App</bdi></strong> access to your domain <strong>alice.pups.test</strong>?</p>');
     notContains($page, 'Everything the app stores is public');
     contains($page, '<li>its own folder (<code>/appdata/app.example/</code>)</li>');
     contains($page, '<li><code>/feed/photos.json</code></li>');
