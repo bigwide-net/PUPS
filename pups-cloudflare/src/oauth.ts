@@ -5,7 +5,7 @@ import {
 import { commentUrl, mentionUrl } from 'pups-inbox'
 import { passkeyGetOptions, session, verifyCredential } from './auth'
 import { type Client, ClientError, loadClient, redirectUriAllowed } from './cimd'
-import { hashToken, randomToken, s256, sign, verify } from './crypto'
+import { hashToken, randomToken, s256, sign, verify } from 'pups-core'
 import { onGrantRevoked } from './hostmeta'
 import { HttpError, json, methodNotAllowed, readForm, readQuery } from './http'
 import { loginPage } from './owner'

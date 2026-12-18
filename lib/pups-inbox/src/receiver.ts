@@ -106,8 +106,45 @@ export interface Receiver extends InboxContext {
   moderation?: ModerationStore
   /** The share counts of the owner's posts (RFC-17), if the server keeps feeds. */
   shares?: ShareCounter
+  /** Where verified mentions, replies and shares go. Default: the owner's inbox (inboxDelivery). Comments always go into the inbox. */
+  delivery?: MentionDelivery
+  /**
+   * Whether a feed on another host is the owner's, e.g. because the owner's host-meta.json lists it (RFC-15 "Feeds").
+   * Replies to its items then count as replies to the owner (RFC-11 "Verifying a reply"). Feeds on the owner's host
+   * and the feeds this server serves always count.
+   */
+  ownsFeed?(feed: Feed): Promise<boolean>
   log(event: string, data?: Record<string, unknown>): void
 }
+
+/** A verified mention, reply, share, quote or link (RFC-11, RFC-17), as the receiver hands it on. */
+export interface Mention {
+  /** Stable for the same source and target: `m-…` for mentions by name, `r-…` for the others. */
+  id: string
+  type: 'mention' | 'reply' | ShareKind
+  source: string
+  target: string
+  post: Post
+  /** The author's name and socialspec account, as RFC-11 "Delivering" says to show them. */
+  author?: string
+  account?: string
+}
+
+/** Where verified mentions go. */
+export interface MentionDelivery {
+  /** Delivers a mention, or replaces the one with the same id. Throws InboxFull to refuse it. */
+  deliver(mention: Mention): Promise<void>
+  /** A mention delivered earlier no longer verifies (RFC-11 "Delivering"). True if there was one to withdraw. */
+  withdraw(id: string): Promise<boolean>
+}
+
+/** The default delivery: an item in the owner's inbox (RFC-12). */
+export const inboxDelivery = (r: Receiver): MentionDelivery => ({
+  async deliver(m) {
+    await putInboxItem(r, inboxItem(r, m.id, m.type, m.source, m.target, m.post, excerptHtml(m.post), m.author, m.account))
+  },
+  withdraw: id => removeInboxItem(r, id),
+})
 
 /** Whether a URL is the owner's: on the owner's host, or served by this server for the owner. */
 const isOwnerUrl = (r: Receiver, url: string) => urlHost(url) == r.ownerHost || r.feeds.ownerPath(url) != undefined
@@ -410,6 +447,7 @@ export async function processQueue(r: Receiver, { maxJobs = 20, budgetMs = 20_00
 // --- Mentions (RFC-11 "Verifying") ---------------------------------------------------------
 
 async function processMention(r: Receiver, { source, target }: Job) {
+  const delivery = r.delivery ?? inboxDelivery(r)
   const reply = target.includes('#')
   const id = (reply ? 'r-' : 'm-') + await refId(source, target)
   const log = (result: string, extra: Record<string, unknown> = {}) => r.log(`mention.${result}`, { source, target, ...extra })
@@ -424,32 +462,32 @@ async function processMention(r: Receiver, { source, target }: Job) {
     if (!(e instanceof FetchError)) throw e
     // A deleted post withdraws its mention; any other error changes nothing (RFC-11 "Delivering").
     if (e.gone) await uncount()
-    if (e.gone && await removeInboxItem(r, id)) log('removed', { reason: e.message })
+    if (e.gone && await delivery.withdraw(id)) log('removed', { reason: e.message })
     else log('invalid', { reason: e.message })
     return
   }
   const post = found.item
   if (!post) {
     if (found.complete) await uncount()
-    if (found.complete && await removeInboxItem(r, id)) log('removed', { reason: 'item not found' })
+    if (found.complete && await delivery.withdraw(id)) log('removed', { reason: 'item not found' })
     else log('invalid', { reason: 'item not found' })
     return
   }
   if (urlHost(source) == r.ownerHost) return log('ignored', { reason: "the owner's own post" })
   // A link to the target with data-feed-href makes a share, quote or link (RFC-17 "Receiving"); only without one is it a reply.
   const kind = reply ? shareKind(post.feedLinks, href => sameRef(href, target)) : undefined
-  if (kind) return processShare(r, id, kind, source, target, post, found.feed)
+  if (kind) return processShare(r, delivery, id, kind, source, target, post, found.feed)
   await uncount()
   const valid = reply ? await replyTargetsOwner(r, post, found.feed, target) : handles(handleText(post)).includes(r.ownerHost)
   if (valid == undefined) return log('invalid', { reason: 'the target could not be checked' })
   if (!valid) {
-    if (await removeInboxItem(r, id)) log('removed', { reason: 'no longer mentions the owner' })
+    if (await delivery.withdraw(id)) log('removed', { reason: 'no longer mentions the owner' })
     else log('invalid', { reason: "doesn't mention the owner" })
     return
   }
   const [author, account] = attribution(post, found.feed, found.feed.url)
   try {
-    await putInboxItem(r, inboxItem(r, id, reply ? 'reply' : 'mention', source, target, post, excerptHtml(post), author, account))
+    await delivery.deliver({ id, type: reply ? 'reply' : 'mention', source, target, post, author, account })
   } catch (e) {
     if (!(e instanceof InboxFull)) throw e
     return log('refused', { reason: e.message })
@@ -461,19 +499,20 @@ async function processMention(r: Receiver, { source, target }: Job) {
  * A share, quote or link of the owner's post `target` (RFC-17 "Receiving"): counted in the post's `_shares`, and
  * delivered to the inbox with its kind as type, unless the post takes no more shares.
  */
-async function processShare(r: Receiver, id: string, kind: ShareKind, source: string, target: string, post: Post, feed: Feed) {
+async function processShare(r: Receiver, delivery: MentionDelivery, id: string, kind: ShareKind, source: string, target: string, post: Post,
+  feed: Feed) {
   const log = (result: string, extra: Record<string, unknown> = {}) => r.log(`mention.${result}`, { source, target, ...extra })
   const valid = await targetsOwner(r, target)
   if (valid == undefined) return log('invalid', { reason: 'the target could not be checked' })
   if (!valid) {
-    if (await removeInboxItem(r, id)) log('removed', { reason: "the target isn't the owner's" })
+    if (await delivery.withdraw(id)) log('removed', { reason: "the target isn't the owner's" })
     else log('invalid', { reason: "the target isn't the owner's" })
     return
   }
   if (await r.shares?.count(target, source, true) == 'capped') return r.log('share.capped', { source, target })
   const [author, account] = attribution(post, feed, feed.url)
   try {
-    await putInboxItem(r, inboxItem(r, id, kind, source, target, post, excerptHtml(post), author, account))
+    await delivery.deliver({ id, type: kind, source, target, post, author, account })
   } catch (e) {
     if (!(e instanceof InboxFull)) throw e
     return log('refused', { reason: e.message })
@@ -505,7 +544,7 @@ async function targetsOwner(r: Receiver, target: string, answers = (_: Post) => 
   if (!t.item) return t.complete ? false : undefined
   if (!answers(t.item)) return false
   const [url] = splitRef(target)
-  if (urlHost(url) == r.ownerHost || r.feeds.ownerPath(url) != undefined) return true
+  if (urlHost(url) == r.ownerHost || r.feeds.ownerPath(url) != undefined || await r.ownsFeed?.(t.feed)) return true
   // Republished for the owner: the item carries the owner's account, in a feed with submissions.
   if (accountHost(t.item.account) != r.ownerHost) return false
   try {

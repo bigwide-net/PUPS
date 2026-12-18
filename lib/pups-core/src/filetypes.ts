@@ -1,6 +1,6 @@
 import { HttpError } from './http'
 
-interface FileType {
+export interface FileType {
   /** The type the file is always served with. */
   served: string
   /** Upload Content-Types accepted for the extension. */
@@ -55,6 +55,18 @@ export function fileType(path: string): FileType | undefined {
 
 /** The Content-Type a file is served with. */
 export const servedType = (t: FileType) => t.text ? `${t.served}; charset=utf-8` : t.served
+
+/**
+ * The headers that make sure an uploaded file is always treated as data (RFC-6 "Serving files"): the type of its
+ * extension, no sniffing, and a sandbox, so that script in an SVG or XML file can't run with the site's origin.
+ * Servers add their caching headers.
+ */
+export const dataHeaders = (contentType: string) => ({
+  'Content-Type': contentType,
+  'X-Content-Type-Options': 'nosniff',
+  'Content-Security-Policy': 'sandbox',
+  'Accept-Ranges': 'bytes',
+})
 
 /** Checks the extension and the upload's Content-Type. Throws 415. */
 export function checkUploadType(path: string, contentType: string | null): FileType {

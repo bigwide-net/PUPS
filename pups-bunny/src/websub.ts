@@ -3,7 +3,7 @@ import {
   MAX_PER_HOST, MAX_SUBSCRIBERS, pingAll, rewriteKeptFeed, type Subscription, verifyIntent, type WebSubSettings, webSubSettings,
 } from 'pups-feeds'
 import type { WebSubView } from 'pups-ui'
-import { b64url, hashToken, sha256, timingSafeEqual } from './crypto'
+import { b64url, hashToken, sha256, timingSafeEqual } from 'pups-core'
 import { keyOf } from './files'
 import { feedErrors, feedHost, withFeedLock, writeCommitted } from './feeds'
 import { readLimited } from './http'

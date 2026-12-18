@@ -1,7 +1,7 @@
 import {
-  generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
-} from '@simplewebauthn/server'
-import { b64url, fromB64url, hashToken, randomToken, sign, verify, verifyPassword } from './crypto'
+  authenticationOptions, CHALLENGE_TTL, type ChallengeStore, hashToken, parsePasskeyResponse, type RelyingParty, randomToken,
+  registrationOptions, sign, verify, verifyAssertion, verifyPassword, verifyRegistration,
+} from 'pups-core'
 import { type Env, type Settings, store } from './settings'
 import type { Passkey } from './store'
 
@@ -12,68 +12,34 @@ import type { Passkey } from './store'
  * change needs a fresh credential.
  */
 
-const CHALLENGE_TTL = 10 * 60_000
 const PASSKEY_ONLY = 'Confirm with your passkey. The password works only while you have no passkey.'
 const SESSION_COOKIE = '__Host-pups_session'
+
+/** The passkeys belong to the owner's domain; the ceremonies run on the pages at the issuer. */
+const relyingParty = (s: Settings): RelyingParty => ({ id: s.rpId, name: `PUPS ${s.ownerHost}`, origin: s.issuer })
+
+/** WebAuthn challenges: random tokens, stored in the Durable Object until they are used or expire. */
+const challenges = (env: Env): ChallengeStore => ({
+  async issue(purpose) {
+    const challenge = randomToken()
+    await store(env).addChallenge(challenge, purpose, CHALLENGE_TTL)
+    return challenge
+  },
+  take: (challenge, purpose) => store(env).takeChallenge(challenge, purpose),
+})
 
 /** Request options for a passkey assertion, or undefined if the owner has no passkey. */
 export async function passkeyGetOptions(s: Settings, env: Env): Promise<object | undefined> {
   const owner = await store(env).owner()
-  if (!owner?.passkeys.length) return
-  const options = await generateAuthenticationOptions({
-    rpID: s.rpId,
-    userVerification: 'required',
-    allowCredentials: owner.passkeys.map(p => ({ id: p.id, transports: p.transports as any })),
-    timeout: 120_000,
-  })
-  await store(env).addChallenge(options.challenge, 'auth', CHALLENGE_TTL)
-  return options
+  return authenticationOptions(relyingParty(s), owner?.passkeys ?? [], challenges(env))
 }
 
-export async function passkeyCreateOptions(s: Settings, env: Env, existing: Passkey[] = []): Promise<object> {
-  const options = await generateRegistrationOptions({
-    rpName: `PUPS ${s.ownerHost}`,
-    rpID: s.rpId,
-    userName: s.ownerHost,
-    userDisplayName: s.ownerHost,
-    attestationType: 'none',
-    authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
-    excludeCredentials: existing.map(p => ({ id: p.id, transports: p.transports })),
-    timeout: 300_000,
-  })
-  await store(env).addChallenge(options.challenge, 'register', CHALLENGE_TTL)
-  return options
-}
-
-const challengeOf = (response: any): string | undefined => {
-  try {
-    return JSON.parse(new TextDecoder().decode(fromB64url(response.response.clientDataJSON))).challenge
-  } catch {
-    return
-  }
-}
+export const passkeyCreateOptions = (s: Settings, env: Env, existing: Passkey[] = []): Promise<object> =>
+  registrationOptions(relyingParty(s), { name: s.ownerHost, displayName: s.ownerHost }, existing, challenges(env))
 
 /** Verifies a passkey registration from the setup page. Returns the new passkey or an error. */
-export async function verifyPasskeyRegistration(json: string, s: Settings, env: Env): Promise<Passkey | string> {
-  let response: any
-  try {
-    response = JSON.parse(json)
-  } catch {
-    return 'Invalid passkey registration'
-  }
-  const challenge = challengeOf(response)
-  if (!challenge || !await store(env).takeChallenge(challenge, 'register')) return 'The passkey registration expired; try again'
-  try {
-    const v = await verifyRegistrationResponse({
-      response, expectedChallenge: challenge, expectedOrigin: s.issuer, expectedRPID: s.rpId, requireUserVerification: true,
-    })
-    if (!v.verified) return 'The passkey registration could not be verified'
-    const c = v.registrationInfo.credential
-    return { id: c.id, publicKey: b64url(c.publicKey), counter: c.counter, transports: c.transports ?? [] }
-  } catch (e) {
-    return `The passkey registration could not be verified: ${(e as Error).message}`
-  }
-}
+export const verifyPasskeyRegistration = (json: string, s: Settings, env: Env): Promise<Passkey | string> =>
+  verifyRegistration(json, relyingParty(s), challenges(env))
 
 /**
  * Verifies a fresh owner credential from a form: a passkey assertion (field `passkey`) or
@@ -92,25 +58,12 @@ export async function verifyCredential(form: FormData, s: Settings, env: Env): P
   const password = form.get('password')
   let ok = false
   if (typeof passkey == 'string' && passkey) {
-    let response: any
-    try {
-      response = JSON.parse(passkey)
-    } catch {
-      return 'Invalid passkey response'
-    }
-    const challenge = challengeOf(response)
-    const p = owner.passkeys.find(p => p.id == response.id)
-    if (challenge && p && await db.takeChallenge(challenge, 'auth')) {
-      try {
-        const v = await verifyAuthenticationResponse({
-          response, expectedChallenge: challenge, expectedOrigin: s.issuer, expectedRPID: s.rpId, requireUserVerification: true,
-          credential: { id: p.id, publicKey: fromB64url(p.publicKey), counter: p.counter, transports: p.transports as any },
-        })
-        if (v.verified) {
-          ok = true
-          await db.updatePasskeyCounter(p.id, v.authenticationInfo.newCounter)
-        }
-      } catch {}
+    const response = parsePasskeyResponse(passkey)
+    if (!response) return 'Invalid passkey response'
+    const v = await verifyAssertion(response, relyingParty(s), owner.passkeys, challenges(env))
+    if (v) {
+      ok = true
+      await db.updatePasskeyCounter(v.passkey.id, v.counter)
     }
   } else if (typeof password == 'string' && password) {
     if (owner.passkeys.length) return PASSKEY_ONLY

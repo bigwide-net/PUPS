@@ -1,7 +1,7 @@
 import { isFeedPath } from 'pups-feeds'
 import { feedLinks } from './websub'
 import { feedOf, isKeptPut, postItemEndpoint, putKept, refuseKeptFileWrite, withFeedLock } from './feeds'
-import { checkUploadType, checkUtf8, fileType, servedType } from './filetypes'
+import { checkUploadType, checkUtf8, dataHeaders, fileType, servedType } from 'pups-core'
 import { header, HttpError, LIMITS, methodNotAllowed, readLimited, readQuery } from './http'
 import { canReadPrivate, covers, isPrivate, parsePath, servable, writePrefixes } from './paths'
 import { type Env, type Settings, store } from './settings'
@@ -166,12 +166,9 @@ export async function postEndpoint(req: Request, s: Settings, env: Env): Promise
  * for a fresh read (Vary; Bunny's pull zone ignores it, see README, "Fresh reads").
  */
 export const fileHeaders = (contentType: string, fresh = false) => ({
-  'Content-Type': contentType,
-  'X-Content-Type-Options': 'nosniff',
-  'Content-Security-Policy': 'sandbox',
+  ...dataHeaders(contentType),
   'Cache-Control': fresh ? 'private, no-store' : 'no-cache',
   Vary: 'Authorization',
-  'Accept-Ranges': 'bytes',
 })
 
 /** A single byte range (`bytes=a-b`, `bytes=a-`, `bytes=-n`) within `size`; null if unsatisfiable, undefined to send everything. */

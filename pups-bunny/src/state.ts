@@ -2,7 +2,7 @@ import { type Job, STATUS_KEEP_MS, type Status } from 'pups-inbox'
 import {
   IDENTITY_LOG_MS, IDENTITY_TOKENS_PER_MINUTE, type IdentityLogEntry, type IdentityUse, identityUses, newSigningKey, type SigningKey,
 } from 'pups-ui'
-import { hashToken, randomToken } from './crypto'
+import { hashToken, type Passkey, randomToken } from 'pups-core'
 import type { Files } from './storage'
 
 /**
@@ -57,12 +57,7 @@ const IDENTITY_LOG_MAX = 10_000
 /** Opportunistic cleanup deletes at most this many files per run (subrequest budget). */
 const CLEANUP_MAX_DELETES = 10
 
-export interface Passkey {
-  id: string
-  publicKey: string
-  counter: number
-  transports: string[]
-}
+export type { Passkey }
 
 export interface Owner {
   passwordHash: string | null

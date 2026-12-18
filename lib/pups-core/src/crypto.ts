@@ -16,7 +16,7 @@ export function fromB64url(s: string): Uint8Array<ArrayBuffer> {
 export const randomToken = (bytes = 32) => b64url(crypto.getRandomValues(new Uint8Array(bytes)))
 
 export const sha256 = async (s: string | Uint8Array) =>
-  new Uint8Array(await crypto.subtle.digest('SHA-256', typeof s == 'string' ? enc.encode(s) : s))
+  new Uint8Array(await crypto.subtle.digest('SHA-256', typeof s == 'string' ? enc.encode(s) : s as Uint8Array<ArrayBuffer>))
 
 /** Tokens are stored only as SHA-256 hashes. */
 export const hashToken = async (token: string) => b64url(await sha256(token))
@@ -24,10 +24,12 @@ export const hashToken = async (token: string) => b64url(await sha256(token))
 /** The PKCE S256 transformation. */
 export const s256 = async (verifier: string) => b64url(await sha256(verifier))
 
+/** Constant-time comparison (crypto.subtle.timingSafeEqual is a Workers extension). */
 export function timingSafeEqual(a: string, b: string): boolean {
   const x = enc.encode(a), y = enc.encode(b)
-  if (x.byteLength != y.byteLength) return false
-  return crypto.subtle.timingSafeEqual(x, y)
+  let diff = x.byteLength ^ y.byteLength
+  for (let i = 0; i < x.byteLength; i++) diff |= x[i] ^ y[i % (y.byteLength || 1)]
+  return !diff
 }
 
 const hmacKey = (secret: string) =>
@@ -55,10 +57,10 @@ export async function verify<T extends { exp: number }>(token: string | null | u
   }
 }
 
-// Workers allow at most 100,000 PBKDF2 iterations.
+// Workers allow at most 100,000 PBKDF2 iterations. Bunny uses the same, so password hashes can move between both.
 const PBKDF2_ITERATIONS = 100000
 
-async function pbkdf2(password: string, salt: Uint8Array, iterations: number) {
+async function pbkdf2(password: string, salt: Uint8Array<ArrayBuffer>, iterations: number) {
   const key = await crypto.subtle.importKey('raw', enc.encode(password.normalize('NFC')), 'PBKDF2', false, ['deriveBits'])
   return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256))
 }

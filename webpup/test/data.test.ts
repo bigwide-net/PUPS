@@ -1,4 +1,4 @@
-import { archivesOf, archiveUrl, feedNameOf, findItem, LEGACY_PAGES_REL, loadMarkdown, loadSite, MD_ACCEPT, PAGES_REL, type SiteFeed } from '../src/data';
+import { archivesOf, archiveUrl, feedNameOf, findItem, LEGACY_PAGES_REL, loadMarkdown, loadSite, MAX_LINKS, MD_ACCEPT, PAGES_REL, PROFILE_LINK_REL, profileLinksOf, WEB_LINK_REL, type SiteFeed } from '../src/data';
 import { feedTitle } from '../src/posts';
 
 const O = 'https://tim.example';
@@ -83,6 +83,43 @@ describe('findItem', () => {
         const f: SiteFeed = {url: `${O}/feed.json`, json: {version: 'https://jsonfeed.org/version/1.1', items: [item(5), {id: 'x', content_text: 'no index'}]}};
         expect((await findItem(f, 5))?.id).toBe('p5');
         expect(await findItem(f, 4)).toBeUndefined();
+    });
+});
+
+describe('named links (RFC-15)', () => {
+    const web = (href: unknown, titles?: Record<string, string>) => ({rel: WEB_LINK_REL, href, titles}) as any;
+    const profile = (href: unknown, titles?: Record<string, string>) => ({rel: PROFILE_LINK_REL, href, titles}) as any;
+
+    it('reads web and profile links in one list, in their order, labels in the site\'s language', () => {
+        expect(profileLinksOf({links: [
+            web('https://shop.example.com/', {default: 'My shop', de: 'Mein Laden'}),
+            {rel: 'https://bigwide.net/ns/feed', href: `${O}/feed.json`},
+            profile('https://TwoWaves.example/', {default: 'Editor at'}),
+            web('http://old.example.com/cv.html'),
+            profile('https://club.example.org'),
+        ]}, 'de')).toEqual([
+            {kind: 'web', url: 'https://shop.example.com/', label: 'Mein Laden'},
+            {kind: 'profile', domain: 'twowaves.example', label: 'Editor at'},
+            {kind: 'web', url: 'http://old.example.com/cv.html'},
+            {kind: 'profile', domain: 'club.example.org'},
+        ]);
+    });
+
+    it('skips links it can\'t show, duplicates, and those past MAX_LINKS', () => {
+        expect(profileLinksOf({links: [
+            web('javascript:alert(1)'), web('/cv.html'), web(42),
+            profile('example.com'), profile('http://example.com/'), profile('https://example.com/page'), profile('https://example.com:8443/'),
+            web('https://a.example/'), web('https://a.example/'), profile('https://a.example/'), profile('https://a.example'),
+        ]})).toEqual([{kind: 'web', url: 'https://a.example/'}, {kind: 'profile', domain: 'a.example'}]);
+        expect(profileLinksOf(undefined)).toEqual([]);
+        expect(profileLinksOf({links: Array.from({length: MAX_LINKS + 3}, (_, i) => web(`https://e.example/${i}`))})).toHaveLength(MAX_LINKS);
+    });
+
+    it('come with the site', async () => {
+        mockFetch({'/.well-known/host-meta.json': JSON.stringify({links: [web('https://shop.example.com/', {default: 'Shop'})]}), '/feed.json': feed('Notes')});
+        expect((await loadSite(O)).links).toEqual([{kind: 'web', url: 'https://shop.example.com/', label: 'Shop'}]);
+        mockFetch({'/feed.json': feed('Notes')});
+        expect((await loadSite(O)).links).toBeUndefined();
     });
 });
 

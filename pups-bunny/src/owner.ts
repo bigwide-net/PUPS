@@ -7,7 +7,7 @@ import {
   createSession, endSession, pageSession, passkeyCreateOptions, passkeyGetOptions, session, verifyCredential, verifyPasskeyRegistration,
   withPageSession,
 } from './auth'
-import { hashPassword, hashToken, randomToken, sign, timingSafeEqual, verify } from './crypto'
+import { hashPassword, hashToken, randomToken, sign, timingSafeEqual, verify } from 'pups-core'
 import { keyOf } from './files'
 import { modifyHostMeta, onGrantRevoked, readHostMeta, setPostUrlTemplate } from './hostmeta'
 import { readForm } from './http'

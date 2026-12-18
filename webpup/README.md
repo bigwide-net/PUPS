@@ -148,6 +148,9 @@ All from the site's own origin, in parallel:
 - The **pages**: links with `rel` `https://bigwide.net/ns/pages` to Markdown files on this
   site. See [Pages and footer](#pages-and-footer). Links with the former `rel`
   `https://bigwide.net/ns/webpup-pages` count as well, until a later version.
+- The **links** ([RFC-15](https://github.com/bigwide-net/RFCs/blob/main/RFC-15-Site-Profiles.md#links)),
+  shown below the summary, at most 20: `https://bigwide.net/ns/web-link` links with their label as
+  text, and `https://bigwide.net/ns/profile-link` links as `Label: domain`, linking `https://<domain>/`.
 - The **footer**: the Markdown file of the property `https://bigwide.net/ns/webpup-footer`.
 - The **home page**, if `webpup-config.json` or a page link names one (see [Home page](#home-page)).
 - Markdown files are asked for with `Accept: text/markdown, text/plain;q=0.9`: a server that serves

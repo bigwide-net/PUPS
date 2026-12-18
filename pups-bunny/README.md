@@ -167,7 +167,7 @@ These are undocumented by Bunny. Check them on the first deployment:
 
 ## Development
 
-The owner pages (HTML, `owner.css`, `owner.js`), the sanitizer and webpup come from [pups-ui](../lib/pups-ui), the receiver from [pups-inbox](../lib/pups-inbox) and kept feeds from [pups-feeds](../lib/pups-feeds): local dependencies (`file:../lib/pups-ui`, …) in the same repository.
+The owner pages (HTML, `owner.css`, `owner.js`), the sanitizer and webpup come from [pups-ui](../lib/pups-ui), the receiver from [pups-inbox](../lib/pups-inbox), kept feeds from [pups-feeds](../lib/pups-feeds), and tokens, passwords, passkeys and the file-type allowlist from [pups-core](../lib/pups-core): local dependencies (`file:../lib/pups-ui`, …) in the same repository.
 
 ```
 npm install

@@ -25,6 +25,16 @@ export const HOMEPAGE_PROP = 'https://bigwide.net/ns/webpup-homepage';
  *  "personal" or "optional". Visitors can read only public and optional feeds. */
 export const ACCESS_PROP = 'https://bigwide.net/ns/access';
 const NS = 'https://bigwide.net/ns/';
+/** The named links of RFC-15 ("Links"), shown below the summary: a web page, or another domain's profile. */
+export const WEB_LINK_REL = 'https://bigwide.net/ns/web-link';
+export const PROFILE_LINK_REL = 'https://bigwide.net/ns/profile-link';
+/** At most this many links are shown. */
+export const MAX_LINKS = 20;
+
+/** A named link (RFC-15): a web page (`url`), or the profile of another domain (`domain`). */
+export type ProfileLink =
+    | {kind: 'web', url: string, label?: string}
+    | {kind: 'profile', domain: string, label?: string};
 
 /** The host-meta.json properties webpup uses (RFC-6, The list of well-known paths). */
 export interface SiteProps {
@@ -95,6 +105,8 @@ export interface Site {
     contact?: Contact;
     /** In the order of host-meta.json. */
     pages: SitePage[];
+    /** The named links below the summary (RFC-15), in the order of host-meta.json; undefined without any. */
+    links?: ProfileLink[];
     /** The Markdown home page, shown at / instead of the main feed: webpup-config.json's homepage,
      *  else the page marked with HOMEPAGE_PROP. One of `pages` if it is registered. */
     home?: SitePage;
@@ -243,6 +255,41 @@ interface HostMeta {
 function isPublicFeed(link: HostMetaLink): boolean {
     const access = link.properties && typeof link.properties == 'object' ? link.properties[ACCESS_PROP] : undefined;
     return access == undefined || access == 'public' || access == 'optional';
+}
+
+/** The domain of a profile link's href: an https origin, without path (but '/'), port, query or fragment. */
+function profileLinkDomain(href: string): string | undefined {
+    if (!/^https:\/\//i.test(href))
+        return undefined;
+    try {
+        const u = new URL(href);
+        return u.pathname == '/' && !u.search && !u.hash && !u.port && !u.username && !u.password ? u.hostname.toLowerCase().replace(/\.$/, '') : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/** The named links of host-meta.json (RFC-15 "Links"): web links with an http(s) URL and profile links with an
+ *  https origin, in one list in their order, each once, at most MAX_LINKS. */
+export function profileLinksOf(hostMeta: HostMeta | undefined, language?: string): ProfileLink[] {
+    const seen = new Set<string>();
+    const links: ProfileLink[] = [];
+    for (const l of Array.isArray(hostMeta?.links) ? hostMeta!.links : []) {
+        if (links.length >= MAX_LINKS)
+            break;
+        if ((l?.rel != WEB_LINK_REL && l?.rel != PROFILE_LINK_REL) || typeof l.href != 'string')
+            continue;
+        const href = l.href.trim();
+        const web = l.rel == WEB_LINK_REL;
+        const target = web ? (/^https?:\/\/[^\s/]+\S*$/i.test(href) ? href : undefined) : profileLinkDomain(href);
+        const key = `${web ? 'web' : 'profile'} ${target}`;
+        if (!target || seen.has(key))
+            continue;
+        seen.add(key);
+        const label = titleOfLink(l, language);
+        links.push(web ? {kind: 'web', url: target, ...label && {label}} : {kind: 'profile', domain: target, ...label && {label}});
+    }
+    return links;
 }
 
 /** An http(s) URL of this site, without its #fragment; undefined for anything else. */
@@ -413,6 +460,7 @@ export async function loadSite(origin = location.origin): Promise<Site> {
     const about = aboutText != undefined ? parseAbout(aboutText) : undefined;
     const [{pages, home: marked}, footerText] = await Promise.all([pagesLoading, footerLoading]);
     const home = await homeOf(configured, pages, marked);
+    const links = profileLinksOf(hostMeta, props.language);
     return {
         origin,
         host: new URL(origin).host,
@@ -420,6 +468,7 @@ export async function loadSite(origin = location.origin): Promise<Site> {
         props,
         feeds,
         pages,
+        ...links.length && {links},
         ...home && {home},
         footer: props.footer && footerText != undefined ? {url: props.footer, markdown: footerText} : undefined,
         about,

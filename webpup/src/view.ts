@@ -1,4 +1,4 @@
-// The page: the profile header (banner, avatar, name, summary, Follow), the tabs (the feeds, the
+// The page: the profile header (banner, avatar, name, summary, links, Follow), the tabs (the feeds, the
 // SocialSpec files that exist and the pages), the current tab's panel, and the footer (the site's
 // footer Markdown, the feeds). Like sodir.org's profile
 // (lib/socialspec/src/view.ts), but every tab is a page with its own URL, and Posts is a full reader.
@@ -9,7 +9,7 @@ import { renderMarkdown } from '@lib/postviewer/src/markdown';
 import { icon, type IconName } from '@lib/socialspec/src/icons';
 import type { FollowEntry } from '@lib/socialspec/src/opml';
 import { preferredEmail, type Contact, type ContactEntry } from '@lib/socialspec/src/vcard';
-import { feedOfRoute, headingOf, loadMarkdown, type MarkdownFile, type Site, type SiteFeed } from './data';
+import { feedOfRoute, headingOf, loadMarkdown, type MarkdownFile, type ProfileLink, type Site, type SiteFeed } from './data';
 import { followButton } from './follow';
 import { archivePanel, feedRoute, feedTitle, latestPanel, postPanel, type PostContext } from './posts';
 import { href, isMarkdownPath, type InfoPage, type Route } from './router';
@@ -94,6 +94,20 @@ function tabBar(s: Site, current: Route): HTMLElement {
 
 /* ---------- Header ---------- */
 
+/** "shop.example.com/cv" for https://shop.example.com/cv: a web link's text without a label. */
+const shortUrl = (url: string) => url.replace(/^https?:\/\//i, '').replace(/\/$/, '');
+
+/** The named links below the summary (RFC-15), ul.wp-links: a web link's label is its text, a profile link's
+ *  label stands in front of the domain ("Editor at: twowaves.example"). webpup shows one site only, so a
+ *  profile link opens the domain itself, like the rows of the Following tab. */
+const profileLinks = (links: ProfileLink[]) =>
+    newHtml('ul', {class: 'wp-links'}, links.map(l => l.kind == 'web'
+        ? newHtml('li', {class: 'wp-link wp-link-web'}, external(l.url, {}, l.label ?? shortUrl(l.url)))
+        : newHtml('li', {class: 'wp-link wp-link-profile'}, [
+            ...l.label ? [newHtml('span', {class: 'wp-link-label'}, `${l.label}: `)] : [],
+            external(`https://${l.domain}/`, {}, l.domain),
+        ])));
+
 // Web and email links open in a new tab (webmail opens there); tel: and the like in place.
 const iconLink = (url: string, label: string, name: IconName, cls = 'wp-icon-btn') =>
     newHtml('a', {href: url, class: cls, 'aria-label': label, title: label, ...(/^(https?|mailto):/i.test(url) && {target: '_blank', rel: 'noopener'})}, icon(name, 18));
@@ -125,6 +139,8 @@ function header(s: Site, feed: SiteFeed | undefined): HTMLElement {
     const summary = siteSummary(s);
     if (summary)
         addHtml(id, 'p', {class: 'wp-summary'}, summary);
+    if (s.links?.length)
+        id.appendChild(profileLinks(s.links));
     return top;
 }
 

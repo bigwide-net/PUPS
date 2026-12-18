@@ -1,7 +1,7 @@
-import { hashToken } from './crypto'
+import { hashToken } from 'pups-core'
 import { feedLinks } from './websub'
 import { feedOf, isKeptPut, postItemEndpoint, putKept, refuseKeptFileWrite, withFeedLock } from './feeds'
-import { checkUploadType, checkUtf8, fileType, servedType } from './filetypes'
+import { checkUploadType, checkUtf8, dataHeaders, fileType, servedType } from 'pups-core'
 import { header, HttpError, LIMITS, methodNotAllowed, readLimited, readQuery } from './http'
 import { covers, isPrivate, parsePath, readPrefixes, writePrefixes } from './paths'
 import { type Env, type Settings, store } from './settings'
@@ -156,13 +156,7 @@ export async function postEndpoint(req: Request, s: Settings, env: Env): Promise
 }
 
 /** Headers on every uploaded file: they make sure an upload is always treated as data. */
-export const fileHeaders = (contentType: string) => ({
-  'Content-Type': contentType,
-  'X-Content-Type-Options': 'nosniff',
-  'Content-Security-Policy': 'sandbox',
-  'Cache-Control': 'no-cache',
-  'Accept-Ranges': 'bytes',
-})
+export const fileHeaders = (contentType: string) => ({ ...dataHeaders(contentType), 'Cache-Control': 'no-cache' })
 
 /** Is a percent-encoded path (starting with `/`) a valid path in a private area? */
 export function isPrivateRaw(rawPath: string, s: Settings) {

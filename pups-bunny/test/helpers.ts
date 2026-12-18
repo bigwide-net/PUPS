@@ -1,5 +1,5 @@
 import { expect } from 'vitest'
-import { randomToken, s256 } from '../src/crypto'
+import { randomToken, s256 } from 'pups-core'
 import { handle } from '../src/index'
 import { type Env, envFrom, store } from '../src/settings'
 import { ACCESS_KEY, cimdFetches, clientDocs, installFetch, STORAGE_HOST, ZONE } from './fakes'

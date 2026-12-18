@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ClientError, onClientHost, parseClientId, redirectUriAllowed, validateMetadata } from '../src/cimd'
-import { fileType } from '../src/filetypes'
+import { fileType } from 'pups-core'
 import { covers, isPrivate, parsePath, parseScope, parseScopes, pathFromPublicUrl, publicUrl } from '../src/paths'
 import { parseWellKnown, settings } from '../src/settings'
 

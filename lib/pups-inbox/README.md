@@ -35,6 +35,8 @@ The package does no I/O of its own. A server passes in a `Receiver` (`src/receiv
 | `commentFeeds?: CommentFeeds` | The comment feeds of the owner's kept feeds, usually pups-feeds' `commentFeeds()` with the server's lock and writes. Without it, comments are never published. |
 | `queue: JobQueue` | The webmentions waiting to be checked, and the mentions waiting to be sent: get, put, delete, count by key prefix, the oldest (by `receivedAt`, or by the time of writing). |
 | `statuses: StatusStore` | The comment status pages, with their expiry; also the remembered mention endpoints of other domains (`d-…`). |
+| `delivery?: MentionDelivery` | Where verified mentions, replies, shares, quotes and links go: `deliver(mention)` and `withdraw(id)` when one no longer verifies. Default: `inboxDelivery(r)`, the inbox. A server without an inbox, such as one that forwards mentions, passes its own. Comments always go into the inbox. |
+| `ownsFeed?(feed)` | Whether a feed on another host is the owner's, e.g. because the owner's `host-meta.json` lists it (RFC-15). Replies to its items then count as replies to the owner. Feeds on the owner's host and those in `ownerPath` always count. |
 | the rest | The owner's origin and host, the switches, `inboxKey(secret)`, a clock, a logger. |
 
 Then route requests to `mentionEndpoint`, `commentEndpoint`, `commentStatusEndpoint`, `inboxActionEndpoint` and `dismissPage`, and run `processQueue(r, { maxJobs })` after the response, also after *Publish Comment* and *Reject Comment*, which queue mentions. `inboxSummary(r)` gives the numbers for the apps and comments pages, `moderationView` and `saveModeration` show and save the settings of auto-moderation.

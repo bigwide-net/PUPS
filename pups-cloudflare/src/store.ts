@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import { pingAll, type Subscription } from 'pups-feeds'
 import { IDENTITY_LOG_MS, IDENTITY_TOKENS_PER_MINUTE, type IdentityUse, type SigningKey } from 'pups-ui'
-import { randomToken } from './crypto'
+import { randomToken } from 'pups-core'
 import type { Env } from './settings'
 
 /**
@@ -24,12 +24,8 @@ const LOGIN_FREE_FAILURES = 5
 /** Pings per alarm: an alarm may make at most 50 subrequests on the free plan. */
 export const WEBSUB_BATCH = 40
 
-export interface Passkey {
-  id: string
-  publicKey: string
-  counter: number
-  transports: string[]
-}
+import type { Passkey } from 'pups-core'
+export type { Passkey }
 
 export interface Grant {
   id: string

@@ -151,6 +151,9 @@ body:not([data-state="loading"]) .wp-loading { display: none; }
 .wp-handle { margin: 0; font-family: var(--wp-ui-font); font-size: 15px; color: var(--wp-muted); overflow-wrap: anywhere; }
 .wp-owner { color: var(--wp-text-2); font-weight: 600; }
 .wp-summary { margin: 8px 0 0; font-size: 19px; line-height: 1.45; color: var(--wp-text-2); }
+.wp-links { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 16px; line-height: 1.45; }
+.wp-link { overflow-wrap: anywhere; }
+.wp-link-label { color: var(--wp-text-2); }
 
 /* Follow split button: "Follow" and the chevron menu (feed URL, "Choose a reader…"). */
 .wp-follow { position: relative; display: flex; -webkit-user-select: none; user-select: none; }

@@ -1,7 +1,7 @@
 import {
-  generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
-} from '@simplewebauthn/server'
-import { b64url, fromB64url, hashToken, randomToken, sign, verify, verifyPassword } from './crypto'
+  authenticationOptions, CHALLENGE_TTL, type ChallengePurpose, type ChallengeStore, hashToken, parsePasskeyResponse, type RelyingParty, randomToken,
+  registrationOptions, sign, verify, verifyAssertion, verifyPassword, verifyRegistration,
+} from 'pups-core'
 import { type Env, type Settings, store } from './settings'
 import type { Passkey } from './state'
 
@@ -12,98 +12,45 @@ import type { Passkey } from './state'
  * change needs a fresh credential.
  */
 
-const CHALLENGE_TTL = 10 * 60_000
 const PASSKEY_ONLY = 'Confirm with your passkey. The password works only while you have no passkey.'
 const SESSION_COOKIE = '__Host-pups_session'
 
+/** The passkeys belong to the owner's domain; the ceremonies run on the pages at the issuer. */
+const relyingParty = (s: Settings): RelyingParty => ({ id: s.rpId, name: `PUPS ${s.ownerHost}`, origin: s.issuer })
+
 /**
  * WebAuthn challenges are signed values, not stored rows: `{t, purpose, nonce, exp}` signed
- * with the server secret. A challenge is single-use through its nonce (takeChallenge).
+ * with the server secret. A challenge is single-use through its nonce.
  */
 interface Challenge {
   t: 'webauthn'
-  purpose: 'auth' | 'register'
+  purpose: ChallengePurpose
   nonce: string
   exp: number
 }
 
-const newChallenge = async (purpose: Challenge['purpose'], env: Env) =>
-  sign({ t: 'webauthn', purpose, nonce: randomToken(16), exp: Date.now() + CHALLENGE_TTL } satisfies Challenge, await store(env).secret())
-
-/**
- * Consumes a challenge from clientDataJSON (base64url of our signed string). True if we
- * issued it for this purpose, it hasn't expired, and it wasn't used before.
- */
-async function takeChallenge(challenge: string, purpose: Challenge['purpose'], env: Env): Promise<boolean> {
-  let signed: string
-  try {
-    signed = new TextDecoder('utf-8', { fatal: true }).decode(fromB64url(challenge))
-  } catch {
-    return false
-  }
-  const db = store(env)
-  const c = await verify<Challenge>(signed, await db.secret())
-  return c?.t == 'webauthn' && c.purpose == purpose && await db.useNonce(c.nonce, CHALLENGE_TTL)
-}
+const challenges = (env: Env): ChallengeStore => ({
+  issue: async purpose =>
+    sign({ t: 'webauthn', purpose, nonce: randomToken(16), exp: Date.now() + CHALLENGE_TTL } satisfies Challenge, await store(env).secret()),
+  async take(challenge, purpose) {
+    const db = store(env)
+    const c = await verify<Challenge>(challenge, await db.secret())
+    return c?.t == 'webauthn' && c.purpose == purpose && await db.useNonce(c.nonce, CHALLENGE_TTL)
+  },
+})
 
 /** Request options for a passkey assertion, or undefined if the owner has no passkey. */
 export async function passkeyGetOptions(s: Settings, env: Env): Promise<object | undefined> {
   const owner = await store(env).owner()
-  if (!owner?.passkeys.length) return
-  const options = await generateAuthenticationOptions({
-    rpID: s.rpId,
-    userVerification: 'required',
-    allowCredentials: owner.passkeys.map(p => ({ id: p.id, transports: p.transports as any })),
-    timeout: 120_000,
-    challenge: await newChallenge('auth', env),
-  })
-  return options
+  return authenticationOptions(relyingParty(s), owner?.passkeys ?? [], challenges(env))
 }
 
-export async function passkeyCreateOptions(s: Settings, env: Env, existing: Passkey[] = []): Promise<object> {
-  const options = await generateRegistrationOptions({
-    rpName: `PUPS ${s.ownerHost}`,
-    rpID: s.rpId,
-    userName: s.ownerHost,
-    userDisplayName: s.ownerHost,
-    attestationType: 'none',
-    authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
-    excludeCredentials: existing.map(p => ({ id: p.id, transports: p.transports as any })),
-    timeout: 300_000,
-    challenge: await newChallenge('register', env),
-  })
-  return options
-}
-
-const challengeOf = (response: any): string | undefined => {
-  try {
-    return JSON.parse(new TextDecoder().decode(fromB64url(response.response.clientDataJSON))).challenge
-  } catch {
-    return
-  }
-}
+export const passkeyCreateOptions = (s: Settings, env: Env, existing: Passkey[] = []): Promise<object> =>
+  registrationOptions(relyingParty(s), { name: s.ownerHost, displayName: s.ownerHost }, existing, challenges(env))
 
 /** Verifies a passkey registration from the setup page. Returns the new passkey or an error. */
-export async function verifyPasskeyRegistration(json: string, s: Settings, env: Env): Promise<Passkey | string> {
-  let response: any
-  try {
-    response = JSON.parse(json)
-  } catch {
-    return 'Invalid passkey registration'
-  }
-  const challenge = challengeOf(response)
-  if (!challenge || !await takeChallenge(challenge, 'register', env)) return 'The passkey registration expired; try again'
-  try {
-    const v = await verifyRegistrationResponse({
-      response, expectedChallenge: challenge, expectedOrigin: s.issuer, expectedRPID: s.rpId, requireUserVerification: true,
-    })
-    if (!v.verified) return 'The passkey registration could not be verified'
-    const c = v.registrationInfo.credential
-    return { id: c.id, publicKey: b64url(c.publicKey), counter: c.counter, transports: c.transports ?? [] }
-  } catch (e) {
-    return `The passkey registration could not be verified: ${(e as Error).message}`
-  }
-}
+export const verifyPasskeyRegistration = (json: string, s: Settings, env: Env): Promise<Passkey | string> =>
+  verifyRegistration(json, relyingParty(s), challenges(env))
 
 /**
  * Verifies a fresh owner credential from a form: a passkey assertion (field `passkey`) or
@@ -122,25 +69,12 @@ export async function verifyCredential(form: FormData, s: Settings, env: Env): P
   const password = form.get('password')
   let ok = false
   if (typeof passkey == 'string' && passkey) {
-    let response: any
-    try {
-      response = JSON.parse(passkey)
-    } catch {
-      return 'Invalid passkey response'
-    }
-    const challenge = challengeOf(response)
-    const p = owner.passkeys.find(p => p.id == response.id)
-    if (challenge && p && await takeChallenge(challenge, 'auth', env)) {
-      try {
-        const v = await verifyAuthenticationResponse({
-          response, expectedChallenge: challenge, expectedOrigin: s.issuer, expectedRPID: s.rpId, requireUserVerification: true,
-          credential: { id: p.id, publicKey: fromB64url(p.publicKey), counter: p.counter, transports: p.transports as any },
-        })
-        if (v.verified) {
-          ok = true
-          await db.updatePasskeyCounter(p.id, v.authenticationInfo.newCounter)
-        }
-      } catch {}
+    const response = parsePasskeyResponse(passkey)
+    if (!response) return 'Invalid passkey response'
+    const v = await verifyAssertion(response, relyingParty(s), owner.passkeys, challenges(env))
+    if (v) {
+      ok = true
+      await db.updatePasskeyCounter(v.passkey.id, v.counter)
     }
   } else if (typeof password == 'string' && password) {
     if (owner.passkeys.length) return PASSKEY_ONLY

@@ -34,6 +34,22 @@ describe('view', () => {
         expect(empty.querySelector('.wp-avatar-empty')?.children.length).toBe(0);
     });
 
+    it('shows the named links below the summary: web links with their label, profile links after it', () => {
+        const {app} = render(site({props: {summary: 'Hi'}, links: [
+            {kind: 'web', url: 'https://shop.example.com/', label: 'My <b>shop</b>'},
+            {kind: 'profile', domain: 'twowaves.example', label: 'Editor at'},
+            {kind: 'web', url: 'https://tim.example/cv.html'},
+            {kind: 'profile', domain: 'club.example.org'},
+        ]}), {page: 'feed'});
+        const list = app.querySelector('.wp-id .wp-links')!;
+        expect(list.previousElementSibling?.className).toBe('wp-summary');
+        expect(Array.from(list.children).map(li => li.textContent)).toEqual(['My <b>shop</b>', 'Editor at: twowaves.example', 'tim.example/cv.html', 'club.example.org']);
+        expect(list.querySelector('b')).toBeNull();
+        expect(Array.from(list.querySelectorAll('a')).map(a => a.getAttribute('href')))
+            .toEqual(['https://shop.example.com/', 'https://twowaves.example/', 'https://tim.example/cv.html', 'https://club.example.org/']);
+        expect(render(site(), {page: 'feed'}).app.querySelector('.wp-links')).toBeNull();
+    });
+
     it('has a tab per feed and per SocialSpec file, hidden when there is only one', () => {
         const s = site({feeds: [feed(undefined, []), feed('photos', [])], about: {fields: {}, markdown: 'Hi'}});
         expect(tabsOf(s).map(t => t.label)).toEqual(['Posts', 'photos', 'About']);

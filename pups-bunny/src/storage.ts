@@ -1,4 +1,4 @@
-import { b64url, sha256 } from './crypto'
+import { b64url, sha256 } from 'pups-core'
 
 /**
  * Bunny Storage through its HTTP API (https://{host}/{zone}/{path}, header AccessKey).

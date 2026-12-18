@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { expect, vi } from 'vitest'
-import { randomToken, s256 } from '../src/crypto'
+import { randomToken, s256 } from 'pups-core'
 import worker from '../src/index'
 import { store } from '../src/settings'
 

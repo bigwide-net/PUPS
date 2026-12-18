@@ -5,7 +5,7 @@ import {
 import { commentUrl, mentionUrl } from 'pups-inbox'
 import { POST_URL_TEMPLATE_PROP } from 'pups-ui'
 import { authenticate, keyOf, requirePath, requireScope } from './files'
-import { fileType, servedType } from './filetypes'
+import { fileType, servedType } from 'pups-core'
 import { readHostMeta } from './hostmeta'
 import { HttpError, json, readLimited } from './http'
 import { pathFromPublicUrl, publicUrl } from './paths'
