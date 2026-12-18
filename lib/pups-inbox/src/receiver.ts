@@ -1,7 +1,7 @@
 import { isCleanUrlString, sanitizeText } from 'pups-ui'
 import { commentContent } from './comment-html'
 import { accountHost, handles, handleText, visibleText } from './content'
-import { type Feed, FetchError, type FeedSource, findItem, loadFeed, type Post, readLimited, replyRef, resolveUrl, sameRef, splitRef, urlHost } from './feeds'
+import { type Feed, FetchError, type FeedSource, fetchDoc, findItem, loadFeed, type Post, readLimited, replyRef, resolveUrl, sameRef, splitRef, urlHost } from './feeds'
 import { COMMENTING_ABOUT, commentItem, type CommentFeeds, isSameComment, PUBLISHING, refusal } from './comments'
 import { moderateComment, moderationActive, moderationApproves, moderationSettings, type ModerationStore } from './moderation'
 import {
@@ -63,6 +63,8 @@ export interface Job {
   target: string
   /** Comments: the id of the submission. */
   id?: string
+  /** Forwarded mentions: the forwarding domain, `https://<host>/` (RFC-11 "Forwarded mentions"). */
+  via?: string
   /** Sending: the host to notify, the deliveries tried so far, and when to try the next one. */
   host?: string
   tries?: number
@@ -114,6 +116,11 @@ export interface Receiver extends InboxContext {
    * and the feeds this server serves always count.
    */
   ownsFeed?(feed: Feed): Promise<boolean>
+  /**
+   * The hosts whose forwarded mentions the owner accepts (RFC-11 "Forwarded mentions"; on PUPS servers
+   * /pups/private/mention-senders.json). Without it, the receiver takes no forwarded mentions.
+   */
+  senders?(): Promise<string[]>
   log(event: string, data?: Record<string, unknown>): void
 }
 
@@ -128,6 +135,8 @@ export interface Mention {
   /** The author's name and socialspec account, as RFC-11 "Delivering" says to show them. */
   author?: string
   account?: string
+  /** A forwarded mention: the domain that forwarded it, `https://<host>/`, whose mention it is. */
+  via?: string
 }
 
 /** Where verified mentions go. */
@@ -138,10 +147,10 @@ export interface MentionDelivery {
   withdraw(id: string): Promise<boolean>
 }
 
-/** The default delivery: an item in the owner's inbox (RFC-12). */
+/** The default delivery: an item in the owner's inbox (RFC-12). A server without an inbox must give its own. */
 export const inboxDelivery = (r: Receiver): MentionDelivery => ({
   async deliver(m) {
-    await putInboxItem(r, inboxItem(r, m.id, m.type, m.source, m.target, m.post, excerptHtml(m.post), m.author, m.account))
+    await putInboxItem(r, inboxItem(r, m.id, m.type, m.source, m.target, m.post, excerptHtml(m.post), m.author, m.account, undefined, false, false, m.via))
   },
   withdraw: id => removeInboxItem(r, id),
 })
@@ -162,6 +171,9 @@ export async function refId(...parts: string[]): Promise<string> {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(parts.join('\n'))))
   return btoa(String.fromCharCode(...hash)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '').slice(0, 16)
 }
+
+/** Whether a value is an id made with refId(), behind a one-letter kind: `s-` comments, `m-`/`r-` other inbox items, `d-` domains. */
+export const isRefId = (id: unknown): id is string => typeof id == 'string' && /^[a-z]-[A-Za-z0-9_-]{16}$/.test(id)
 
 // --- HTTP ----------------------------------------------------------------------------------
 
@@ -203,10 +215,13 @@ export async function formFields(req: Request, max = URL_LIMIT): Promise<URLSear
   return params
 }
 
-/** The `source` and `target` of a webmention, form-encoded or JSON. Throws 400. */
-async function webmentionParams(req: Request): Promise<[string, string]> {
+/**
+ * The `source` and `target` of a webmention, form-encoded or JSON, and its `via` (a forwarded mention), unchecked.
+ * Throws 400.
+ */
+export async function webmentionParams(req: Request): Promise<[string, string, unknown]> {
   if (req.method != 'POST') throw methodNotAllowed('POST, OPTIONS')
-  let source: unknown, target: unknown
+  let source: unknown, target: unknown, via: unknown
   if ((req.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) {
     let j: any
     try {
@@ -216,16 +231,18 @@ async function webmentionParams(req: Request): Promise<[string, string]> {
     }
     source = j?.source
     target = j?.target
+    via = j?.via
   } else {
     const form = await formFields(req)
     source = form.get('source')
     target = form.get('target')
+    via = form.get('via') ?? undefined
   }
   for (const [name, v] of [['source', source], ['target', target]] as const)
     if (!isCleanUrlString(v, URL_LIMIT) || !/^https?:\/\/[^/?#]+/i.test(v))
       throw new ReceiverError(400, 'invalid_request', `${name} must be an absolute http(s) URL of at most ${URL_LIMIT} characters`)
   if (source == target) throw new ReceiverError(400, 'invalid_request', 'source and target must differ')
-  return [source as string, target as string]
+  return [source as string, target as string, via]
 }
 
 // --- Endpoints -----------------------------------------------------------------------------
@@ -234,7 +251,14 @@ async function webmentionParams(req: Request): Promise<[string, string]> {
 export async function mentionEndpoint(req: Request, r: Receiver): Promise<Response | undefined> {
   if (!r.mentions) return
   return answer(async () => {
-    const [source, target] = await webmentionParams(req)
+    const [source, target, via] = await webmentionParams(req)
+    if (via != undefined) {
+      const host = await allowedSender(r, via)
+      if (!target.includes('#') && target != `https://${host}/`)
+        throw new ReceiverError(400, 'invalid_request', `target must be https://${host}/ (via) or a feed item (feed URL + #id)`)
+      await enqueue(r, { kind: 'mention', source, target, via: `https://${host}/` })
+      return jsonResponse({ message: 'Accepted. The mention is checked shortly.' }, 202)
+    }
     if (!target.includes('#') && target != `https://${r.ownerHost}/` && target != r.me)
       throw new ReceiverError(400, 'invalid_request', `target must be https://${r.ownerHost}/ or a feed item (feed URL + #id)`)
     await enqueue(r, { kind: 'mention', source, target })
@@ -242,12 +266,31 @@ export async function mentionEndpoint(req: Request, r: Receiver): Promise<Respon
   })
 }
 
+/** A hostname as RFC-6 normalizes it: lowercase ASCII, no port. */
+const HOST_NAME = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/
+
+/** Whether a string is a host name that a list of senders may hold: lowercase ASCII, no port, at least one dot. */
+export const isSenderHost = (s: unknown): s is string => typeof s == 'string' && HOST_NAME.test(s)
+
+/**
+ * The host of a forwarded mention's `via`, if it is `https://<host>/` and the owner accepts forwarded mentions from it.
+ * Throws 400 for a malformed `via` or a receiver that takes no forwarded mentions, and 403 `sender_not_allowed`.
+ */
+async function allowedSender(r: Receiver, via: unknown): Promise<string> {
+  if (!r.senders) throw new ReceiverError(400, 'invalid_request', "This receiver doesn't accept forwarded mentions (via)")
+  const host = typeof via == 'string' ? /^https:\/\/([^/?#:@]+)\/$/.exec(via)?.[1] : undefined
+  if (!isSenderHost(host)) throw new ReceiverError(400, 'invalid_request', 'via must be the root URL of a domain, https://<host>/')
+  if (host == r.ownerHost) throw new ReceiverError(400, 'invalid_request', "via can't be the owner's own domain")
+  if (!(await r.senders()).includes(host)) throw new ReceiverError(403, 'sender_not_allowed', `The owner doesn't accept mentions forwarded by ${host}`)
+  return host
+}
+
 /**
  * POST /pups/comments (RFC-4 "Submitting"): only comments on posts of the owner's feeds whose `_submissions.url` is
  * this endpoint. Answers 201 with a status page. Undefined if comments are off.
  */
 export async function commentEndpoint(req: Request, r: Receiver): Promise<Response | undefined> {
-  if (!r.comments) return
+  if (!r.comments || !r.inbox) return
   return answer(async () => {
     const [source, target] = await webmentionParams(req)
     const post = await commentTarget(r, target)
@@ -280,7 +323,7 @@ export async function commentEndpoint(req: Request, r: Receiver): Promise<Respon
 
 /** GET /pups/comments/status/<id> (RFC-4 "Response and status"). Undefined for ids that can't exist. */
 export async function commentStatusEndpoint(req: Request, id: string, r: Receiver): Promise<Response | undefined> {
-  if (!r.comments || !/^s-[A-Za-z0-9_-]{16}$/.test(id)) return
+  if (!r.comments || !r.inbox || !/^s-[A-Za-z0-9_-]{16}$/.test(id)) return
   return answer(async () => {
     if (req.method != 'GET' && req.method != 'HEAD') throw methodNotAllowed('GET, HEAD')
     const s = await r.statuses.get(id)
@@ -357,12 +400,18 @@ async function submissionsOf(r: Receiver, feed: Feed): Promise<Record<string, an
 }
 
 /** A comments policy with the defaults of RFC-4, and values of the wrong type ignored. */
+/** The longest comment a feed's policy can allow. */
+const MAX_COMMENT_CHARS = 20000
+
 function toPolicy(p: Record<string, unknown>): Policy {
   const out = { ...POLICY_DEFAULTS }
   for (const [k, dflt] of Object.entries(POLICY_DEFAULTS) as [keyof Policy, unknown][])
     if (typeof p[k] == typeof dflt && (k != 'title' || ['required', 'allowed', 'none'].includes(p[k] as string)))
       (out as Record<string, unknown>)[k] = p[k]
   out.maxDepth = Number.isInteger(out.maxDepth) ? Math.max(1, Math.min(MAX_DEPTH_LIMIT, out.maxDepth)) : POLICY_DEFAULTS.maxDepth
+  // Lengths are whole numbers, and a comment has at most MAX_COMMENT_CHARS characters, whatever the feed says.
+  out.maxLength = Number.isInteger(out.maxLength) ? Math.max(1, Math.min(MAX_COMMENT_CHARS, out.maxLength)) : POLICY_DEFAULTS.maxLength
+  out.minLength = Number.isInteger(out.minLength) ? Math.max(0, Math.min(out.maxLength, out.minLength)) : POLICY_DEFAULTS.minLength
   return out
 }
 
@@ -375,9 +424,9 @@ export const writeStatus = (r: Receiver, id: string, status: Status) =>
  * Queues a job. The key starts with a hash of the source host, so that the limit per host is a prefix count; the
  * same source and target replace a waiting job instead of adding one. Throws 429 if the queue is full.
  */
-async function enqueue(r: Receiver, job: Omit<Job, 'receivedAt' | 'attempts'>) {
+export async function enqueue(r: Receiver, job: Omit<Job, 'receivedAt' | 'attempts'>) {
   const hostKey = await refId(urlHost(job.source) ?? '')
-  const key = `${hostKey}-${await refId(job.kind, job.source, job.target)}`
+  const key = `${hostKey}-${await (job.via ? refId(job.kind, job.source, job.target, job.via) : refId(job.kind, job.source, job.target))}`
   if (!await r.queue.get(key)) {
     const retry = { 'Retry-After': '60' }
     if (await r.queue.count() - await r.queue.count(SEND_PREFIX) >= MAX_QUEUE)
@@ -386,7 +435,7 @@ async function enqueue(r: Receiver, job: Omit<Job, 'receivedAt' | 'attempts'>) {
       throw new ReceiverError(429, 'too_many_requests', 'Too many webmentions from this host are waiting. Try again later.', retry)
   }
   await r.queue.put(key, { ...job, receivedAt: r.now(), attempts: 0 })
-  r.log('mention.queued', { kind: job.kind, source: job.source, target: job.target })
+  r.log('mention.queued', { kind: job.kind, source: job.source, target: job.target, ...job.via && { via: job.via } })
 }
 
 /**
@@ -446,14 +495,49 @@ export async function processQueue(r: Receiver, { maxJobs = 20, budgetMs = 20_00
 
 // --- Mentions (RFC-11 "Verifying") ---------------------------------------------------------
 
-async function processMention(r: Receiver, { source, target }: Job) {
-  const delivery = r.delivery ?? inboxDelivery(r)
+/** Whose mention a job is: the owner's, or for a forwarded mention, the forwarding domain's (RFC-11 "Forwarded mentions"). */
+interface Owner {
+  host: string
+  via?: string
+  /** Whether a feed that isn't on the owner's host is the owner's anyway. */
+  owns(url: string, feed: Feed): Promise<boolean>
+}
+
+const FEED_REL = 'https://bigwide.net/ns/feed'
+
+function ownerOf(r: Receiver, via: string | undefined): Owner {
+  if (via == undefined) return { host: r.ownerHost, owns: async (url, feed) => r.feeds.ownerPath(url) != undefined || !!await r.ownsFeed?.(feed) }
+  const host = urlHost(via)!
+  let listed: Promise<string[]> | undefined
+  return { host, via, owns: async (_, feed) => {
+    const feeds = await (listed ??= listedFeeds(r, host))
+    return feeds.includes(feed.url) || (feed.updates != undefined && feeds.includes(resolveUrl(feed.url, feed.updates)))
+  } }
+}
+
+/** The feeds a domain's host-meta.json lists (RFC-15 "Feeds"), fetched over HTTPS from the domain itself; [] if it can't be read. */
+async function listedFeeds(r: Receiver, host: string): Promise<string[]> {
+  try {
+    const doc = await fetchDoc(r.feeds, `https://${host}/.well-known/host-meta.json`)
+    if (!doc.url.startsWith('https://') || urlHost(doc.url) != host) return []
+    const links = JSON.parse(doc.body)?.links
+    return Array.isArray(links) ? links.filter(l => l?.rel == FEED_REL && typeof l.href == 'string').map(l => l.href as string) : []
+  } catch (e) {
+    if (e instanceof FetchError || e instanceof SyntaxError) return []
+    throw e
+  }
+}
+
+async function processMention(r: Receiver, { source, target, via }: Job) {
+  const delivery = r.delivery ?? (r.inbox ? inboxDelivery(r) : undefined)
+  if (!delivery) throw new Error('A receiver without an inbox needs a delivery')
+  const owner = ownerOf(r, via)
   const reply = target.includes('#')
-  const id = (reply ? 'r-' : 'm-') + await refId(source, target)
-  const log = (result: string, extra: Record<string, unknown> = {}) => r.log(`mention.${result}`, { source, target, ...extra })
-  // A share that no longer verifies is no longer counted (RFC-17 "Share counts").
+  const id = (reply ? 'r-' : 'm-') + await (via ? refId(source, target, via) : refId(source, target))
+  const log = (result: string, extra: Record<string, unknown> = {}) => r.log(`mention.${result}`, { source, target, ...via && { via }, ...extra })
+  // A share that no longer verifies is no longer counted (RFC-17 "Share counts"). Only the owner's own posts count shares.
   const uncount = async () => {
-    if (reply && await r.shares?.count(target, source, false) == 'removed') r.log('share.removed', { source, target })
+    if (reply && !via && await r.shares?.count(target, source, false) == 'removed') r.log('share.removed', { source, target })
   }
   let found
   try {
@@ -473,12 +557,12 @@ async function processMention(r: Receiver, { source, target }: Job) {
     else log('invalid', { reason: 'item not found' })
     return
   }
-  if (urlHost(source) == r.ownerHost) return log('ignored', { reason: "the owner's own post" })
+  if (urlHost(source) == owner.host) return log('ignored', { reason: "the owner's own post" })
   // A link to the target with data-feed-href makes a share, quote or link (RFC-17 "Receiving"); only without one is it a reply.
   const kind = reply ? shareKind(post.feedLinks, href => sameRef(href, target)) : undefined
-  if (kind) return processShare(r, delivery, id, kind, source, target, post, found.feed)
+  if (kind) return processShare(r, owner, delivery, id, kind, source, target, post, found.feed)
   await uncount()
-  const valid = reply ? await replyTargetsOwner(r, post, found.feed, target) : handles(handleText(post)).includes(r.ownerHost)
+  const valid = reply ? await replyTargetsOwner(r, owner, post, found.feed, target) : handles(handleText(post)).includes(owner.host)
   if (valid == undefined) return log('invalid', { reason: 'the target could not be checked' })
   if (!valid) {
     if (await delivery.withdraw(id)) log('removed', { reason: 'no longer mentions the owner' })
@@ -487,7 +571,7 @@ async function processMention(r: Receiver, { source, target }: Job) {
   }
   const [author, account] = attribution(post, found.feed, found.feed.url)
   try {
-    await delivery.deliver({ id, type: reply ? 'reply' : 'mention', source, target, post, author, account })
+    await delivery.deliver({ id, type: reply ? 'reply' : 'mention', source, target, post, author, account, ...via && { via } })
   } catch (e) {
     if (!(e instanceof InboxFull)) throw e
     return log('refused', { reason: e.message })
@@ -499,20 +583,20 @@ async function processMention(r: Receiver, { source, target }: Job) {
  * A share, quote or link of the owner's post `target` (RFC-17 "Receiving"): counted in the post's `_shares`, and
  * delivered to the inbox with its kind as type, unless the post takes no more shares.
  */
-async function processShare(r: Receiver, delivery: MentionDelivery, id: string, kind: ShareKind, source: string, target: string, post: Post,
-  feed: Feed) {
-  const log = (result: string, extra: Record<string, unknown> = {}) => r.log(`mention.${result}`, { source, target, ...extra })
-  const valid = await targetsOwner(r, target)
+async function processShare(r: Receiver, owner: Owner, delivery: MentionDelivery, id: string, kind: ShareKind, source: string, target: string,
+  post: Post, feed: Feed) {
+  const log = (result: string, extra: Record<string, unknown> = {}) => r.log(`mention.${result}`, { source, target, ...owner.via && { via: owner.via }, ...extra })
+  const valid = await targetsOwner(r, owner, target)
   if (valid == undefined) return log('invalid', { reason: 'the target could not be checked' })
   if (!valid) {
     if (await delivery.withdraw(id)) log('removed', { reason: "the target isn't the owner's" })
     else log('invalid', { reason: "the target isn't the owner's" })
     return
   }
-  if (await r.shares?.count(target, source, true) == 'capped') return r.log('share.capped', { source, target })
+  if (!owner.via && await r.shares?.count(target, source, true) == 'capped') return r.log('share.capped', { source, target })
   const [author, account] = attribution(post, feed, feed.url)
   try {
-    await delivery.deliver({ id, type: kind, source, target, post, author, account })
+    await delivery.deliver({ id, type: kind, source, target, post, author, account, ...owner.via && { via: owner.via } })
   } catch (e) {
     if (!(e instanceof InboxFull)) throw e
     return log('refused', { reason: e.message })
@@ -524,7 +608,7 @@ async function processShare(r: Receiver, delivery: MentionDelivery, id: string, 
  * Does a post answer the target, and is the target the owner's item (RFC-11 "Verifying a reply")? Undefined if that
  * can't be decided now.
  */
-const replyTargetsOwner = (r: Receiver, post: Post, feed: Feed, target: string) => targetsOwner(r, target, item => feed.page
+const replyTargetsOwner = (r: Receiver, owner: Owner, post: Post, feed: Feed, target: string) => targetsOwner(r, owner, target, item => feed.page
   // An HTML page links to the target, or to the target item's permalink.
   ? post.links.some(l => sameRef(l, target) || (item.url != undefined && l == item.url))
   : sameRef(post.inReplyTo, target))
@@ -533,7 +617,7 @@ const replyTargetsOwner = (r: Receiver, post: Post, feed: Feed, target: string) 
  * Is the target the owner's item (RFC-11 "Verifying a reply"), and does `answers` accept it? Undefined if that can't be
  * decided now.
  */
-async function targetsOwner(r: Receiver, target: string, answers = (_: Post) => true): Promise<boolean | undefined> {
+async function targetsOwner(r: Receiver, owner: Owner, target: string, answers = (_: Post) => true): Promise<boolean | undefined> {
   let t
   try {
     t = await findItem(r.feeds, target)
@@ -544,9 +628,9 @@ async function targetsOwner(r: Receiver, target: string, answers = (_: Post) => 
   if (!t.item) return t.complete ? false : undefined
   if (!answers(t.item)) return false
   const [url] = splitRef(target)
-  if (urlHost(url) == r.ownerHost || r.feeds.ownerPath(url) != undefined || await r.ownsFeed?.(t.feed)) return true
+  if (urlHost(url) == owner.host || await owner.owns(url, t.feed)) return true
   // Republished for the owner: the item carries the owner's account, in a feed with submissions.
-  if (accountHost(t.item.account) != r.ownerHost) return false
+  if (accountHost(t.item.account) != owner.host) return false
   try {
     return await feedSubmissions(r.feeds, t.feed) != undefined
   } catch (e) {
@@ -751,7 +835,8 @@ async function processComment(r: Receiver, job: Job) {
   if (settings && moderationActive(settings)) {
     const parent = await r.commentFeeds?.post(job.target)
     const rating = await moderateComment(r.moderation!, settings, {
-      text: visibleText(content.html), title, author: post.author, account: account == undefined ? undefined : `@${accountHost(account)}`, url: post.url,
+      text: visibleText(content.html), title, author: sanitizeText(post.author, 100), account: account == undefined ? undefined : `@${accountHost(account)}`,
+      url: isCleanUrlString(post.url) ? post.url : undefined,
       links: [...new Set([...content.html.matchAll(/(?:href|src)="([^"]+)"/g)].map(m => m[1]!.replace(/&amp;/g, '&').replace(/&quot;/g, '"')))],
       postTitle: parent?.title, postUrl: parent?.url,
     }, r.now(), r.log)

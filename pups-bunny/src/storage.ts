@@ -42,7 +42,11 @@ export class Files {
     this.base = `https://${host}/${encodeURIComponent(zone)}/`
   }
 
-  private url = (key: string) => this.base + key.split('/').map(encodeURIComponent).join('/')
+  // The second line of defense after parsePath(): no key leaves the storage zone, whichever caller built it.
+  private url = (key: string) => {
+    if (key.split('/').some(seg => seg == '.' || seg == '..') || /[\\\u0000]/.test(key)) throw new StorageError(`Invalid storage key: ${JSON.stringify(key.slice(0, 300))}`)
+    return this.base + key.split('/').map(encodeURIComponent).join('/')
+  }
 
   private async request(method: string, key: string, init: RequestInit = {}): Promise<Response> {
     const res = await fetch(this.url(key), {

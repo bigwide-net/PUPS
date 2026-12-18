@@ -213,11 +213,54 @@ function checkItem(mixed $item): \stdClass
         throw new HttpError(400, 'invalid_request', 'An item must be a JSON object');
     if (!isset($item->id))
         $item = (object) (['id' => 'p-' . randomToken(12)] + (array) $item);
-    elseif (!is_string($item->id) || $item->id === '' || strlen($item->id) > MAX_ITEM_ID || preg_match('/[\x00-\x1f\x7f]/', $item->id))
-        throw new HttpError(400, 'invalid_request', 'An item id must be a string of 1 to ' . MAX_ITEM_ID . ' characters without control characters');
+    elseif (!is_string($item->id) || $item->id === '' || strlen($item->id) > MAX_ITEM_ID || !isSingleLine($item->id, MAX_ITEM_ID))
+        throw new HttpError(400, 'invalid_request', 'An item id must be a single line of 1 to ' . MAX_ITEM_ID . ' characters without control or invisible characters');
     if (!is_string($item->content_html ?? null) && !is_string($item->content_text ?? null))
         throw new HttpError(400, 'invalid_request', "The item \"$item->id\" needs content_html or content_text (JSON Feed)");
+    $problem = itemProblem($item);
+    if ($problem !== null)
+        throw new HttpError(400, 'invalid_request', "The item \"$item->id\": $problem");
     return $item;
+}
+
+// What content may not contain: control characters other than tab and line breaks, U+FFFE and U+FFFF (invalid UTF-8
+// is refused too). Bidi and other invisible characters stay: right-to-left text needs them.
+const UNSAFE_CONTENT = '[\x{0000}-\x{0008}\x{000b}\x{000c}\x{000e}-\x{001f}\x{007f}\x{fffe}\x{ffff}]';
+
+/**
+ * Why a JSON Feed item from an app is not acceptable, or null: content without control characters, single-line
+ * fields within their lengths, URLs without whitespace, dates that parse, at most 10 authors and 50 tags. Other
+ * fields are the app's own and kept as they are. The same as pups-feeds' chars.ts.
+ */
+function itemProblem(\stdClass $item): ?string
+{
+    foreach (['content_html', 'content_text'] as $name)
+        if (isset($item->$name) && (!is_string($item->$name) || !isUtf8($item->$name) || preg_match('/' . UNSAFE_CONTENT . '/u', $item->$name)))
+            return "$name must be a string without control characters";
+    foreach (['title' => 500, 'summary' => 2000, 'language' => 35, 'date_published' => 64, 'date_modified' => 64] as $name => $max)
+        if (isset($item->$name) && !isSingleLine($item->$name, $max))
+            return "$name must be a single line of at most $max characters";
+    foreach (['date_published', 'date_modified'] as $name)
+        if (isset($item->$name) && strtotime($item->$name) === false)
+            return "$name must be a date (RFC 3339)";
+    foreach (['url', 'external_url', 'image', 'banner_image'] as $name)
+        if (isset($item->$name) && (!isSingleLine($item->$name, 2048) || preg_match('/\s/', $item->$name)))
+            return "$name must be a URL of at most 2048 characters";
+    if (isset($item->authors)) {
+        if (!is_array($item->authors) || count($item->authors) > 10)
+            return 'authors must be a list of at most 10 authors';
+        foreach ($item->authors as $a) {
+            if (!$a instanceof \stdClass)
+                return 'Each author must be an object';
+            foreach (['name' => 100, 'url' => 2048, 'avatar' => 2048] as $name => $max)
+                if (isset($a->$name) && !isSingleLine($a->$name, $max))
+                    return "An author's $name must be a single line of at most $max characters";
+        }
+    }
+    if (isset($item->tags) && (!is_array($item->tags) || count($item->tags) > 50
+            || array_filter($item->tags, fn($t) => !isSingleLine($t, 100))))
+        return 'tags must be a list of at most 50 single-line tags of at most 100 characters';
+    return null;
 }
 
 /**

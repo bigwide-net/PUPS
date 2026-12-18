@@ -17,6 +17,7 @@
  * does both under its lock.
  */
 
+import { isSingleLine, itemProblem } from './chars'
 import { reactionsPath, setReactions } from './reactions'
 import { type ShareCount, sharesPath, setShares } from './shares'
 
@@ -156,12 +157,18 @@ export async function replyFeeds(host: FeedHost, feedPath: string, index: number
 
 export const archivePath = (feedPath: string, n: number) => `${feedPath.slice(0, -5)}/feed.${String(n).padStart(6, '0')}.json`
 
+/**
+ * JSON.parse without `__proto__` keys: assigning such a key (`doc[k] = v`) would set an object's prototype instead of a
+ * field, so a document could slip fields past the checks of the fields it may set.
+ */
+export const parseJson = (text: string): unknown => JSON.parse(text, (k, v) => k == '__proto__' ? undefined : v)
+
 /** A JSON Feed, or undefined if `text` isn't one. */
 export function parseJsonFeed(text: string | undefined): JsonObject | undefined {
   if (text == undefined) return
   let doc: unknown
   try {
-    doc = JSON.parse(text)
+    doc = parseJson(text)
   } catch {
     return
   }
@@ -220,7 +227,7 @@ export function canonical(v: unknown): string {
   return JSON.stringify(sort(v))
 }
 
-export const deepCopy = <T>(v: T): T => JSON.parse(JSON.stringify(v))
+export const deepCopy = <T>(v: T): T => parseJson(JSON.stringify(v)) as T
 const utf8Length = (s: string) => new TextEncoder().encode(s).byteLength
 
 /** An item with an id first: `{ id, ...item }`. */
@@ -230,11 +237,13 @@ const withId = (item: Item, id: string): Item => ({ id, ...item })
 export function checkItem(item: unknown): Item {
   if (!isObject(item)) throw new FeedError(400, 'invalid_request', 'An item must be a JSON object')
   if (item.id == null) item = withId(item, newItemId())
-  else if (typeof item.id != 'string' || item.id == '' || utf8Length(item.id) > MAX_ITEM_ID || /[\x00-\x1f\x7f]/.test(item.id))
-    throw new FeedError(400, 'invalid_request', `An item id must be a string of 1 to ${MAX_ITEM_ID} characters without control characters`)
+  else if (!isSingleLine(item.id, MAX_ITEM_ID) || !item.id || utf8Length(item.id) > MAX_ITEM_ID)
+    throw new FeedError(400, 'invalid_request', `An item id must be a single line of 1 to ${MAX_ITEM_ID} characters without control or invisible characters`)
   const it = item as Item
   if (typeof it.content_html != 'string' && typeof it.content_text != 'string')
     throw new FeedError(400, 'invalid_request', `The item "${it.id}" needs content_html or content_text (JSON Feed)`)
+  const problem = itemProblem(it)
+  if (problem) throw new FeedError(400, 'invalid_request', `The item "${it.id}": ${problem}`)
   return it
 }
 
@@ -622,7 +631,7 @@ export class KeptFeed {
   setFields(body: JsonObject) {
     const doc: JsonObject = {}
     for (const [k, v] of Object.entries(body))
-      if (!MANAGED_FIELDS.includes(k)) doc[k] = v
+      if (!MANAGED_FIELDS.includes(k) && k != '__proto__') doc[k] = v
     for (const k of ['_archive', 'next_url'])
       if (this.doc[k] != undefined) doc[k] = this.doc[k]!
     this.doc = doc
@@ -759,7 +768,7 @@ export function readItem(contentType: string | null, text: string): JsonObject {
   if (type != 'application/json' && type != 'application/feed+json') throw new FeedError(415, 'unsupported_type', 'An item is sent as application/json')
   let item: unknown
   try {
-    item = JSON.parse(text)
+    item = parseJson(text)
   } catch {
     item = undefined
   }

@@ -248,3 +248,20 @@ test('auto-moderation: at most the tokens per day that the owner allows', functi
     comment($t, 'c-5');
     ok(\Pups\moderationTokensToday($t->ctx) > 1500 + 300, 'estimated');
 });
+
+test('inbox actions: an item id must be an id the server made, never a path', function () {
+    [$t, $tok] = commentSetup();
+    postTo($t, $tok, ['id' => 'p-12', 'title' => 'Is RSS the better social network?', 'content_text' => 'I think so.']);
+    saveModeration($t, ['moderation_enabled' => '1', 'moderation_key' => 'sk-test']);
+    moderator($t, ['safe' => 0.4, 'reason' => 'Unsure.']);
+    eq($t->get(comment($t))->json()['status'], 'pending');
+    // An app that may write the inbox plants an approvable item whose id leads out of the status folder.
+    $state = file_get_contents($t->dataDir . '/state.json');
+    $feed = inbox($t);
+    $feed['items'][0]['id'] = '../../state';
+    $t->ctx->files->write('/pups/private/inbox.json', json_encode($feed));
+    foreach (['dismiss', 'reject', 'approve'] as $do)
+        eq(inboxAction($t, '../../state', $do)->status, 400, $do);
+    eq(file_get_contents($t->dataDir . '/state.json'), $state, 'state.json untouched');
+    throws(fn() => \Pups\statusFile($t->ctx, '../x'), 'Invalid status id');
+});

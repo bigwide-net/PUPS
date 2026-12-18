@@ -38,6 +38,8 @@ const BLOCKED_EXTENSIONS = [
     'html', 'htm', 'xhtml', 'js', 'mjs', 'css',
     'php', 'phtml', 'php3', 'php4', 'php5', 'php6', 'php7', 'php8', 'phar', 'pht', 'phps', 'inc',
     'jsp', 'jspx', 'asp', 'aspx', 'cgi', 'pl', 'py', 'rb', 'sh', 'shtml', 'htaccess', 'htpasswd', 'ini',
+    // Apache handlers and type maps, other PHP and server-side include extensions
+    'phtm', 'php9', 'fcgi', 'var', 'shtm', 'stm', 'asa', 'cer',
 ];
 
 function extensions(string $path): array

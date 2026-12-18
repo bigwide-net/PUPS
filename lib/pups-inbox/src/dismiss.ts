@@ -5,7 +5,7 @@ import { readLimited } from './feeds'
 import {
   FALLBACK, findInboxItem, ForeignInbox, type InboxAction, inboxItems, isApprovable, isInboxKey, isRejectable, MAX_INBOX_ITEMS, MAX_ITEMS_PER_HOST, removeInboxItem,
 } from './inbox'
-import { answer, formFields, jsonResponse, type Receiver, ReceiverError, withdrawComment, writeStatus } from './receiver'
+import { answer, formFields, isRefId, jsonResponse, type Receiver, ReceiverError, withdrawComment, writeStatus } from './receiver'
 import { queueMentions } from './sender'
 
 /**
@@ -74,6 +74,7 @@ export async function rejectItem(r: Receiver, id: string, via: string): Promise<
 /** POST /pups/inbox/action?id=…&key=… (RFC-9 "Performing an action"). */
 export function inboxActionEndpoint(req: Request, r: Receiver): Promise<Response> {
   return answer(async () => {
+    if (!r.inbox) throw new ReceiverError(404, 'not_found', 'This server has no inbox')
     if (req.method != 'POST') throw new ReceiverError(405, 'method_not_allowed', 'Method not allowed', { Allow: 'POST, OPTIONS' })
     const q = new URL(req.url).searchParams
     if (!isInboxKey(r, q.get('key'))) return jsonResponse({ message: 'This action is no longer valid.' }, 403)
@@ -84,7 +85,7 @@ export function inboxActionEndpoint(req: Request, r: Receiver): Promise<Response
       body = JSON.parse(new TextDecoder().decode(bytes))
     } catch {}
     const id = q.get('id') ?? (typeof body?.id == 'string' ? body.id : undefined)
-    if (id == undefined || id.length > 256) throw new ReceiverError(400, 'invalid_request', 'id is missing')
+    if (!isRefId(id)) throw new ReceiverError(400, 'invalid_request', 'id is missing or invalid')
     try {
       if (q.get('do') == 'approve') {
         const url = await approveItem(r, id, 'action')
@@ -110,6 +111,7 @@ export function inboxActionEndpoint(req: Request, r: Receiver): Promise<Response
  * is the owner's host.
  */
 export async function dismissPage(req: Request, r: Receiver, site: string, action: InboxAction = 'dismiss'): Promise<Response> {
+  if (!r.inbox) return errorPage('Not found', 'This server has no inbox.', 404)
   let params: URLSearchParams
   try {
     params = await formFields(req, 256)
@@ -119,7 +121,7 @@ export async function dismissPage(req: Request, r: Receiver, site: string, actio
   }
   const id = params.get('id')
   const key = params.get('key')
-  if (!isInboxKey(r, key) || !id) return errorPage('Link not valid', 'This link is not valid, or it is outdated.', 403)
+  if (!isInboxKey(r, key) || !isRefId(id)) return errorPage('Link not valid', 'This link is not valid, or it is outdated.', 403)
   try {
     if (req.method == 'POST' && action == 'approve') {
       try {

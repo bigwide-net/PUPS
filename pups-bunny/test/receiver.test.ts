@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { store } from '../src/settings'
 import { privateHosts, storage, web } from './fakes'
-import { call, cimdFetches, env, form, mockClientFetch, ORIGIN, PASSWORD, settle, setupOwner, testEnv, useEnv } from './helpers'
+import {
+  authorizeUrl, call, cimdFetches, connect, env, form, mockClientFetch, ORIGIN, PASSWORD, pkce, put, registerClient, settle, setupOwner, testEnv, useEnv,
+} from './helpers'
 
 /** The built-in receiver (pups-inbox) and the homepage (webpup) on Bunny. pups-inbox has the detailed tests. */
 const MENTION = `${ORIGIN}/pups/mention`
@@ -117,6 +119,77 @@ describe('the receiver', () => {
     } finally {
       useEnv(undefined)
     }
+  })
+})
+
+describe('forwarded mentions', () => {
+  const SENDERS = '/pups/private/mention-senders.json', KEY = SENDERS.slice(1)
+  const ACME = 'https://acme.example.org/'
+  const forward = (source: string, via: string) =>
+    call(MENTION, { method: 'POST', body: form({ source, target: via, via }), headers: { origin: 'https://masthead.example' } })
+  const queued = () => [...storage.keys()].filter(k => k.startsWith('_pups/mentions/queue/'))
+  const senders = () => JSON.parse(readFile(KEY) ?? 'null')
+  const mentionsPage = (fields: Record<string, string>) => call('/pups/mention-settings', { method: 'POST', body: form({ password: PASSWORD, ...fields }) })
+  const app = registerClient('senders-app.example')
+  afterAll(() => storage.delete(KEY))
+
+  it('declare the list of senders as a private path with its consent text, while mentions are on', async () => {
+    const c = await (await call('/personal-storage.json')).json() as any
+    expect(c.well_known_paths).toContainEqual({ path: SENDERS })
+    const page = await (await call(authorizeUrl(app, `write:${SENDERS}`, (await pkce()).challenge))).text()
+    expect(page).toContain('the sites that may forward mentions to you (<code>/pups/private/mention-senders.json</code>)')
+    useEnv(testEnv({ MENTIONS: 'false' }))
+    try {
+      expect((await (await call('/personal-storage.json')).json() as any).well_known_paths).not.toContainEqual({ path: SENDERS })
+      expect((await call('/pups/mention-settings')).status).toBe(404)
+    } finally {
+      useEnv(undefined)
+    }
+  })
+
+  it('take only a valid list of senders in a PUT', async () => {
+    const token = (await connect(app, `write:${SENDERS}`)).access_token
+    const many = JSON.stringify(Array.from({ length: 101 }, (_, i) => `s${i}.example`))
+    for (const body of ['{}', '"acme.example.org"', 'no json', '["Acme.example.org"]', '["acme.example.org:8443"]', `["${ACME}"]`, many, '["acme.example.org","acme.example.org"]']) {
+      const r = await put(SENDERS, token, body)
+      expect([r.status, (await r.json() as any).error], body).toEqual([400, 'invalid_request'])
+    }
+    expect(readFile(KEY)).toBeUndefined()
+    expect((await put(SENDERS, token, '["acme.example.org","twowaves.example"]')).status).toBe(201)
+    expect(senders()).toEqual(['acme.example.org', 'twowaves.example'])
+  })
+
+  it('are accepted from a listed sender and delivered with via, and refused at once from any other', async () => {
+    putFile(KEY, '["acme.example.org"]')
+    const src = 'https://bob.example/acme.json'
+    web.set(src, { headers: { 'content-type': 'application/feed+json' }, body: jsonFeed([{ id: 'p-1', content_text: 'Welcome, @acme.example.org!' }]) })
+    const refused = await forward(`${src}#p-1`, 'https://other.example/')
+    expect([refused.status, (await refused.json() as any).error]).toEqual([403, 'sender_not_allowed'])
+    expect(queued()).toEqual([])
+    expect((await forward(`${src}#p-1`, ACME)).status).toBe(202)
+    await settle()
+    expect(inbox().items.find((i: any) => i._inbox.source == `${src}#p-1`)._inbox).toMatchObject({ type: 'mention', target: ACME, via: ACME })
+    putFile(KEY, 'no json')
+    expect((await forward(`${src}#p-1`, ACME)).status).toBe(403)
+  })
+
+  it('come from the senders that the owner adds and removes on the mentions page', async () => {
+    storage.delete(KEY)
+    expect(await (await call('/pups/mention-settings')).text()).toContain('<a href="/pups/mention-settings" aria-current="page">Mentions</a>')
+    let html = await (await mentionsPage({ add_sender: '1', sender: ' https://TwoWaves.example/ ' })).text()
+    expect(html).toContain('twowaves.example may now forward mentions to you.')
+    expect(html).toContain('<h2 id="senders-heading">Allowed senders</h2>')
+    await mentionsPage({ add_sender: '1', sender: 'acme.example.org' })
+    expect(senders()).toEqual(['twowaves.example', 'acme.example.org'])
+    for (const sender of ['not a host', 'acme.example.org:8443', 'tim.example.com']) {
+      const r = await mentionsPage({ add_sender: '1', sender })
+      expect([r.status, (await r.text()).includes(`value="${sender}"`)], sender).toEqual([400, true])
+    }
+    expect((await mentionsPage({ add_sender: '1', sender: 'x.example', password: 'wrong' })).status).toBe(401)
+    html = await (await mentionsPage({ remove_sender: 'twowaves.example' })).text()
+    expect(html).toContain('twowaves.example can no longer forward mentions to you.')
+    expect(html).toContain('<button type="submit" name="remove_sender" value="acme.example.org">Remove</button>')
+    expect(senders()).toEqual(['acme.example.org'])
   })
 })
 

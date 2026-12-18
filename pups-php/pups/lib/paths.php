@@ -16,6 +16,14 @@ function isDeclaredWellKnownFile(string $path, Config $c): bool
     return false;
 }
 
+/** File systems allow at most 255 bytes per name. */
+const MAX_SEGMENT_BYTES = 255;
+/**
+ * The characters whose compatibility form (NFKC) contains . / \ or : (leaders, the ellipsis, small and fullwidth forms,
+ * numbers with a full stop, and others), as computed with String.normalize('NFKC'), which pups-cloudflare uses instead.
+ */
+const PATH_LOOKALIKES = '[\x{2024}-\x{2026}\x{2100}-\x{2101}\x{2105}-\x{2106}\x{2488}-\x{249b}\x{2a74}\x{33c2}\x{33c7}\x{33d8}\x{fe13}\x{fe19}\x{fe30}\x{fe52}\x{fe55}\x{fe68}\x{ff0e}-\x{ff0f}\x{ff1a}\x{ff3c}\x{1f100}]';
+
 /**
  * Validates a storage path (RFC-6 "Paths"). `raw` is percent-encoded and starts with `/`.
  * Returns the decoded, normalized path, or throws 400.
@@ -39,6 +47,11 @@ function parsePath(string $raw, Config $c): string
     // Bidi controls and other invisible characters too: they can disguise a file name.
     if (preg_match('/[\\\\:]/', $path) || hasUnsafeChars($path))
         throw $fail('The path contains a backslash, colon, or a control or invisible character');
+    // One form per name (NFC), and no look-alikes of . / \ : (such as U+FF0E) that a file system might normalize.
+    if (class_exists('Normalizer') && \Normalizer::normalize($path, \Normalizer::FORM_C) !== $path)
+        throw $fail('The path must be in Unicode normalization form C (NFC)');
+    if (preg_match('/' . PATH_LOOKALIKES . '/u', $path))
+        throw $fail('The path contains a character that looks like a dot, slash or colon');
     $segments = explode('/', substr($path, 1));
     $dot = false;
     foreach ($segments as $seg) {
@@ -48,6 +61,10 @@ function parsePath(string $raw, Config $c): string
             throw $fail('The path has a dot segment');
         if (str_ends_with($seg, '.') || str_ends_with($seg, ' '))
             throw $fail('A path segment ends with a dot or a space');
+        if (strlen($seg) > MAX_SEGMENT_BYTES)
+            throw $fail('A path segment is longer than ' . MAX_SEGMENT_BYTES . ' bytes');
+        if (preg_match('/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i', $seg))
+            throw $fail('A path segment is a reserved device name (such as CON or NUL)');
         $dot = $dot || $seg[0] === '.';
     }
     if ($dot && !isDeclaredWellKnownFile($path, $c))

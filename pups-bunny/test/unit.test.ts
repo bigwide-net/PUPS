@@ -20,7 +20,13 @@ describe('paths', () => {
     '/a/../b.json', '/a/%2e%2e/b.json', '/a/./b.json', '/a//b.json', '/a/b/', '/a\\b.json', '/a%5Cb.json', '/c:/x.json',
     '/a/%00.json', '/.htaccess', '/a/.user.ini', '/.git/config', '/a/feed.php.', '/a/feed.json ', '/a/%ff.json',
     '/.well-known/host-meta.json', '/.well-known/other.md', '/' + 'x'.repeat(520),
+    '/a/cafe%CC%81.json', '/a/%EF%BC%8E%EF%BC%8E/b.json', '/a%EF%BC%8Fb.json', '/a/x%E2%80%A4json', '/a/CON.json', '/a/nul', '/a/Lpt1.txt',
+    `/a/${'x'.repeat(256)}.json`,
   ])('rejects %s', raw => expect(ok(raw)).toBeUndefined())
+  it('accepts NFC and names that only resemble device names', () => {
+    expect(ok('/a/caf%C3%A9.json')).toBe('/a/caf\u00e9.json')
+    expect(ok('/a/console.json')).toBe('/a/console.json')
+  })
   it('allows declared /.well-known/ files', () => {
     expect(ok('/.well-known/about.md')).toBe('/.well-known/about.md')
   })
@@ -115,8 +121,8 @@ describe('well-known configuration', () => {
     expect(parseWellKnown('[{"path":"/pups/private/inbox/"},{"path":"/pups/private/settings.json"}]', 'https://tim.example.com'))
       .toMatchObject([{ path: '/pups/private/inbox/', url: undefined }, { path: '/pups/private/settings.json', url: undefined }])
   })
-  it('declares no private paths by default but the inbox, which the built-in receiver writes', () => {
-    expect(s.wellKnown.filter(e => isPrivate(e.path)).map(e => e.path)).toEqual(['/pups/private/inbox.json'])
+  it('declares no private paths by default but the inbox and the senders of forwarded mentions, which the built-in receiver uses', () => {
+    expect(s.wellKnown.filter(e => isPrivate(e.path)).map(e => e.path)).toEqual(['/pups/private/inbox.json', '/pups/private/mention-senders.json'])
   })
   it('accepts the five profile types in PROFILE_TYPE, and nothing else', () => {
     const withType = (t: string) => settings({ OWNER_HOST: 'tim.example.com', PROFILE_TYPE: t } as any, new URL('https://tim.example.com/'))

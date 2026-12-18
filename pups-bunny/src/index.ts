@@ -5,7 +5,7 @@ import { filesEndpoint, postEndpoint, serve } from './files'
 import { ensureIdentityLink, ensureMentionLink, ensurePagesRel, ensureProfileType, hostMetaEndpoint, readHostMeta, serveHostMeta } from './hostmeta'
 import { cors, HttpError, htmlErrors, json, methodNotAllowed } from './http'
 import { authorize, configDocument, jwks, oauthMetadata, revoke, token } from './oauth'
-import { apps, commentSettings, feedSettings, homepage, homepageState, login, logout, OWN_INDEX_KEY, password, setup, start } from './owner'
+import { apps, commentSettings, feedSettings, homepage, homepageState, login, logout, mentionSettings, OWN_INDEX_KEY, password, setup, start } from './owner'
 import { receiver, work } from './receiver'
 import { hubEndpoint, workEndpoint, WORK_PATH } from './websub'
 import { HUB_PATH } from 'pups-feeds'
@@ -67,6 +67,7 @@ function authRoutes(req: Request, path: string, s: Settings, env: Env): Promise<
     case '/pups/apps': return htmlErrors(() => apps(req, s, env))
     case '/pups/feed-settings': return htmlErrors(() => feedSettings(req, s, env))
     case '/pups/comment-settings': return s.comments ? htmlErrors(() => commentSettings(req, s, env)) : undefined
+    case '/pups/mention-settings': return s.mentions ? htmlErrors(() => mentionSettings(req, s, env)) : undefined
     case '/pups/password': return htmlErrors(() => password(req, s, env))
   }
   const a = asset(req, path)

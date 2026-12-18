@@ -53,6 +53,9 @@ describe('ids', () => {
     expect((await register('u-3', 'www')).body.error).toBe('reserved_name')
     expect((await register('u-3', 'x')).body.error).toBe('invalid_name')
     expect((await api('POST', '/users', { userId: 'u-3', name: 'nobody' })).status).toBe(400)
+    for (const userId of ['', 'u/3', 'u 3', 'u-3\u202e', 'u'.repeat(129)])
+      expect((await api('POST', '/users', { userId, name: 'nobody', displayName: 'Nobody' })).status, userId).toBe(400)
+    expect((await api('GET', `/names/${encodeURIComponent('<b>x</b>')}`)).body).toEqual({ available: false, reason: expect.any(String), message: expect.any(String) })
 
     expect((await api('GET', '/users/u-1')).body).toMatchObject({ host: 'tim.downread.test', displayName: 'Tim Example' })
     expect((await api('GET', '/users/nobody')).status).toBe(404)

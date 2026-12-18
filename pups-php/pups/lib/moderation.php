@@ -108,7 +108,7 @@ function saveModerationSettings(Ctx $ctx, array $form): ?string
     $model = trim(field($form, 'moderation_model', 200) ?? '') ?: MODERATION_MODEL;
     $threshold = field($form, 'moderation_threshold', 10) ?? (string) MODERATION_THRESHOLD;
     $daily = field($form, 'moderation_daily_tokens', 10) ?? (string) MODERATION_DAILY_TOKENS;
-    $criteria = str_replace("\r\n", "\n", trim(field($form, 'moderation_criteria', MODERATION_CRITERIA_CHARS * 4) ?? ''));
+    $criteria = str_replace("\r\n", "\n", trim(field($form, 'moderation_criteria', MODERATION_CRITERIA_CHARS * 4, true) ?? ''));
     $s = [
         'enabled' => isset($form['moderation_enabled']),
         'apiKey' => isset($form['moderation_forget_key']) ? null : ($key !== '' ? $key : $old['apiKey']),
@@ -119,7 +119,7 @@ function saveModerationSettings(Ctx $ctx, array $form): ?string
         'dailyTokens' => (int) $daily,
         'notify' => isset($form['moderation_notify']),
     ];
-    if (!preg_match('#^https://[^\s/?\#]+(/[^\s?\#]*)?$#D', $endpoint) && !($ctx->config->allowHttp && str_starts_with($endpoint, 'http://')))
+    if (!isCleanUrlString($endpoint) || !preg_match('#^https://[^\s/?\#]+(/[^\s?\#]*)?$#D', $endpoint) && !($ctx->config->allowHttp && str_starts_with($endpoint, 'http://')))
         return 'The API endpoint must be an https URL, such as ' . MODERATION_ENDPOINT . '.';
     if (!preg_match('/^\d{1,3}$/D', $threshold) || $s['threshold'] < MODERATION_MIN_THRESHOLD || $s['threshold'] > 100)
         return 'The threshold must be a whole number from ' . MODERATION_MIN_THRESHOLD . ' to 100.';
@@ -127,8 +127,10 @@ function saveModerationSettings(Ctx $ctx, array $form): ?string
         return 'The tokens per day must be a whole number of thousands from 1 to ' . MODERATION_MAX_DAILY_TOKENS . '.';
     if (mb_strlen($criteria) > MODERATION_CRITERIA_CHARS)
         return 'Your criteria may have at most ' . MODERATION_CRITERIA_CHARS . ' characters.';
-    if (preg_match('/[\x00-\x20]/', $key))
-        return 'The API key must not contain spaces.';
+    if (!preg_match('/^[\x21-\x7e]{0,256}$/D', $key))
+        return 'The API key must be at most 256 characters, without spaces.';
+    if (!preg_match('#^[A-Za-z0-9._:/@+-]{1,200}$#D', $model))
+        return 'The model must be a model id, such as ' . MODERATION_MODEL . '.';
     if ($s['enabled'] && $s['apiKey'] === null)
         return 'Auto-moderation needs an API key.';
     writeAtomic(moderationFile($ctx->config), json_encode($s, JSON_FLAGS), 0600);

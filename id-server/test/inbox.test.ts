@@ -47,7 +47,8 @@ describe('the inbox', () => {
     const item = (await inbox()).items[0]
     const link = /href="([^"]+)">Dismiss</.exec(item.content_html)![1]!.replace(/&amp;/g, '&')
     expect(await (await call(link)).text()).toContain('Dismiss this mention?')
-    expect((await api('POST', '/users/r-1/inbox/dismiss', { id: 'm-nothing' })).status).toBe(404)
+    expect((await api('POST', '/users/r-1/inbox/dismiss', { id: 'm-nothingnothing00' })).status).toBe(404)
+    expect((await api('POST', '/users/r-1/inbox/dismiss', { id: '../m-nothing' })).status).toBe(400)
     expect((await api('POST', '/users/r-1/inbox/dismiss', { id: item.id })).body).toEqual({})
     expect((await inbox()).items).toEqual([])
   })

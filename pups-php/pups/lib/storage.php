@@ -66,10 +66,30 @@ final class FileStore
         return "$dir/" . randomToken(9) . '.tmp';
     }
 
+    /**
+     * Throws 409 if a file or folder on the way to `storagePath` exists with the same name in other upper and lower
+     * case. On a case-insensitive disk (macOS, Windows) `/FEED.json` is `/feed.json`, and would get past every check
+     * that compares paths, such as which files only the server writes; on other disks it keeps one name per file.
+     */
+    private function exactCase(string $storagePath): void
+    {
+        $dir = $this->root;
+        foreach (explode('/', ltrim($storagePath, '/')) as $seg) {
+            if (!is_dir($dir))
+                return;
+            $lower = mb_strtolower($seg, 'UTF-8');
+            foreach (scandir($dir) ?: [] as $entry)
+                if ($entry !== $seg && mb_strtolower($entry, 'UTF-8') === $lower)
+                    throw new HttpError(409, 'conflict', "\"$entry\" exists already, in other upper and lower case");
+            $dir .= "/$seg";
+        }
+    }
+
     /** Moves a temp file into place and returns the new ETag. Throws 409 if a directory is in the way. */
     public function commit(string $storagePath, string $tmp): string
     {
         $abs = $this->abs($storagePath);
+        $this->exactCase($storagePath);
         $dir = dirname($abs);
         if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir))
             throw new HttpError(409, 'conflict', 'A file is in the way of a folder of this path');
@@ -91,7 +111,9 @@ final class FileStore
 
     public function delete(string $storagePath): void
     {
-        unlink($this->abs($storagePath));
+        $abs = $this->abs($storagePath);
+        $this->exactCase($storagePath);
+        unlink($abs);
     }
 
     /** Deletes a whole directory, e.g. an app's `/appdata/<client-host>/`. Returns the number of files deleted. */

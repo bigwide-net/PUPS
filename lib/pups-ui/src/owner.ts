@@ -1,13 +1,13 @@
 import { alert, confirmFields, type ConfirmOptions, escapeHtml as h, jsonScript, page, status, time } from './html'
 import { type HomepageKind, homepageSummary } from './homepage'
 import type { IdentityUse } from './identity-tokens'
-import { inboxSection, type InboxSummary, moderationSection, type ModerationView } from './inbox'
+import { inboxSection, type InboxSummary, moderationSection, type ModerationView, sendersSection } from './inbox'
 import { sanitizeText, visible } from './sanitize'
 import { t } from './texts'
 
 /**
  * Owner pages: first-run setup, login (auth subdomain mode only), the apps page, the feeds page, the
- * comments page and the password page. The servers handle the requests and pass in what the pages show.
+ * comments page, the mentions page and the password page. The servers handle the requests and pass in what the pages show.
  */
 
 export const MIN_PASSWORD_LENGTH = 12
@@ -21,9 +21,11 @@ export interface OwnerSite {
   subdomainMode: boolean
   /** The built-in receiver takes comments: the owner pages have a comments page. */
   comments?: boolean
+  /** The built-in receiver takes mentions: the owner pages have a mentions page. */
+  mentions?: boolean
 }
 
-export type OwnerPath = '/pups/apps' | '/pups/homepage' | '/pups/feed-settings' | '/pups/comment-settings' | '/pups/password' | ''
+export type OwnerPath = '/pups/apps' | '/pups/homepage' | '/pups/feed-settings' | '/pups/comment-settings' | '/pups/mention-settings' | '/pups/password' | ''
 
 export function ownerNav(site: OwnerSite, current: OwnerPath) {
   const item = (href: string, label: string) =>
@@ -34,6 +36,7 @@ ${item('/pups/apps', 'Apps')}
 ${item('/pups/homepage', 'Homepage')}
 ${item('/pups/feed-settings', 'Feeds')}
 ${site.comments ? item('/pups/comment-settings', 'Comments') : ''}
+${site.mentions ? item('/pups/mention-settings', 'Mentions') : ''}
 ${item('/pups/password', 'Password')}
 ${site.subdomainMode ? '<li><form method="post" action="/pups/logout"><button type="submit">Log out</button></form></li>' : ''}
 </ul>
@@ -394,6 +397,37 @@ ${moderationSection(o.moderation)}
 ${confirmFields({ legend: 'Confirm changes', ...o.confirm })}
 <p><button type="submit" name="save_moderation" value="1">Save</button> <button type="submit" name="show" value="1" data-view>Reload</button></p>
 </form>`, { site: site.ownerHost, nav: ownerNav(site, '/pups/comment-settings'), status: o.error ? 400 : 200 })
+
+// --- Mentions --------------------------------------------------------------------------
+
+export interface MentionsPage {
+  /** The hosts in mention-senders.json, whose forwarded mentions the owner accepts. */
+  senders: string[]
+  /** What the field held, if adding it was refused. */
+  host?: string
+  confirm: ConfirmOptions
+  message?: string
+  error?: string
+}
+
+/** /pups/mention-settings before the owner confirmed (same-domain mode without a page session). */
+export const mentionsUnlockPage = (site: OwnerSite, confirm: ConfirmOptions, error?: string) => page('Mentions', `<h1>Mentions</h1>
+<p>Confirm that you are the owner of <strong>${h(site.ownerHost)}</strong> to change how mentions are handled.</p>
+${alert(error)}
+<form method="post" data-session>
+${confirmFields(confirm)}
+<p><button type="submit" name="show" value="1">Continue</button></p>
+</form>`, { site: site.ownerHost, nav: ownerNav(site, '/pups/mention-settings'), status: error ? 401 : 200 })
+
+/** /pups/mention-settings, with mentions on: the sites that may forward mentions (RFC-11 "Forwarded mentions"). */
+export const mentionsPage = (site: OwnerSite, o: MentionsPage) => page('Mentions', `<h1>Mentions</h1>
+${status(o.message)}
+${alert(o.error)}
+<form method="post" data-session>
+${sendersSection(o)}
+${confirmFields({ legend: 'Confirm changes', ...o.confirm })}
+<p><button type="submit" name="show" value="1" data-view>Reload</button></p>
+</form>`, { site: site.ownerHost, nav: ownerNav(site, '/pups/mention-settings'), status: o.error ? 400 : 200 })
 
 // --- Password --------------------------------------------------------------------------
 

@@ -2,7 +2,9 @@ import { env } from 'cloudflare:workers'
 import { runInDurableObject } from 'cloudflare:test'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { HOST_META_KEY } from '../src/hostmeta'
-import { call, cimdFetches, form, jsonFeed, mockClientFetch, ORIGIN, PASSWORD, settle, setupOwner, useEnv, web } from './helpers'
+import {
+  authorizeUrl, call, cimdFetches, connect, form, jsonFeed, mockClientFetch, ORIGIN, PASSWORD, pkce, put, registerClient, settle, setupOwner, useEnv, web,
+} from './helpers'
 
 /** The built-in receiver (pups-inbox) and the homepage (webpup) on Cloudflare. pups-inbox has the detailed tests. */
 const MENTION = `${ORIGIN}/pups/mention`
@@ -102,6 +104,78 @@ describe('the receiver', () => {
     } finally {
       useEnv(undefined)
     }
+  })
+})
+
+describe('forwarded mentions', () => {
+  const SENDERS = '/pups/private/mention-senders.json', KEY = SENDERS.slice(1)
+  const ACME = 'https://acme.example.org/'
+  const forward = (source: string, via: string) =>
+    call(MENTION, { method: 'POST', body: form({ source, target: via, via }), headers: { origin: 'https://masthead.example' } })
+  const queued = () => (runInDurableObject as any)(stub(), (o: any) => o.queueCount())
+  const senders = async () => await (await env.FILES.get(KEY))?.json()
+  const mentionsPage = (fields: Record<string, string>) => call('/pups/mention-settings', { method: 'POST', body: form({ password: PASSWORD, ...fields }) })
+  const app = registerClient('senders-app.example')
+  afterAll(() => env.FILES.delete(KEY))
+
+  it('declare the list of senders as a private path with its consent text, while mentions are on', async () => {
+    const c = await (await call('/personal-storage.json')).json() as any
+    expect(c.well_known_paths).toContainEqual({ path: SENDERS })
+    const page = await (await call(authorizeUrl(app, `write:${SENDERS}`, (await pkce()).challenge))).text()
+    expect(page).toContain('the sites that may forward mentions to you (<code>/pups/private/mention-senders.json</code>)')
+    useEnv({ ...env, MENTIONS: 'false' })
+    try {
+      expect((await (await call('/personal-storage.json')).json() as any).well_known_paths).not.toContainEqual({ path: SENDERS })
+      expect((await call('/pups/mention-settings')).status).toBe(404)
+    } finally {
+      useEnv(undefined)
+    }
+  })
+
+  it('take only a valid list of senders in a PUT', async () => {
+    const token = (await connect(app, `write:${SENDERS}`)).access_token
+    const many = JSON.stringify(Array.from({ length: 101 }, (_, i) => `s${i}.example`))
+    for (const body of ['{}', '"acme.example.org"', 'no json', '["Acme.example.org"]', '["acme.example.org:8443"]', `["${ACME}"]`, many, '["acme.example.org","acme.example.org"]']) {
+      const r = await put(SENDERS, token, body)
+      expect([r.status, (await r.json() as any).error], body).toEqual([400, 'invalid_request'])
+    }
+    expect(await env.FILES.head(KEY)).toBeNull()
+    expect((await put(SENDERS, token, '["acme.example.org","twowaves.example"]')).status).toBe(201)
+    expect(await senders()).toEqual(['acme.example.org', 'twowaves.example'])
+  })
+
+  it('are accepted from a listed sender and delivered with via, and refused at once from any other', async () => {
+    await env.FILES.put(KEY, '["acme.example.org"]')
+    const src = 'https://bob.example/acme.json'
+    web.set(src, { headers: { 'content-type': 'application/feed+json' }, body: jsonFeed([{ id: 'p-1', content_text: 'Welcome, @acme.example.org!' }]) })
+    const before = await queued()
+    const refused = await forward(`${src}#p-1`, 'https://other.example/')
+    expect([refused.status, (await refused.json() as any).error]).toEqual([403, 'sender_not_allowed'])
+    expect(await queued()).toBe(before)
+    expect((await forward(`${src}#p-1`, ACME)).status).toBe(202)
+    await settle()
+    expect((await inbox()).items.find((i: any) => i._inbox.source == `${src}#p-1`)._inbox).toMatchObject({ type: 'mention', target: ACME, via: ACME })
+    await env.FILES.put(KEY, 'no json')
+    expect((await forward(`${src}#p-1`, ACME)).status).toBe(403)
+  })
+
+  it('come from the senders that the owner adds and removes on the mentions page', async () => {
+    await env.FILES.delete(KEY)
+    expect(await (await call('/pups/mention-settings')).text()).toContain('<a href="/pups/mention-settings" aria-current="page">Mentions</a>')
+    let html = await (await mentionsPage({ add_sender: '1', sender: ' https://TwoWaves.example/ ' })).text()
+    expect(html).toContain('twowaves.example may now forward mentions to you.')
+    expect(html).toContain('<h2 id="senders-heading">Allowed senders</h2>')
+    await mentionsPage({ add_sender: '1', sender: 'acme.example.org' })
+    expect(await senders()).toEqual(['twowaves.example', 'acme.example.org'])
+    for (const sender of ['not a host', 'acme.example.org:8443', 'tim.example.com']) {
+      const r = await mentionsPage({ add_sender: '1', sender })
+      expect([r.status, (await r.text()).includes(`value="${sender}"`)], sender).toEqual([400, true])
+    }
+    expect((await mentionsPage({ add_sender: '1', sender: 'x.example', password: 'wrong' })).status).toBe(401)
+    html = await (await mentionsPage({ remove_sender: 'twowaves.example' })).text()
+    expect(html).toContain('twowaves.example can no longer forward mentions to you.')
+    expect(html).toContain('<button type="submit" name="remove_sender" value="acme.example.org">Remove</button>')
+    expect(await senders()).toEqual(['acme.example.org'])
   })
 })
 

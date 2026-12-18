@@ -60,7 +60,7 @@ function sign(array $value, string $secret): string
 /** Verifies a value from sign() and checks its `exp` (ms since epoch). Null if invalid or expired. */
 function verify(?string $token, string $secret, int $now): ?array
 {
-    if ($token === null || strlen($token) > 65536)
+    if ($token === null || strlen($token) > Limits::SIGNED || !preg_match('/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/D', $token))
         return null;
     $parts = explode('.', $token);
     if (count($parts) !== 2 || $parts[0] === '' || !safeEqual($parts[1], hmac($parts[0], $secret)))

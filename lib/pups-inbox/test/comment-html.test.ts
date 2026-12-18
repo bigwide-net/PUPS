@@ -18,6 +18,12 @@ describe('comment html (RFC-5)', () => {
     }
   })
 
+  it('keeps the Markdown without control and invisible characters, as the HTML', () => {
+    const policy = { minLength: 2, maxLength: 2000, allowStyle: true }
+    expect(commentContent({ markdown: ' ok \u001b[31m \u202eevil\u0000 **x**\n\nnext\u200b ' }, policy))
+      .toEqual({ ok: true, html: '<p>ok [31m evil <strong>x</strong></p>\n<p>next</p>', markdown: 'ok [31m evil **x**\n\nnext', length: 19 })
+  })
+
   it('takes Markdown first, keeps it, and checks what it renders to', () => {
     const policy = { minLength: 2, maxLength: 2000, allowStyle: true }
     expect(commentContent({ markdown: 'From *Markdown*', html: '<p>From HTML</p>' }, policy))

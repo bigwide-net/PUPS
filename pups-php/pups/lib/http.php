@@ -27,7 +27,7 @@ final class Limits
     /** The whole scope parameter (at most 20 scopes, see paths.php). */
     const SCOPE = 2048;
     /** OAuth state, echoed back to the app. */
-    const STATE = 1024;
+    const STATE = 512;
     /** Authorization codes, access and refresh tokens (ours have 43 characters). */
     const TOKEN = 256;
     const PASSWORD = 1024;
@@ -37,8 +37,8 @@ final class Limits
     const HEADER = 1024;
     /** A request path or the POST fallback's path parameter, before percent-decoding. */
     const RAW_PATH = 2048;
-    /** Repeated form fields (scope checkboxes). */
-    const REPEATED = 1000;
+    /** Repeated form fields (scope checkboxes: at most 20 scopes). */
+    const REPEATED = 100;
     /** Everything else: grant_type, decision, action, method, IDs. */
     const SHORT = 256;
     /** Form bodies. */
@@ -167,20 +167,40 @@ function limited(?string $value, string $name, int $max): ?string
     return $value;
 }
 
-/** A form field or query parameter that must appear at most once (null if repeated), at most `max` characters long. */
-function field(array $params, string $name, int $max = Limits::SHORT): ?string
+// Fields whose values are URLs or tokens: no spaces either.
+const NO_SPACE_FIELDS = ['client_id', 'redirect_uri', 'return_to', 'hub.callback', 'hub.topic', 'code', 'refresh_token', 'token', 'code_verifier', 'request', 'setup', 'moderation_key', 'moderation_endpoint'];
+
+/**
+ * A form or query value with a size limit and the character set for its name: valid UTF-8 on a single line without
+ * control, invisible or specials characters; `multiLine` allows line breaks and tabs (textareas). URLs and tokens have
+ * no spaces, OAuth state is printable ASCII (RFC 6749 VSCHAR). Throws 400. Null if empty or missing.
+ */
+function checkedValue(?string $value, string $name, int $max, bool $multiLine): ?string
 {
-    $v = $params[$name] ?? [];
-    return count($v) === 1 ? limited($v[0], $name, $max) : null;
+    $value = limited($value, $name, $max);
+    if ($value === null)
+        return null;
+    $ok = $name === 'state' ? preg_match('/^[\x20-\x7e]*$/D', $value) === 1
+        : ($multiLine ? isFreeText($value, $max) : !hasUnsafeChars($value) && !(in_array($name, NO_SPACE_FIELDS, true) && str_contains($value, ' ')));
+    if (!$ok)
+        throw new HttpError(400, 'invalid_request', "$name has characters that are not allowed");
+    return $value;
 }
 
-/** All values of a repeated field: at most Limits::REPEATED values of at most `max` characters. */
+/** A form field or query parameter that must appear at most once (null if repeated), at most `max` characters long (checkedValue()). */
+function field(array $params, string $name, int $max = Limits::SHORT, bool $multiLine = false): ?string
+{
+    $v = $params[$name] ?? [];
+    return count($v) === 1 ? checkedValue($v[0], $name, $max, $multiLine) : null;
+}
+
+/** All values of a repeated field: at most Limits::REPEATED values of at most `max` characters (checkedValue()). */
 function fields(array $params, string $name, int $max = Limits::SHORT): array
 {
     $v = $params[$name] ?? [];
     if (count($v) > Limits::REPEATED)
         throw new HttpError(400, 'invalid_request', 'More than ' . Limits::REPEATED . " values for $name");
-    return array_values(array_filter(array_map(fn($x) => limited($x, $name, $max), $v), fn($x) => $x !== null));
+    return array_values(array_filter(array_map(fn($x) => checkedValue($x, $name, $max, false), $v), fn($x) => $x !== null));
 }
 
 /** A request header, at most `max` characters long. */

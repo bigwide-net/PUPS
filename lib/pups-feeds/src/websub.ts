@@ -16,6 +16,7 @@
  * subscribers of a feed takes one request per subscriber, so each server spreads it over as many runs as its platform
  * needs (pingAll()).
  */
+import { isSingleLine } from './chars'
 
 export const HUB_PATH = '/pups/websub'
 export const DEFAULT_MAX_SUBSCRIBERS = 1000
@@ -151,7 +152,7 @@ export interface Intent {
 
 /** The host of a callback URL, if the hub may call it: http(s), no credentials, no fragment, not the owner's host. */
 export function callbackHost(callback: string, ownHost: string): string | undefined {
-  if (callback.length > MAX_CALLBACK || /[\s#]/.test(callback) || !/^https?:\/\//i.test(callback)) return
+  if (!isSingleLine(callback, MAX_CALLBACK) || /[\s#]/.test(callback) || !/^https?:\/\//i.test(callback)) return
   let u: URL
   try {
     u = new URL(callback)
@@ -175,13 +176,14 @@ export async function hubRequest(hub: Hub, contentType: string | null, body: str
   const callback = form.get('hub.callback') ?? ''
   const host = callbackHost(callback, hub.ownHost)
   if (!host) throw new HubError(400, 'invalid_request', `hub.callback must be an http or https URL of another host, at most ${MAX_CALLBACK} characters, without a fragment`)
-  const topic = await hub.topic(form.get('hub.topic') ?? '')
+  const topicUrl = form.get('hub.topic') ?? ''
+  const topic = isSingleLine(topicUrl, MAX_CALLBACK) ? await hub.topic(topicUrl) : undefined
   if (!topic) throw new HubError(400, 'invalid_request', 'hub.topic must be the URL of a feed file of this server, not an archive or a comment feed')
   const lease = form.get('hub.lease_seconds')
   if (lease != undefined && !/^\d{1,10}$/.test(lease)) throw new HubError(400, 'invalid_request', 'hub.lease_seconds must be a number of seconds')
   const secret = form.get('hub.secret') ?? undefined
-  if (secret != undefined && new TextEncoder().encode(secret).byteLength > MAX_SECRET_BYTES)
-    throw new HubError(400, 'invalid_request', `hub.secret must be less than ${MAX_SECRET_BYTES + 1} bytes`)
+  if (secret != undefined && (new TextEncoder().encode(secret).byteLength > MAX_SECRET_BYTES || !isSingleLine(secret, MAX_SECRET_BYTES)))
+    throw new HubError(400, 'invalid_request', `hub.secret must be a single line of less than ${MAX_SECRET_BYTES + 1} bytes without control characters`)
   const intent: Intent = {
     mode, topic, callback, host, lease: lease == undefined ? MAX_LEASE : Math.min(MAX_LEASE, Math.max(MIN_LEASE, Number(lease))),
     ...mode == 'subscribe' && secret && { secret },

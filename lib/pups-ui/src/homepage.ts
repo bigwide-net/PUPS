@@ -45,7 +45,7 @@ export function webpupThemes(): Record<string, [string, string]> {
   return out
 }
 
-export const isTheme = (id: string) => id == 'default' || id in webpupThemes()
+export const isTheme = (id: string) => id == 'default' || Object.hasOwn(webpupThemes(), id)
 
 /** webpup's post pages: /p/feed/post/12, /p/feed/photos/post/12. */
 export const webpupPostUrlTemplate = (ownerOrigin: string) => `${ownerOrigin}/p/{feed}/post/{index}`
@@ -101,7 +101,7 @@ async function markdownTwin(req: Request, path: string, o: WebpupOptions): Promi
     } catch {
       return
     }
-  else if (path == '/index.html' && show == 'md') file = q.get('path')
+  else if (path == '/index.html' && show == 'md') file = q.get('path')?.slice(0, 513) ?? null
   else if ((path == '/' || path == '/index.html' || path == '/p/') && show == null) {
     const doc = await o.hostMeta?.().catch(() => undefined) as { links?: unknown } | undefined
     const marked = (link: any) => (link?.rel == PAGES_REL || link?.rel == LEGACY_PAGES_REL) && typeof link.href == 'string'
@@ -109,7 +109,7 @@ async function markdownTwin(req: Request, path: string, o: WebpupOptions): Promi
     const href: string | undefined = (Array.isArray(doc?.links) ? doc.links : []).find(marked)?.href
     return href?.startsWith(`${o.ownerOrigin}/`) ? href : undefined
   } else return
-  return isMarkdownPath(file) ? o.ownerOrigin + file.split('/').map(encodeURIComponent).join('/') : undefined
+  return file != null && file.length <= 512 && isMarkdownPath(file) ? o.ownerOrigin + file.split('/').map(encodeURIComponent).join('/') : undefined
 }
 
 /**

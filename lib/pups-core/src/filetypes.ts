@@ -42,6 +42,8 @@ export const BLOCKED_EXTENSIONS = new Set([
   'html', 'htm', 'xhtml', 'js', 'mjs', 'css',
   'php', 'phtml', 'php3', 'php4', 'php5', 'php6', 'php7', 'php8', 'phar', 'pht', 'phps', 'inc',
   'jsp', 'jspx', 'asp', 'aspx', 'cgi', 'pl', 'py', 'rb', 'sh', 'shtml', 'htaccess', 'htpasswd',
+  // Apache handlers and type maps, other PHP and server-side include extensions
+  'phtm', 'php9', 'fcgi', 'var', 'shtm', 'stm', 'asa', 'cer', 'ini',
 ])
 
 const extensions = (path: string) => path.slice(path.lastIndexOf('/') + 1).toLowerCase().split('.').slice(1)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { type Feed, type Mention, mentionEndpoint, processQueue } from '../src'
-import { feedDoc, inbox, MENTION, ORIGIN, testReceiver, webmention } from './helpers'
+import { commentEndpoint, dismissPage, type Feed, inboxActionEndpoint, type Mention, mentionEndpoint, processQueue, webmentionParams } from '../src'
+import { COMMENTS, feedDoc, inbox, MENTION, ORIGIN, testReceiver, webmention } from './helpers'
 
 /** A delivery that records what it gets instead of writing the inbox, as a forwarding server does. */
 function recorder() {
@@ -92,5 +92,41 @@ describe('feeds on other hosts', () => {
     const [m] = [...rec.delivered.values()]
     expect(m).toMatchObject({ type: 'reply', source: `${SRC}#p-81`, target, author: 'Bob' })
     expect(m!.id).toMatch(/^r-/)
+  })
+})
+
+describe('a receiver without an inbox', () => {
+  it('delivers mentions, takes no comments, and has no inbox actions', async () => {
+    const { r, files, web } = await testReceiver({ comments: true })
+    const rec = recorder()
+    r.delivery = rec.delivery
+    delete r.inbox
+    delete r.key
+    web.set(SRC, feedDoc([post({ content_html: '<p>Hi @alice.pups.test</p>' })]))
+    expect((await mentionEndpoint(webmention(MENTION, `${SRC}#p-81`, `${ORIGIN}/`), r))!.status).toBe(202)
+    await processQueue(r)
+    expect([rec.delivered.size, inbox(files)]).toEqual([1, undefined])
+    expect(await commentEndpoint(webmention(COMMENTS, `${SRC}#p-81`, `${ORIGIN}/feed.json#p1`), r)).toBeUndefined()
+    const action = new Request(`${ORIGIN}/pups/inbox/action?id=x&key=`, { method: 'POST', body: '{}' })
+    expect((await inboxActionEndpoint(action, r)).status).toBe(404)
+    expect((await dismissPage(new Request(`${ORIGIN}/pups/inbox/dismiss?id=x&key=`), r, 'alice.pups.test')).status).toBe(404)
+  })
+
+  it('needs a delivery', async () => {
+    const { r, web } = await testReceiver()
+    delete r.inbox
+    web.set(SRC, feedDoc([post({ content_html: '<p>Hi @alice.pups.test</p>' })]))
+    await mentionEndpoint(webmention(MENTION, `${SRC}#p-81`, `${ORIGIN}/`), r)
+    await expect(processQueue(r)).rejects.toThrow('needs a delivery')
+  })
+})
+
+describe('webmentionParams', () => {
+  it('returns via as it came, form-encoded or JSON', async () => {
+    const form = new Request(MENTION, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ source: SRC, target: `${ORIGIN}/`, via: 'https://acme.example/' }) })
+    expect(await webmentionParams(form)).toEqual([SRC, `${ORIGIN}/`, 'https://acme.example/'])
+    const json = new Request(MENTION, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: SRC, target: `${ORIGIN}/` }) })
+    expect(await webmentionParams(json)).toEqual([SRC, `${ORIGIN}/`, undefined])
   })
 })

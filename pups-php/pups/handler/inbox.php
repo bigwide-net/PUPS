@@ -73,8 +73,8 @@ function inboxActionEndpoint(Request $req, Ctx $ctx): Response
         return json(['message' => 'This action is no longer valid.'], 403)->noteError('forbidden', 'wrong inbox key');
     $body = json_decode($req->body(Limits::JSON_BYTES) ?? '', true);
     $id = field($q, 'id') ?? (is_array($body) && is_string($body['id'] ?? null) ? $body['id'] : null);
-    if ($id === null)
-        throw new HttpError(400, 'invalid_request', 'id is missing');
+    if (!isRefId($id))
+        throw new HttpError(400, 'invalid_request', 'id is missing or invalid');
     try {
         if (field($q, 'do') === 'approve') {
             $url = approveItem($ctx, $id, 'action');
@@ -101,7 +101,7 @@ function dismissPage(Request $req, Ctx $ctx, string $do = 'dismiss'): Response
     $params = $req->method === 'POST' ? $req->form() : $req->query();
     $id = field($params, 'id');
     $key = field($params, 'key');
-    if (!isInboxKey($ctx, $key) || $id === null)
+    if (!isInboxKey($ctx, $key) || !isRefId($id))
         return errorPage($c, 'Link not valid', 'This link is not valid, or it is outdated.', 403);
     try {
         if ($req->method === 'POST' && $do === 'approve') {

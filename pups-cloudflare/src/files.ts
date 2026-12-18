@@ -2,6 +2,8 @@ import { hashToken } from 'pups-core'
 import { feedLinks } from './websub'
 import { feedOf, isKeptPut, postItemEndpoint, putKept, refuseKeptFileWrite, withFeedLock } from './feeds'
 import { checkUploadType, checkUtf8, dataHeaders, fileType, servedType } from 'pups-core'
+import { isSenderHost } from 'pups-inbox'
+import { MENTION_SENDERS_PATH, sendersError } from 'pups-ui'
 import { header, HttpError, LIMITS, methodNotAllowed, readLimited, readQuery } from './http'
 import { covers, isPrivate, parsePath, readPrefixes, writePrefixes } from './paths'
 import { type Env, type Settings, store } from './settings'
@@ -79,6 +81,7 @@ export async function write(req: Request, method: string, rawPath: string, s: Se
   const body = await readLimited(req.body, s.maxUploadBytes)
   if (!body) throw tooLarge(s)
   checkUtf8(type, body)
+  if (path.toLowerCase() == MENTION_SENDERS_PATH) checkSenders(body)
   // A feed file with the marker is kept by the server (RFC-7 "Kept feeds").
   const kept = isKeptPut(path, body, s)
 
@@ -113,6 +116,16 @@ export async function write(req: Request, method: string, rawPath: string, s: Se
       headers: { ETag: obj.httpEtag, ...status == 201 && { Location: s.storageBase + rawPath.slice(1) } },
     })
   })
+}
+
+/** The receiver reads the list of senders (RFC-6 "Built-in receiver"), so only a valid one is stored. */
+function checkSenders(body: Uint8Array) {
+  let list: unknown
+  try {
+    list = JSON.parse(new TextDecoder().decode(body))
+  } catch {}
+  const error = sendersError(list, isSenderHost)
+  if (error) throw new HttpError(400, 'invalid_request', error)
 }
 
 const tooLarge = (s: Settings) => new HttpError(413, 'too_large', `Files may be at most ${s.maxUploadBytes} bytes`)

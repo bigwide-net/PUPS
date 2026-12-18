@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { authorizeUrl, bearer, call, connect, form, mockClientFetch, ORIGIN, PASSWORD, pkce, put, registerClient, setupOwner } from './helpers'
-import { isCspOrigin, isHostName, sanitizeText, visible } from 'pups-ui'
+import { cleanText, hasUnsafeChars, isCspOrigin, isFreeText, isHostName, isId, isSingleLine, sanitizeText, visible } from 'pups-ui'
 
 // Invisible characters, built at runtime so that this file contains none.
 const RLO = String.fromCharCode(0x202e), ZWSP = String.fromCharCode(0x200b), LRI = String.fromCharCode(0x2066)
@@ -17,6 +17,18 @@ describe('sanitize', () => {
     expect(sanitizeText(` a${RLO}b${ZWSP}\n\tc${String.fromCharCode(7)} `, 100)).toBe('ab c')
     expect(sanitizeText('😀😀😀😀', 3)).toBe('😀😀…')
     expect(sanitizeText(ZWSP, 10)).toBeUndefined()
+  })
+
+  it('treats lone surrogates and noncharacters as unsafe, but not emoji', () => {
+    expect([hasUnsafeChars('a\ud800b'), hasUnsafeChars('a\udc00'), hasUnsafeChars('\ufdd0'), hasUnsafeChars('😀')]).toEqual([true, true, true, false])
+    expect(sanitizeText('Hi \ud800 there', 100)).toBe('Hi there')
+  })
+
+  it('checks single-line, multi-line and id values', () => {
+    expect([isSingleLine('a b', 3), isSingleLine('a\nb', 3), isSingleLine('abcd', 3), isSingleLine(3, 3)]).toEqual([true, false, false, false])
+    expect([isFreeText('a\n\tb', 9), isFreeText(`a${RLO}b`, 9), isFreeText('a\u001bb', 9)]).toEqual([true, false, false])
+    expect(cleanText(`a\n${RLO}b\u0000c`)).toBe('a\nbc')
+    expect([isId('m-a1_b.c:d'), isId('a/b'), isId(''), isId('x'.repeat(65))]).toEqual([true, false, false, false])
   })
 
   it('makes unsafe characters visible', () => {
@@ -98,6 +110,18 @@ describe('size limits', () => {
     }
     const r = await call(authorizeUrl(c, Array.from({ length: 21 }, () => 'identify').join(' '), challenge), { redirect: 'manual' })
     expect(new URL(r.headers.get('location')!).searchParams.get('error')).toBe('invalid_scope')
+  })
+
+  it('rejects control characters, and spaces in URLs and tokens, in forms and queries', async () => {
+    const c = registerClient('chars.example')
+    const { challenge } = await pkce()
+    for (const extra of [{ state: 'a\nb' }, { state: 'caf\u00e9' }, { 'x\ny': '1' }] as Record<string, string>[]) {
+      const r = await call(authorizeUrl(c, 'identify', challenge, extra))
+      expect([JSON.stringify(extra), r.status]).toEqual([JSON.stringify(extra), 400])
+      expect(await r.text()).toContain('not allowed')
+    }
+    const r = await call('/oauth/token', { method: 'POST', body: form({ grant_type: 'refresh_token', client_id: c.clientId, refresh_token: 'a b' }) })
+    expect([r.status, ((await r.json()) as any).message]).toEqual([400, 'refresh_token has characters that are not allowed'])
   })
 
   it('rejects oversized client metadata', async () => {

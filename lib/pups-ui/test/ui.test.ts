@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { appsPage, confirmFields, consentPage, feedsPage, isPrivate, loginPage, ownerNav, page, permissionList, t, type ScopeView } from '../src'
+import {
+  appsPage, confirmFields, consentPage, feedsPage, isPrivate, loginPage, mentionsPage, ownerNav, page, parseSenders, permissionList, senderHost, sendersError, t,
+  type ScopeView,
+} from '../src'
 
 const site = { ownerHost: 'tim.example.com', ownerOrigin: 'https://tim.example.com', subdomainMode: false }
 const inbox = { path: '/pups/private/inbox/', rels: [], properties: [], description: 'your inbox' }
@@ -127,5 +130,43 @@ describe('feeds page', () => {
 
   it('is in the owner navigation, after Homepage', () => {
     expect(ownerNav(site, '').indexOf('Feeds')).toBeGreaterThan(ownerNav(site, '').indexOf('Homepage'))
+  })
+})
+
+describe('mentions page', () => {
+  const site = { ownerHost: 'tim.example', ownerOrigin: 'https://tim.example', subdomainMode: false, mentions: true }
+  const isHost = (s: unknown) => typeof s == 'string' && /^[a-z0-9.-]+\.[a-z]+$/.test(s)
+
+  it('lists the allowed senders with Remove buttons, escaped, and has Add as the first button', async () => {
+    const html = await mentionsPage(site, { senders: ['acme.example.org', '<b>.example'], confirm: { hasPassword: true } }).text()
+    expect(html).toContain('<h2 id="senders-heading">Allowed senders</h2>')
+    expect(html).toContain('<button type="submit" name="remove_sender" value="acme.example.org">Remove</button>')
+    expect(html).toContain('<code>&lt;b&gt;.example</code>')
+    expect(html.indexOf('name="add_sender"')).toBeLessThan(html.indexOf('name="remove_sender"'))
+    expect(html).toContain('<a href="/pups/mention-settings" aria-current="page">Mentions</a>')
+    const refused = mentionsPage(site, { senders: [], host: 'a b', confirm: { hasPassword: true }, error: 'Bad' })
+    expect(refused.status).toBe(400)
+    const text = await refused.text()
+    expect(text).toContain('No site may forward mentions to you.')
+    expect(text).toContain('value="a b"')
+  })
+
+  it('is in the owner navigation only with mentions on', () => {
+    expect(ownerNav(site, '')).toContain('/pups/mention-settings')
+    expect(ownerNav({ ...site, mentions: false }, '')).not.toContain('/pups/mention-settings')
+  })
+
+  it('normalizes a host the owner typed or pasted', () => {
+    expect([' Acme.Example.ORG ', 'https://Acme.example.org/', 'https://acme.example.org/about', 'https://acme.example.org:8443/'].map(senderHost))
+      .toEqual(['acme.example.org', 'acme.example.org', 'acme.example.org', 'acme.example.org:8443'])
+  })
+
+  it('checks and reads the list', () => {
+    expect(sendersError(['acme.example.org', 'twowaves.example'], isHost)).toBeUndefined()
+    expect(sendersError({}, isHost)).toMatch(/must be a JSON array/)
+    expect(sendersError(['Acme.example.org'], isHost)).toMatch(/must be a JSON array/)
+    expect(sendersError(Array.from({ length: 101 }, (_, i) => `s${i}.example`), isHost)).toMatch(/at most 100/)
+    expect(sendersError(['a.example', 'a.example'], isHost)).toMatch(/twice/)
+    expect([parseSenders(undefined), parseSenders('{'), parseSenders('{}'), parseSenders('["a.example", 1]')]).toEqual([[], [], [], ['a.example']])
   })
 })

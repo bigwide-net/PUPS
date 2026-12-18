@@ -248,10 +248,10 @@ function markdownTwin(Request $req, string $rel, Ctx $ctx): ?string
 {
     $c = $ctx->config;
     $q = $req->query();
-    $show = $q['show'][0] ?? null;
+    $show = field($q, 'show');
     $path = match (true) {
         str_starts_with($rel, '/p/md/') => rawurldecode(substr($rel, 5)),
-        $rel === '/index.html' && $show === 'md' => $q['path'][0] ?? '',
+        $rel === '/index.html' && $show === 'md' => field($q, 'path', 512) ?? '',
         ($rel === '/' || $rel === '/index.html' || $rel === '/p/') && $show === null => null,
         default => false,
     };

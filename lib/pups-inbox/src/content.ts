@@ -1,6 +1,6 @@
 import type { ChildNode, Element } from 'domhandler'
 import { parseDocument } from 'htmlparser2'
-import { escapeHtml as h, stripUnsafe } from 'pups-ui'
+import { escapeHtml as h, isHostName, stripUnsafe } from 'pups-ui'
 
 /**
  * The text of incoming posts (RFC-11 mentions, RFC-4 comments): their visible text, the handles in it, and excerpts.
@@ -71,9 +71,12 @@ export function visibleText(html: string, skipCode = false): string {
 
 /** A host name in the form handles are compared in: lowercase ASCII (IDNA). Undefined if it isn't a valid host. */
 export function asciiHost(host: string): string | undefined {
+  if (host.length > 1000) return
   try {
     const url = new URL(`https://${host}/`)
-    return url.hostname && url.pathname == '/' && !url.port ? url.hostname.toLowerCase() : undefined
+    const name = url.hostname.toLowerCase()
+    // Only a strict host name: the URL parser also accepts characters like ; ' $, and accounts are stored and shown.
+    return url.pathname == '/' && !url.port && isHostName(name) ? name : undefined
   } catch {
     return undefined
   }

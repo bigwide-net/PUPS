@@ -1,12 +1,16 @@
 import * as ui from 'pups-ui'
-import { inboxSummary, moderationView, saveModeration } from 'pups-inbox'
-import { errorPage, hasUnsafeChars, type HomepageKind, type HomepageState, isTheme, MIN_PASSWORD_LENGTH, ownerNav, setupCompletePage } from 'pups-ui'
+import { inboxSummary, isSenderHost, moderationView, saveModeration } from 'pups-inbox'
+import {
+  errorPage, hasUnsafeChars, type HomepageKind, type HomepageState, isTheme, MAX_SENDERS, MENTION_SENDERS_PATH, MIN_PASSWORD_LENGTH, ownerNav, parseSenders,
+  senderHost, setupCompletePage,
+} from 'pups-ui'
 import {
   createSession, endSession, pageSession, passkeyCreateOptions, passkeyGetOptions, session, verifyCredential, verifyPasskeyRegistration,
   withPageSession,
 } from './auth'
 import { hashPassword, hashToken, randomToken, sign, timingSafeEqual, verify } from 'pups-core'
 import { modifyHostMeta, onGrantRevoked, readHostMeta, setPostUrlTemplate } from './hostmeta'
+import { keyOf } from './files'
 import { readForm } from './http'
 import { permissionList, signingKey } from './oauth'
 import { receiver } from './receiver'
@@ -17,8 +21,8 @@ import { type Env, type Settings, store } from './settings'
 import type { Passkey } from './store'
 
 /**
- * Owner pages: first-run setup, login (auth subdomain mode only), the apps page, the comments page and the
- * password page.
+ * Owner pages: first-run setup, login (auth subdomain mode only), the apps page, the comments page, the mentions page
+ * and the password page.
  *
  * A session is enough for viewing a page: the cookie in auth subdomain mode, the page session of owner.js in same-domain
  * mode (RFC-6 "Deployment modes"). Without one, in same-domain mode, viewing needs a fresh passkey assertion or the
@@ -139,7 +143,7 @@ async function credentialForm(token: string, s: Settings, env: Env, error?: stri
 
 // --- Login (auth subdomain mode only) --------------------------------------------------------
 
-const RETURN_PATHS = ['/pups/apps', '/pups/homepage', '/pups/feed-settings', '/pups/comment-settings', '/pups/password']
+const RETURN_PATHS = ['/pups/apps', '/pups/homepage', '/pups/feed-settings', '/pups/comment-settings', '/pups/mention-settings', '/pups/password']
 const safeReturn = (r: unknown) =>
   typeof r == 'string' && r.length <= 2048 && (r.startsWith('/oauth/authorize?') || RETURN_PATHS.includes(r)) &&
     !r.includes('\\') && !/\s/.test(r) && !hasUnsafeChars(r) ? r : '/pups/apps'
@@ -302,6 +306,54 @@ export async function commentSettings(req: Request, s: Settings, env: Env): Prom
   if (!form.has('save_moderation')) return session.reply(page())
   const saved = await saveModeration(r.moderation!, form, s.allowHttp)
   return session.reply(page('error' in saved ? { error: saved.error, form } : { message: saved.message }))
+}
+
+// --- Mentions ----------------------------------------------------------------------------
+
+const SENDERS_KEY = keyOf(MENTION_SENDERS_PATH)
+const readSenders = async (env: Env) => parseSenders(await (await env.FILES.get(SENDERS_KEY))?.text())
+
+/** Changes mention-senders.json with a conditional write; `fn` returns the new list, or why it can't be. */
+async function modifySenders(env: Env, fn: (list: string[]) => string[] | string): Promise<string | undefined> {
+  for (let i = 0; i < 3; i++) {
+    const obj = await env.FILES.get(SENDERS_KEY)
+    const list = fn(parseSenders(await obj?.text()))
+    if (typeof list == 'string') return list
+    const put = await env.FILES.put(SENDERS_KEY, JSON.stringify(list), {
+      onlyIf: obj ? { etagMatches: obj.etag } : new Headers({ 'if-none-match': '*' }),
+      httpMetadata: { contentType: 'application/json; charset=utf-8' },
+    })
+    if (put) return void await store(env).reserveStorage(put.size - (obj?.size ?? 0), 0)
+  }
+  return 'The list was changed at the same time. Try again.'
+}
+
+/** /pups/mention-settings, with mentions on: the sites that may forward mentions to the owner (RFC-11 "Forwarded mentions"). */
+export async function mentionSettings(req: Request, s: Settings, env: Env): Promise<Response> {
+  const stop = await guard(req, s, env, '/pups/mention-settings')
+  if (stop) return stop
+  const page = async (o: { message?: string; error?: string; host?: string } = {}) =>
+    ui.mentionsPage(s, { senders: await readSenders(env), confirm: await confirmOptions(s, env), ...o })
+  const session = await ownerSession(req, s, env)
+  if (req.method == 'GET') return session.reply(session.active ? page() : ui.mentionsUnlockPage(s, await confirmOptions(s, env)))
+  const form = await readForm(req)
+  const input = form.get('sender')?.toString()
+  if (session.active && !changes(form, ['add_sender', 'remove_sender'])) return session.reply(page())
+  const err = await session.confirm(form)
+  if (err) return session.reply(session.active ? page({ error: err, host: input }) : ui.mentionsUnlockPage(s, await confirmOptions(s, env), err))
+  const remove = form.get('remove_sender')?.toString()
+  if (remove != undefined) {
+    const error = await modifySenders(env, list => list.filter(h => h != remove))
+    return session.reply(page(error ? { error } : { message: `${remove} can no longer forward mentions to you.` }))
+  }
+  if (!form.has('add_sender')) return session.reply(page())
+  const host = senderHost(input ?? '')
+  const refuse = (error: string) => session.reply(page({ error, host: input }))
+  if (!isSenderHost(host)) return refuse('Enter a host name, such as acme.example.org, or the address of a homepage, such as https://acme.example.org/.')
+  if (host == s.ownerHost.replace(/:\d+$/, '')) return refuse('This is your own domain: mentions of it come to you anyway.')
+  const error = await modifySenders(env, list => list.includes(host) ? list
+    : list.length >= MAX_SENDERS ? `At most ${MAX_SENDERS} sites can forward mentions to you. Remove one first.` : [...list, host])
+  return error ? refuse(error) : session.reply(page({ message: `${host} may now forward mentions to you.` }))
 }
 
 // --- Feeds ---------------------------------------------------------------------------

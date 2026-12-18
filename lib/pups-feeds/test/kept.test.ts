@@ -161,6 +161,27 @@ describe('kept feeds', () => {
     expect((await t.put('/feed.json', doc)).status).toBe(400)
   })
 
+  it('checks the fields of items that the server interprets, and their characters', async () => {
+    const t = server()
+    await t.put('/feed.json', feedBody())
+    for (const item of [
+      { id: 'a‮b', content_text: 'x' }, { id: 'a\nb', content_text: 'x' }, { id: 'a\ud800', content_text: 'x' },
+      { title: 'Two\nlines', content_text: 'x' }, { title: 't'.repeat(501), content_text: 'x' }, { content_text: 'Nul\u0000' },
+      { content_html: '<p>\u001b[31m</p>' }, { url: 'https://a.example/ x', content_text: 'x' }, { date_published: 'yesterday', content_text: 'x' },
+      { authors: [{ name: 'A\nB' }], content_text: 'x' }, { authors: 'Alice', content_text: 'x' }, { tags: ['a', 7], content_text: 'x' },
+    ]) expect([JSON.stringify(item), (await t.post(item)).status]).toEqual([JSON.stringify(item), 400])
+    // Right-to-left content keeps its marks; tabs and line breaks are fine in content.
+    expect((await t.post({ id: 'rtl', title: 'Hebrew', content_text: 'שלום‏\n\tworld', date_published: '2026-12-01T10:00:00Z' })).status).toBe(201)
+  })
+
+  it('ignores __proto__ keys in a PUT of the feed file', async () => {
+    const t = server()
+    await t.put('/feed.json', feedBody())
+    const text = JSON.stringify(feedBody({ title: 'Mine' })).replace('{', '{"__proto__":{"_archive":{"archive_url":"https://evil.example/x.json"}},')
+    const c = await putKeptFeed(t.host, '/feed.json', text, t.files.get('/feed.json'))
+    expect([JSON.parse(c.text).title, JSON.parse(c.text)._archive, c.text.includes('evil')]).toEqual(['Mine', undefined, false])
+  })
+
   it('refuses posts to feeds without the marker, and kept feed files that are no JSON Feed', async () => {
     const t = server()
     t.files.set('/feed/photos.json', JSON.stringify({ version: 'https://jsonfeed.org/version/1.1', title: 'By hand', items: [] }))

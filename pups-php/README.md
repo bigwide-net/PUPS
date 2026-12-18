@@ -217,19 +217,23 @@ Client metadata documents, scopes, paths, form fields, headers and `host-meta.js
   hrefs are stored in canonical form (lowercase scheme and host, no default port, percent-encoded).
 - **Headers.** Only plain origins enter the consent page's `Content-Security-Policy`. PHP's `header()` refuses line breaks.
 - **Forms are parsed by PUPS itself**, not by PHP's `$_POST`: repeated fields (`scope=a&scope=b`) are kept, and `[` in a name has no special meaning.
+- **Character sets.** Every form field and query parameter is a single line of valid UTF-8 without control, invisible or specials characters, except the owner's two textareas (moderation criteria, trusted domains), which may have line breaks and tabs. URLs and tokens have no spaces either, OAuth `state` is printable ASCII (RFC 6749). Inbox item ids are the server's own (`m-`, `r-`, `s-` and 16 characters).
+- **Items from apps** (kept feeds): ids are single lines of at most 200 characters without control or invisible characters; `title` (500), `summary` (2000) and the dates are single lines, dates must parse, URLs have no whitespace (2048), at most 10 authors and 50 tags; content has no control characters but tabs and line breaks.
+- **Paths** are also in Unicode NFC, without characters that look like `.`, `/`, `\` or `:` (such as U+FF0E), without Windows device names (`CON`, `nul.json`), and at most 255 bytes per name.
+- **One name per file:** a file or folder that exists with the same name in other upper and lower case can't be written or deleted (`409`), so that a case-insensitive disk can't be used to get past checks of paths.
 - **Size limits.** Every string read in has one. Values over it are rejected with `400`, never cut:
 
   | Input | Limit |
   | --- | --- |
   | URLs: `client_id`, `redirect_uri`, hrefs, `logo_uri`, `client_uri` | 2048 characters |
   | `scope` | 2048 characters, 20 scopes |
-  | `state` | 1024 characters |
+  | `state` | 512 characters |
   | Codes, access and refresh tokens | 256 characters (`code_verifier`: 128) |
   | Passwords | 1024 characters |
   | Signed form fields, passkey responses | 16384 characters |
   | Headers read (`Authorization`, `If-Match`, `If-None-Match`, `If-Range`, `Range`, `Content-Type`) | 1024 characters |
   | Paths | 512 bytes decoded, 1536 characters encoded |
-  | Any other form field or query parameter | 256 characters; at most 1000 repeated values |
+  | Any other form field or query parameter | 256 characters; at most 100 repeated values |
   | Form bodies | 64 KB |
   | Client metadata documents | 64 KB; `client_name` 1000 characters (100 shown); 20 redirect URIs |
   | `host_meta_endpoint` bodies | 16 KB; `rel` and `property` 512, `value` 2048, `type` 255 characters |

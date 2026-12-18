@@ -7,18 +7,34 @@
 
 /**
  * C0 and C1 control characters, invisible characters (Arabic letter mark, zero-width space,
- * direction marks, bidi embeddings, overrides and isolates, word joiners, BOM) and the
- * specials block. The zero-width non-joiner and joiner (U+200C, U+200D) are allowed: emoji
- * sequences and several scripts need them.
+ * direction marks, bidi embeddings, overrides and isolates, word joiners, BOM), the
+ * noncharacters U+FDD0-U+FDEF, the specials block and lone surrogates. The zero-width
+ * non-joiner and joiner (U+200C, U+200D) are allowed: emoji sequences and several scripts need them.
  */
-const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufff0-\uffff]/
+const UNSAFE_CHARS = '\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufdd0-\\ufdef\\ufeff\\ufff0-\\uffff'
+const LONE_SURROGATE = '[\\ud800-\\udbff](?![\\udc00-\\udfff])|(?<![\\ud800-\\udbff])[\\udc00-\\udfff]'
+const UNSAFE = new RegExp(`[${UNSAFE_CHARS}]|${LONE_SURROGATE}`)
 const UNSAFE_ALL = new RegExp(UNSAFE.source, 'g')
+// The same, but tabs and line breaks are allowed: for multi-line text.
+const UNSAFE_IN_TEXT = new RegExp(`(?![\\t\\n\\r])(?:${UNSAFE.source})`, 'g')
 
-/** Does a value contain control, invisible or specials characters? */
+/** Does a value contain control, invisible or specials characters, or lone surrogates? */
 export const hasUnsafeChars = (s: string) => UNSAFE.test(s)
 
-/** Replaces control, invisible and specials characters, by default with nothing. */
+/** Replaces control, invisible and specials characters and lone surrogates, by default with nothing. */
 export const stripUnsafe = (s: string, by = '') => s.replace(UNSAFE_ALL, by)
+
+/** Removes what `stripUnsafe` removes, except tabs and line breaks: for multi-line text such as Markdown. */
+export const cleanText = (s: string) => s.replace(UNSAFE_IN_TEXT, '')
+
+/** A single-line value of at most `max` characters: no line breaks, tabs, control, invisible or specials characters. */
+export const isSingleLine = (s: unknown, max: number): s is string => typeof s == 'string' && s.length <= max && !hasUnsafeChars(s)
+
+/** Multi-line text of at most `max` characters: like `isSingleLine`, but tabs and line breaks are allowed. */
+export const isFreeText = (s: unknown, max: number): s is string => typeof s == 'string' && s.length <= max && cleanText(s) == s
+
+/** An id or key: 1 to `max` ASCII letters, digits and `_ . : -`. */
+export const isId = (s: unknown, max = 64): s is string => typeof s == 'string' && s.length <= max && /^[A-Za-z0-9_.:-]+$/.test(s)
 
 /**
  * Self-declared text for display (e.g. client_name): line breaks and tabs become spaces,

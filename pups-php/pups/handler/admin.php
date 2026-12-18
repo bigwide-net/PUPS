@@ -375,7 +375,7 @@ function feedsPage(Ctx $ctx, ?string $message = null, ?string $error = null, ?ar
     $s = websubSettings($ctx);
     $enabled = $form === null ? $s['enabled'] : isset($form['websub_enabled']);
     $max = $form === null ? (string) $s['maxSubscribers'] : (field($form, 'websub_max', 10) ?? '');
-    $trusted = $form === null ? implode("\n", $s['trustedDomains']) : (field($form, 'websub_trusted', 20000) ?? '');
+    $trusted = $form === null ? implode("\n", $s['trustedDomains']) : (field($form, 'websub_trusted', 20000, true) ?? '');
     $stats = subscriptionStats($ctx);
     return page($c, 'Feeds', '<h1>Feeds</h1>
 ' . status($message) . '

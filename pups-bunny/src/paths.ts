@@ -2,6 +2,10 @@ import { hasUnsafeChars, IDENTITY_SCOPE, isPrivate } from 'pups-ui'
 import type { Settings, WellKnownEntry } from './settings'
 
 export const MAX_PATH_BYTES = 512
+/** File systems allow at most 255 bytes per name. */
+const MAX_SEGMENT_BYTES = 255
+/** Names that Windows file systems reserve, with any extension. */
+const DEVICE_NAME = /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i
 /** At most this many scopes in one request. */
 export const MAX_SCOPES = 20
 
@@ -25,11 +29,17 @@ export function parsePath(raw: string, s: Settings): { path: string } | { error:
   if (path.endsWith('/')) return { error: 'The path ends with /' }
   // Bidi controls and other invisible characters too: they can disguise a file name (`gpj.exe`).
   if (/[\\:]/.test(path) || hasUnsafeChars(path)) return { error: 'The path contains a backslash, colon, or a control or invisible character' }
+  // One form per name (NFC), and no look-alikes of . / \ : (such as U+FF0E) that a storage backend might normalize.
+  if (path.normalize('NFC') != path) return { error: 'The path must be in Unicode normalization form C (NFC)' }
+  if ([...path].some(c => c.normalize('NFKC') != c && /[./\\:]/.test(c.normalize('NFKC'))))
+    return { error: 'The path contains a character that looks like a dot, slash or colon' }
   const segments = path.slice(1).split('/')
   for (const seg of segments) {
     if (!seg) return { error: 'The path has an empty segment' }
     if (seg == '.' || seg == '..') return { error: 'The path has a dot segment' }
     if (seg.endsWith('.') || seg.endsWith(' ')) return { error: 'A path segment ends with a dot or a space' }
+    if (new TextEncoder().encode(seg).byteLength > MAX_SEGMENT_BYTES) return { error: `A path segment is longer than ${MAX_SEGMENT_BYTES} bytes` }
+    if (DEVICE_NAME.test(seg)) return { error: 'A path segment is a reserved device name (such as CON or NUL)' }
   }
   if (segments.some(seg => seg.startsWith('.')) && !isDeclaredWellKnownFile(path, s))
     return { error: 'A path segment starts with a dot' }

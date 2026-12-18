@@ -1,5 +1,6 @@
 import { decodeHTMLStrict as decodeHTML } from 'entities'
 import MarkdownIt from 'markdown-it'
+import { cleanText, visible as showUnsafe } from 'pups-ui'
 import { isRemovedFallback, wellFormed } from './content'
 
 /**
@@ -112,7 +113,7 @@ function tokenize(html: string, spans: [number, number][] = []): Token[] {
       for (const a of open[2]!.matchAll(ATTRIBUTE)) attrs[a[1]!.toLowerCase()] ??= decodeHTML(a[2] ?? a[3] ?? a[4] ?? '')
       if (open[3] && !VOID.has(name)) refuse('malformed-html', `<${name}/> must not be self-closing.`)
       tokens.push({ type: 'open', name, attrs })
-    } else refuse('malformed-html', `Malformed markup: “${rest.slice(0, 30)}”. A “<” that doesn't start a tag must be written as &lt;.`)
+    } else refuse('malformed-html', `Malformed markup: “${showUnsafe(wellFormed([...rest].slice(0, 30).join('')))}”. A “<” that doesn't start a tag must be written as &lt;.`)
     pos = lt + (close ?? open)![0].length
     spans.push([lt, pos])
   }
@@ -265,7 +266,8 @@ const serialize = (tokens: Token[]) => tokens.map(t => t.type == 'text' ? t.raw 
  * it came from, and the length of its visible text. The first form present counts: Markdown, HTML, text.
  */
 export function commentContent(c: CommentSource, policy: Features & { minLength: number; maxLength: number }): CommentContent {
-  const markdown = c.markdown?.trim() ? c.markdown : undefined
+  // The Markdown is published as it is (`_source.markdown`), so it gets the same clean-up as the HTML made from it.
+  const markdown = c.markdown != undefined && cleanText(c.markdown).trim() || undefined
   const html = c.html?.trim() ? c.html : undefined
   const source = (markdown ?? html ?? c.text ?? '').trim()
   if (!source) return { ok: false, code: 'empty-content', text: 'The comment is empty.' }

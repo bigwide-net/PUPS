@@ -1,5 +1,6 @@
 import { commentFeeds, shareCounter } from 'pups-feeds'
 import { INBOX_PATH, inboxKey, isOwnEndpoint, processQueue, type Receiver } from 'pups-inbox'
+import { MENTION_SENDERS_PATH, parseSenders } from 'pups-ui'
 import { keyOf } from './files'
 import { serverFeedOptions } from './feeds'
 import { isPrivate, parsePath, pathFromPublicUrl } from './paths'
@@ -86,6 +87,8 @@ export async function receiver(s: Settings, env: Env): Promise<Receiver> {
       addTokens: (day, n) => db.addModerationTokens(day, n),
       fetch: (input, init) => fetch(input, init),
     },
+    // Missing or unreadable: no site may forward mentions.
+    senders: async () => parseSenders(await files.get(keyOf(MENTION_SENDERS_PATH)).then(f => f ? text(f.bytes) : undefined).catch(() => undefined)),
     log: (event, data) => console.log(event, JSON.stringify(data ?? {})),
   }
 }

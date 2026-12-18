@@ -41,6 +41,8 @@ const POLICY_DEFAULTS = ['title' => 'none', 'minLength' => 2, 'maxLength' => 200
     'allowStyle' => false, 'allowLinks' => false, 'allowCode' => false, 'allowQuote' => false, 'allowImages' => false, 'allowTables' => false,
     'allowLists' => false, 'allowHeadlines' => false, 'urlAutoLinking' => false];
 const MAX_TITLE_CHARS = 300;
+/** The longest comment a feed's policy can allow. */
+const MAX_COMMENT_CHARS = 20000;
 
 function mentionUrl(Config $c): string
 {
@@ -73,6 +75,12 @@ function isOwnerUrl(Ctx $ctx, string $url): bool
 function refId(string ...$parts): string
 {
     return substr(b64url(hash('sha256', implode("\n", $parts), true)), 0, 16);
+}
+
+/** Whether a string is an id made with refId(), behind a one-letter kind: `s-` status, `m-`/`r-` inbox items, `d-` domains. */
+function isRefId(mixed $id): bool
+{
+    return is_string($id) && preg_match('/^[a-z]-[A-Za-z0-9_-]{16}$/D', $id) === 1;
 }
 
 /** The `source` and `target` of a webmention, form-encoded or JSON. Throws 400. */
@@ -229,6 +237,9 @@ function policy(array $p): array
         if (isset($p[$k]) && gettype($p[$k]) === gettype($default) && ($k !== 'title' || in_array($p[$k], ['required', 'allowed', 'none'], true)))
             $out[$k] = $p[$k];
     $out['maxDepth'] = maxDepthOf($out['maxDepth']);
+    // A comment has at most MAX_COMMENT_CHARS characters, whatever the feed says.
+    $out['maxLength'] = max(1, min(MAX_COMMENT_CHARS, $out['maxLength']));
+    $out['minLength'] = max(0, min($out['maxLength'], $out['minLength']));
     return $out;
 }
 
@@ -245,6 +256,8 @@ function commentStatusEndpoint(Request $req, string $id, Ctx $ctx): ?Response
 
 function statusFile(Ctx $ctx, string $id): string
 {
+    if (!isRefId($id))
+        throw new \InvalidArgumentException('Invalid status id');
     return mentionsDir($ctx->config) . "/status/$id.json";
 }
 
@@ -723,8 +736,8 @@ function processComment(Ctx $ctx, array $job)
         preg_match_all('/(?:href|src)="([^"]+)"/', $content['html'], $links);
         $parent = commentThread($ctx, $target['ref'])['post'] ?? null;
         $rating = moderateComment($ctx, $settings, [
-            'text' => visibleText($content['html']), 'title' => $title, 'author' => $post['author'], 'account' => $account === null ? null : '@' . accountHost($account),
-            'url' => $post['url'], 'links' => array_values(array_unique(array_map('html_entity_decode', $links[1]))),
+            'text' => visibleText($content['html']), 'title' => $title, 'author' => sanitizeText($post['author'] ?? null, 100), 'account' => $account === null ? null : '@' . accountHost($account),
+            'url' => isCleanUrlString($post['url'] ?? null) ? $post['url'] : null, 'links' => array_values(array_unique(array_map('html_entity_decode', $links[1]))),
             'postTitle' => is_string($parent->title ?? null) ? $parent->title : null, 'postUrl' => is_string($parent->url ?? null) ? $parent->url : null,
         ]);
         if (moderationApproves($settings, $rating)) {

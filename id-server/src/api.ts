@@ -1,4 +1,4 @@
-import { readLimited } from 'pups-inbox'
+import { isRefId, isSenderHost, readLimited } from 'pups-inbox'
 import { sanitizeText } from 'pups-ui'
 import { type Config, type Env, userOf } from './config'
 import { deleteUser, insertUser, renameUser, updateUser, userById, type UserRow } from './directory'
@@ -19,6 +19,7 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 const MAX_DISPLAY_NAME = 100
 const MAX_DESCRIPTION = 300
 const MAX_USER_ID = 128
+const MAX_SENDERS = 100
 
 /** Whether the request carries one of the tokens; compared in constant time. */
 function authorized(req: Request, tokens: string[]): boolean {
@@ -35,13 +36,17 @@ function authorized(req: Request, tokens: string[]): boolean {
   return ok
 }
 
-async function body(req: Request): Promise<Record<string, unknown>> {
+/** The JSON body; undefined if it isn't JSON. */
+async function jsonBody(req: Request): Promise<unknown> {
   const bytes = await readLimited(req.body, 64 * 1024)
   if (!bytes) throw new ApiError(413, 'too_large', 'The request body is too large')
-  let j: unknown
   try {
-    j = JSON.parse(new TextDecoder().decode(bytes))
+    return JSON.parse(new TextDecoder().decode(bytes))
   } catch {}
+}
+
+async function body(req: Request): Promise<Record<string, unknown>> {
+  const j = await jsonBody(req)
   if (!j || typeof j != 'object' || Array.isArray(j)) throw new ApiError(400, 'invalid_request', 'The body must be a JSON object')
   return j as Record<string, unknown>
 }
@@ -57,8 +62,9 @@ function text(v: unknown, name: string, max: number, required: boolean): string 
 
 function userIdOf(v: unknown): string {
   const id = typeof v == 'number' && Number.isSafeInteger(v) ? String(v) : v
-  if (typeof id != 'string' || !id || id.length > MAX_USER_ID || /[\x00-\x20\x7f]/.test(id))
-    throw new ApiError(400, 'invalid_request', `userId must be a string of 1 to ${MAX_USER_ID} printable characters`)
+  // Downread's ids, as its validateId() allows them
+  if (typeof id != 'string' || id.length > MAX_USER_ID || !/^[A-Za-z0-9_.:$-]+$/.test(id))
+    throw new ApiError(400, 'invalid_request', `userId must be 1 to ${MAX_USER_ID} letters, digits and _ . : $ -`)
   return id
 }
 
@@ -75,6 +81,7 @@ const user = (u: UserRow, c: Config) => ({
   ...u.renamed_at != null && { renamedAt: iso(u.renamed_at), nextRenameAt: iso(u.renamed_at + c.renameIntervalMs) },
 })
 
+const NAME_SHAPE = /^[a-z0-9-]{1,63}$/
 const nameOf = (v: unknown) => typeof v == 'string' ? v.trim().toLowerCase() : ''
 
 /** A name that can't be registered, as an error of POST /users and /rename. */
@@ -108,7 +115,8 @@ async function nameCheck(name: string, url: URL, env: Env, c: Config) {
   const domain = domainOf(url.searchParams.get('domain') ?? undefined, c)
   const userId = url.searchParams.has('userId') ? userIdOf(url.searchParams.get('userId')) : undefined
   const r = await checkName(name, domain, userId, env, c)
-  return json({ name, host: `${name}.${domain}`, available: !r, ...r })
+  // A name is echoed only if it could be one, so the answer never carries arbitrary input.
+  return json({ ...NAME_SHAPE.test(name) && { name, host: `${name}.${domain}` }, available: !r, ...r })
 }
 
 /** POST /users: registers an id. */
@@ -198,6 +206,25 @@ async function identityUses(u: UserRow, env: Env) {
   return json({ uses: uses.map(x => ({ audience: x.audience, count: x.count, reads: x.reads, last: iso(x.last) })) })
 }
 
+/**
+ * GET and PUT /users/<userId>/mention-senders: the hosts whose forwarded mentions (RFC-11 "Forwarded mentions") the id
+ * accepts. PUT replaces the list with a JSON array of at most 100 distinct host names.
+ */
+async function mentionSenders(req: Request, u: UserRow, env: Env) {
+  const id = stub(env, u.host)
+  let senders
+  if (req.method == 'PUT') {
+    const list = await jsonBody(req)
+    if (!Array.isArray(list) || !list.every(isSenderHost))
+      throw new ApiError(400, 'invalid_request', 'The body must be a JSON array of host names, such as ["example.com"]: lowercase, without port')
+    if (list.length > MAX_SENDERS) throw new ApiError(400, 'invalid_request', `At most ${MAX_SENDERS} senders`)
+    if (new Set(list).size != list.length) throw new ApiError(400, 'invalid_request', 'The senders must be distinct')
+    senders = await id.setMentionSenders(list)
+  } else senders = await id.mentionSenders()
+  if (!senders) throw new ApiError(404, 'not_found', 'This user has no id')
+  return json(senders)
+}
+
 async function dispatch(req: Request, parts: string[], env: Env, c: Config, url: URL): Promise<Response> {
   const m = req.method
   const wrong = (allow: string) => json({ error: 'method_not_allowed', message: 'Method not allowed' }, 405, { allow })
@@ -224,6 +251,8 @@ async function dispatch(req: Request, parts: string[], env: Env, c: Config, url:
     if (m == 'POST') return identityToken(req, await existing(env, userId), env, c)
     return m == 'GET' ? identityUses(await existing(env, userId), env) : wrong('GET, POST')
   }
+  if (rest == 'mention-senders')
+    return m == 'GET' || m == 'PUT' ? mentionSenders(req, await existing(env, userId), env) : wrong('GET, PUT')
   if (rest == 'inbox') {
     if (m != 'GET') return wrong('GET')
     const feed = await stub(env, (await existing(env, userId)).host).inbox()
@@ -234,7 +263,7 @@ async function dispatch(req: Request, parts: string[], env: Env, c: Config, url:
     if (m != 'POST') return wrong('POST')
     const u = await existing(env, userId)
     const id = (await body(req)).id
-    if (typeof id != 'string' || !id) throw new ApiError(400, 'invalid_request', 'id is required')
+    if (!isRefId(id)) throw new ApiError(400, 'invalid_request', 'id is missing or invalid')
     if (!await stub(env, u.host).dismiss(id)) throw new ApiError(404, 'not_found', 'The item is not in the inbox')
     return json({})
   }

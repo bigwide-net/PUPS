@@ -19,7 +19,7 @@ downread.net/api/v1/*  ── internal REST API (Bearer token) ── Downread b
         │
    Worker (src/index.ts, src/routes.ts)
         ├── D1 "id-directory": names ↔ Downread userIds (src/directory.ts; only the API reads it)
-        └── Durable Object IdUser, one per id (src/user.ts): profile, posts, inbox, queue, signing key; its alarm
+        └── Durable Object IdUser, one per id (src/user.ts): profile, posts, inbox, mention senders, queue, signing key; its alarm
 ```
 
 - **Posting.** Downread sends Markdown and a target URL. id-server renders the Markdown and publishes a JSON Feed with one item at `https://<name>.downread.net/posts/<random id>`. Then it delivers it right away, within the API call:
@@ -38,6 +38,7 @@ downread.net/api/v1/*  ── internal REST API (Bearer token) ── Downread b
 
   This is how feedboard and other servers find where to send notifications: RFC-11 has no field for it in a feed.
 - **What gets into the inbox.** Webmentions are answered with `202` and checked by the alarm (pups-inbox). A post gets into the inbox if it names `@<name>.downread.net`, or replies to one of the id's posts. That includes the copies a feedboard group republished, which carry the id's account.
+- **Forwarded mentions** ([RFC-11 "Forwarded mentions"](https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md)). A domain, such as an organization's, may forward the mentions it receives to the id, with `via=https://<its host>/`. The id takes them only from the hosts in its list of senders ([`/mention-senders`](#get-usersuseridmention-senders)), empty at first; others get `403 sender_not_allowed` at once. They are checked as the forwarding domain would check them, and arrive with `_inbox.via`. The list moves along when the id is renamed.
 - **The inbox** is an RFC-12 JSON Feed ([pups-inbox](../lib/pups-inbox)):
   - at most 100 items, 10 per site, mentions kept for 30 days;
   - every item has a *Dismiss* action (RFC-9) whose URL carries the id's capability key, and a link to a confirmation page for readers without actions.
@@ -53,7 +54,7 @@ downread.net/api/v1/*  ── internal REST API (Bearer token) ── Downread b
 - authorization: `Authorization: Bearer <token>` (`API_TOKENS`);
 - JSON in and out;
 - errors are `{"error": "<code>", "message": "…"}`;
-- `userId` is Downread's id of the user, a string (or integer) of at most 128 characters.
+- `userId` is Downread's id of the user, a string (or integer) of 1 to 128 letters, digits and `_ . : $ -`.
 
 ### `GET /names/<name>?userId=<userId>[&domain=<domain>]`
 
@@ -206,6 +207,7 @@ The inbox, an RFC-12 JSON Feed (`application/feed+json`), newest first. Items ha
 - `_inbox.type`: `mention` (names the id) or `reply` (answers one of its posts);
 - `_inbox.source`: the post;
 - `_inbox.target`: the id's root, or the post answered;
+- `_inbox.via`: for a forwarded mention, the domain that forwarded it, `https://<host>/`; `_inbox.target` is then that domain's root;
 - an excerpt in `content_html`;
 - `authors[0].name`.
 
@@ -215,13 +217,21 @@ The feed-level `_actions.templates.dismiss` is the RFC-9 action. It is a capabil
 
 `{"id": "<item id>"}`. Answers `{}`, or `404` if the item isn't in the inbox.
 
+### `GET /users/<userId>/mention-senders`
+
+The hosts whose forwarded mentions the id accepts, a JSON array: `["example.org"]`. `[]` at first.
+
+### `PUT /users/<userId>/mention-senders`
+
+Replaces the list: a JSON array of at most 100 distinct host names, lowercase, without scheme or port, with at least one dot, e.g. `["example.org", "news.example.com"]`. Answers the stored list, or `400 invalid_request`.
+
 ## Public URLs of an id
 
 | Path | |
 | --- | --- |
 | `/.well-known/host-meta.json` | The webmention endpoint, the link to the key set with its issuer, name and description. CORS. |
 | `/posts/<id>` | A post's feed (`application/feed+json`) while it is online, then `410`. CORS. |
-| `/pups/mention` | The webmention endpoint (RFC-11): `202`, then checked by the alarm. CORS. |
+| `/pups/mention` | The webmention endpoint (RFC-11): `202`, then checked by the alarm; `403 sender_not_allowed` for a forwarded mention from a host not in the id's list. CORS. |
 | `/pups/inbox/action?id=…&key=…` | The Dismiss action (RFC-9), with the id's capability key. CORS. |
 | `/pups/inbox/dismiss?id=…&key=…` | The confirmation page for readers without actions. |
 | `/pups/jwks.json` | The public key that checks the id's identity tokens, a JWK Set; empty before the first token. CORS, cacheable for 10 minutes. |
@@ -294,7 +304,7 @@ A deleted row has the name rated again next time. A refused profile has only its
 | `NAME_RELEASE_DAYS` | `0` | How long the name of a deleted id stays taken; `0`: forever. |
 | `NAME_MIN_LENGTH`, `NAME_MAX_LENGTH` | `3`, `30` | |
 | `RESERVED_NAMES` | | More reserved names, comma-separated; `*` matches anything (`team-*`). |
-| `MAX_POST_CHARS` | `10000` | |
+| `MAX_POST_CHARS` | `10000` | at most 20000 |
 | `POSTS_PER_HOUR` | `30` | Per id; `0`: unlimited. |
 | `RENAME_INTERVAL_DAYS` | `28` | How often a user may rename their id. |
 | `IDENTITY_CLIENT_ID` | `https://<first domain>/` | The `client_id` in identity tokens: the app that acts for the users. |

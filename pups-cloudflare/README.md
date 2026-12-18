@@ -69,6 +69,7 @@ Don't move a Worker that is set up to another domain by changing `OWNER_HOST`: p
 | `/pups/homepage` | Install webpup as the homepage of your domain, choose its theme, the theme browser and the “Running on PUPS” badge, or remove it (see [Homepage](#homepage)). |
 | `/pups/feed-settings` | *Feeds*: real-time updates (WebSub) on or off, how many subscriptions, and the trusted feed readers (see [Feeds](#feeds)). |
 | `/pups/comment-settings` | *Comments*, with comments on: how many comments wait in your inbox, and the settings of auto-moderation. |
+| `/pups/mention-settings` | *Mentions*, with mentions on: the sites that may forward mentions to you (see [Inbox](#inbox)). |
 | `/pups/password` | Change the password, or set one as a fallback if you log in with a passkey. In auth subdomain mode this logs out every other session. |
 | `/pups/login` | Auth subdomain mode only. |
 | `/oauth/authorize` | The consent screen apps send you to. |
@@ -172,6 +173,7 @@ Every write of a feed file or its archives runs under a lock in the Durable Obje
 The Worker has a small built-in receiver, the same as the PHP and Bunny implementations ([pups-inbox](../lib/pups-inbox)). It puts what other sites send you into your **inbox**, a private JSON Feed at `/pups/private/inbox.json` ([RFC-12](https://github.com/bigwide-net/RFCs/blob/main/RFC-12-Inbox-Feeds.md)). Your feed reader shows it if it supports inboxes and you allow it to read `read:/pups/private/inbox.json`. The path is declared automatically while the receiver is on. Nothing has to be set up; `MENTIONS` and `COMMENTS` turn the two parts off.
 
 - **Mentions** ([RFC-11](https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md)): other sites send a webmention to `/pups/mention` when a post names `@yourdomain` or replies to one of your posts. The generated `host-meta.json` links it (rel `https://bigwide.net/ns/mention`); a stored `host-meta.json` gets the link once, and if you remove it, it stays removed. The configuration document says `mention_endpoint`. Kept feed files name it in `_mentions` (RFC-11 "In the feed"), which the server writes like `hubs`; whatever an app sends there is replaced, and archives and comment feeds don't have it.
+- **Forwarded mentions** ([RFC-11](https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md) "Forwarded mentions"): a site such as your organization's Masthead may forward mentions of its own domain to you (a webmention with `via`), if it is in `/pups/private/mention-senders.json`, a JSON array of host names (e.g. `["acme.example.org"]`). You edit the list on the page *Mentions* (`/pups/mention-settings`), or an app does with `write:/pups/private/mention-senders.json` ("the sites that may forward mentions to you"), declared while `MENTIONS` is on. A PUT must be an array of at most 100 distinct host names in lowercase ASCII without ports, otherwise it gets 400. Other sites get `403 sender_not_allowed`; forwarded mentions are verified for the forwarding domain and land in your inbox with `_inbox.via`.
 - **Comments** ([RFC-4](https://github.com/bigwide-net/RFCs/blob/main/RFC-4-Feed-Submissions.md)) on your feeds, if a feed names `/pups/comments` in `_submissions.url` (`comment_endpoint` in the configuration document). They are checked against the feed's rules, including the formatting the policy allows ([RFC-5](https://github.com/bigwide-net/RFCs/blob/main/RFC-5-Comment-HTML.md): `allowStyle`, `allowLinks`, `allowImages` …; a missing one is off), and land in your inbox. In a kept feed with `republish: "full"` or `"summary"`, *Publish Comment* publishes one in the comment feed of the post or comment it answers (`/feed/comments/<index>.json`, RFC-7 "Publishing comments"). `/pups/comments/status/s-…` tells the sender how it went.
 - **Reactions** ([RFC-16](https://github.com/bigwide-net/RFCs/blob/main/RFC-16-Reactions.md)) in kept feeds that list emoji in `_submissions.policies.reactions`: a submission that is one of them sets its socialspec account's reaction to the post or published comment, an empty one removes it. They skip the inbox; the items carry the counts in `_reactions`, and who gave which is in `/pups/private/reactions/…`, which nothing serves.
 - **Share counts** ([RFC-17](https://github.com/bigwide-net/RFCs/blob/main/RFC-17-Sharing-and-Linking.md)): a mention of one of the owner's posts whose source links to it with `data-feed-href`, in a share, quote or link card or in the text, goes into the inbox as a `share`, `quote` or `link`, and is counted once per source in the post's `_shares`, in every kept feed; a source that is gone or drops the link is removed again. The sources are in `/pups/private/shares/…`, which nothing serves. At 100 shares the post shows `"100+"` for good, and new shares of it are dropped: neither counted nor put into the inbox.
@@ -240,19 +242,22 @@ Client metadata documents, scopes, paths, form fields, headers and `host-meta.js
 - **Values shown exactly** (paths, scopes, client IDs, rels, error messages) are not altered. Instead, invisible characters are shown as `\u{202e}`, so a spoofing attempt stays visible.
 - **Rejected outright:** invisible characters in paths, scopes, rels and `host-meta.json` values (stricter than RFC-6, which names only control characters: they could disguise a file name); `client_id` and redirect URI hosts that aren't plain DNS names (the URL parser accepts `;` and `'` in host names); `logo_uri`, `client_uri` and redirect URIs with whitespace or invisible characters. Stored URLs are in canonical form (`new URL().href`).
 - **Headers.** Only plain origins enter the consent page's `Content-Security-Policy`.
+- **Character sets.** Every form field and query parameter is a single line of valid UTF-8 without control, invisible or specials characters, except the owner's two textareas (moderation criteria, trusted domains), which may have line breaks and tabs. URLs and tokens have no spaces either, OAuth `state` is printable ASCII (RFC 6749), field names are letters, digits and `_ . : [ ] -`. Inbox item ids are the server's own (`m-`, `r-`, `s-` and 16 characters).
+- **Items from apps** (kept feeds): ids are single lines of at most 200 characters without control or invisible characters; `title` (500), `summary` (2000) and the dates are single lines, dates must parse, URLs have no whitespace (2048), at most 10 authors and 50 tags; content has no control characters but tabs and line breaks.
+- **Paths** are also in Unicode NFC, without characters that look like `.`, `/`, `\` or `:` (such as U+FF0E), without Windows device names (`CON`, `nul.json`), and at most 255 bytes per name.
 - **Size limits.** Every string read in has one, and values over it are rejected (`400`), never cut:
 
   | Input | Limit |
   | --- | --- |
   | URLs: `client_id`, `redirect_uri`, `return_to`, hrefs, `logo_uri`, `client_uri` | 2048 characters |
   | `scope` | 2048 characters, 20 scopes |
-  | `state` | 1024 characters |
+  | `state` | 512 characters |
   | Codes, access and refresh tokens | 256 characters (`code_verifier`: 128) |
   | Passwords | 1024 characters |
   | Signed form fields, passkey responses | 16384 characters |
   | Headers read (`Authorization`, `If-Match`, `If-None-Match`, `Content-Type`, `Cookie`) | 4096 characters |
   | Paths | 512 bytes decoded, 1536 characters encoded |
-  | Any other form field or query parameter | 256 characters; at most 1000 per form |
+  | Any other form field or query parameter | 256 characters; at most 100 per form |
   | Form bodies | 64 KB |
   | Client metadata documents | 64 KB; `client_name` 1000 characters (100 shown); 20 redirect URIs |
   | `host_meta_endpoint` bodies | 16 KB; `rel` and `property` 512, `value` 2048, `type` 255 characters |

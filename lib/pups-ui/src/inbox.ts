@@ -124,3 +124,61 @@ Your feed reader shows it, if it supports inboxes and you allow it to read non-p
 ${state}
 </section>`
 }
+
+/**
+ * The sites whose forwarded mentions the owner accepts (RFC-11 "Forwarded mentions"): a JSON array of host names, which
+ * the receiver reads (RFC-6 "Built-in receiver"). A missing file is an empty list.
+ */
+export const MENTION_SENDERS_PATH = '/pups/private/mention-senders.json'
+export const MAX_SENDERS = 100
+
+/**
+ * Why a list of senders can't be stored, or undefined if it can: an array of at most MAX_SENDERS distinct host names.
+ * `isHost` is pups-inbox's isSenderHost (lowercase ASCII, no port).
+ */
+export const sendersError = (v: unknown, isHost: (s: unknown) => boolean) =>
+  !Array.isArray(v) || !v.every(isHost) ? `${MENTION_SENDERS_PATH} must be a JSON array of host names in lowercase ASCII, without ports`
+    : v.length > MAX_SENDERS ? `${MENTION_SENDERS_PATH} may have at most ${MAX_SENDERS} host names`
+    : new Set(v).size != v.length ? `${MENTION_SENDERS_PATH} must not have a host name twice` : undefined
+
+/** The hosts in the stored list of senders; nothing if it is missing or isn't a JSON array. */
+export function parseSenders(text: string | undefined): string[] {
+  try {
+    const v = text == undefined ? [] : JSON.parse(text)
+    return Array.isArray(v) ? v.filter(x => typeof x == 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** A host as the owner typed or pasted it: trimmed and lowercase, the host of a pasted `https://host/` URL. Still to be checked. */
+export function senderHost(input: string): string {
+  const s = input.trim()
+  try {
+    if (/^https?:\/\//i.test(s)) return new URL(s).host
+  } catch {}
+  return s.toLowerCase()
+}
+
+/** The allowed senders, inside the form of the mentions page: the list with Remove buttons, and a field to add one. */
+export function sendersSection(o: { senders: string[]; host?: string }): string {
+  const list = o.senders.length ? `<table>
+<thead><tr><th scope="col">Site</th><th scope="col">Actions</th></tr></thead>
+<tbody>
+${o.senders.map(host => `<tr>
+<td><code>${h(visible(host))}</code></td>
+<td><button type="submit" name="remove_sender" value="${h(host)}">Remove</button></td>
+</tr>`).join('\n')}
+</tbody>
+</table>` : '<p>No site may forward mentions to you.</p>'
+  return `<section aria-labelledby="senders-heading">
+<h2 id="senders-heading">Allowed senders</h2>
+<p>The sites in this list, such as the Masthead of your organization, may forward mentions of their domain to you, and they go into your inbox.
+Mentions forwarded by any other site are refused. The list is stored in <code>${MENTION_SENDERS_PATH}</code>.</p>
+<label>Add a site
+<input type="text" name="sender" spellcheck="false" autocapitalize="off" placeholder="e.g. acme.example.org" value="${h(o.host ?? '')}">
+<small>Its host name, or the address of its homepage.</small></label>
+<p><button type="submit" name="add_sender" value="1">Add</button></p>
+${list}
+</section>`
+}

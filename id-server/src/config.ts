@@ -55,6 +55,9 @@ export interface Config {
 }
 
 const list = (v: string | undefined) => (v ?? '').split(',').map(s => s.trim()).filter(Boolean)
+// The most that MAX_POST_CHARS may allow.
+const MAX_POST_CHARS = 20000
+
 const num = (v: string | undefined, dflt: number) => {
   const n = Number(v?.trim() || NaN)
   return Number.isFinite(n) && n >= 0 ? n : dflt
@@ -71,7 +74,7 @@ export const config = (env: Env): Config => ({
   nameMin: num(env.NAME_MIN_LENGTH, 3),
   nameMax: Math.min(num(env.NAME_MAX_LENGTH, 30), 63),
   reserved: new Set(list(env.RESERVED_NAMES).map(n => n.toLowerCase())),
-  maxPostChars: num(env.MAX_POST_CHARS, 10000),
+  maxPostChars: Math.min(num(env.MAX_POST_CHARS, 10000), MAX_POST_CHARS),
   postsPerHour: num(env.POSTS_PER_HOUR, 30),
   moderation: {
     apiKey: env.NAME_MODERATION_API_KEY?.trim() || undefined,

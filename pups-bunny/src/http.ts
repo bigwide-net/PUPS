@@ -1,4 +1,4 @@
-import { errorPage } from 'pups-ui'
+import { errorPage, hasUnsafeChars, isFreeText } from 'pups-ui'
 import { HttpError, json, readLimited } from 'pups-core'
 export { HttpError, json, methodNotAllowed, readLimited } from 'pups-core'
 
@@ -45,7 +45,7 @@ export const LIMITS = {
   /** The whole scope parameter (at most 20 scopes, see paths.ts). */
   scope: 2048,
   /** OAuth state, echoed back to the app. */
-  state: 1024,
+  state: 512,
   /** Authorization codes, access and refresh tokens (ours have 43 characters). */
   token: 256,
   password: 1024,
@@ -56,7 +56,7 @@ export const LIMITS = {
   /** A path in the POST fallback, before percent-decoding. */
   rawPath: 2048,
   /** Fields of one form, or parameters of one query. */
-  count: 1000,
+  count: 100,
   /** Everything else: grant_type, decision, step, IDs, rels. */
   short: 256,
   /** Form bodies. */
@@ -70,11 +70,25 @@ const FIELD_LIMITS: Record<string, number> = {
   password: LIMITS.password, new_password: LIMITS.password, new_password2: LIMITS.password, secret: LIMITS.password,
   request: LIMITS.signed, setup: LIMITS.signed, passkey: LIMITS.signed, passkey_registration: LIMITS.signed,
   remove_link: 4096, remove_property: 512, path: LIMITS.rawPath,
+  // the owner's textareas: 2000 characters (up to 4 UTF-16 units each), and up to 100 domains
+  moderation_criteria: 8000, websub_trusted: 20000,
 }
+
+/**
+ * What a value may contain, by name: every field is a single line without control, invisible or specials characters,
+ * except the owner's textareas (line breaks and tabs allowed). URLs and tokens have no spaces either, and OAuth state
+ * is printable ASCII (RFC 6749 VSCHAR).
+ */
+const MULTI_LINE = new Set(['moderation_criteria', 'websub_trusted'])
+const NO_SPACES = new Set(['client_id', 'redirect_uri', 'return_to', 'code', 'refresh_token', 'token', 'code_verifier', 'request', 'setup', 'moderation_key', 'moderation_endpoint'])
+const valueOk = (name: string, value: string) =>
+  name == 'state' ? /^[\x20-\x7e]*$/.test(value)
+  : MULTI_LINE.has(name) ? isFreeText(value, value.length)
+  : !hasUnsafeChars(value) && !(NO_SPACES.has(name) && / /.test(value))
 
 const tooLong = (name: string, max: number) => new HttpError(400, 'invalid_request', `${name} is longer than ${max} characters`)
 
-/** Checks every entry of a form or query: strings only, each within the limit for its name. Throws 400. */
+/** Checks every entry of a form or query: strings only, each within the limit and character set for its name. Throws 400. */
 export function checkFields(entries: Iterable<[string, string | File]>) {
   let n = 0
   for (const [name, value] of entries) {
@@ -82,7 +96,9 @@ export function checkFields(entries: Iterable<[string, string | File]>) {
     if (typeof value != 'string') throw new HttpError(400, 'invalid_request', 'File uploads are not accepted here')
     const max = FIELD_LIMITS[name] ?? LIMITS.short
     if (name.length > LIMITS.short) throw tooLong('A field name', LIMITS.short)
+    if (!/^[A-Za-z0-9_.:\[\]-]+$/.test(name)) throw new HttpError(400, 'invalid_request', 'A field name has characters that are not allowed')
     if (value.length > max) throw tooLong(name, max)
+    if (!valueOk(name, value)) throw new HttpError(400, 'invalid_request', `${name} has characters that are not allowed`)
   }
 }
 

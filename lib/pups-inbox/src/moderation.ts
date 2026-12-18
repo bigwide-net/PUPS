@@ -1,4 +1,4 @@
-import { type ModerationView, sanitizeText } from 'pups-ui'
+import { isCleanUrlString, type ModerationView, sanitizeText } from 'pups-ui'
 
 /**
  * Auto-moderation of comments, off by default; a port of pups-php's lib/moderation.php. When the owner enables it with
@@ -144,14 +144,15 @@ export function moderationFromForm(form: FormLike, old: ModerationSettings, allo
     enabled: form.has('moderation_enabled'), ...apiKey && { apiKey }, endpoint, model: get('moderation_model') || MODERATION_MODEL,
     threshold: Number(threshold), criteria, dailyTokens: Number(daily), notify: form.has('moderation_notify'),
   }
-  if (!/^https:\/\/[^\s/?#]+(\/[^\s?#]*)?$/.test(endpoint) && !(allowHttp && endpoint.startsWith('http://')))
+  if (!isCleanUrlString(endpoint) || !/^https:\/\/[^\s/?#]+(\/[^\s?#]*)?$/.test(endpoint) && !(allowHttp && endpoint.startsWith('http://')))
     return { error: `The API endpoint must be an https URL, such as ${MODERATION_ENDPOINT}.` }
   if (!/^\d{1,3}$/.test(threshold) || s.threshold < MODERATION_MIN_THRESHOLD || s.threshold > 100)
     return { error: `The threshold must be a whole number from ${MODERATION_MIN_THRESHOLD} to 100.` }
   if (!/^\d{1,6}$/.test(daily) || s.dailyTokens < 1 || s.dailyTokens > MODERATION_MAX_DAILY_TOKENS)
     return { error: `The tokens per day must be a whole number of thousands from 1 to ${MODERATION_MAX_DAILY_TOKENS}.` }
   if ([...criteria].length > MODERATION_CRITERIA_CHARS) return { error: `Your criteria may have at most ${MODERATION_CRITERIA_CHARS} characters.` }
-  if (/[\x00-\x20]/.test(key)) return { error: 'The API key must not contain spaces.' }
+  if (!/^[\x21-\x7e]{0,256}$/.test(key)) return { error: 'The API key must be at most 256 characters, without spaces.' }
+  if (!/^[A-Za-z0-9._:/@+-]{1,200}$/.test(s.model)) return { error: `The model must be a model id, such as ${MODERATION_MODEL}.` }
   if (s.enabled && !s.apiKey) return { error: 'Auto-moderation needs an API key.' }
   return s
 }

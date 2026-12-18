@@ -1,3 +1,4 @@
+import { isHostName, MENTION_SENDERS_PATH } from 'pups-ui'
 import { Store } from './state'
 import { Files } from './storage'
 
@@ -189,12 +190,24 @@ export const INBOX_WELL_KNOWN: WellKnownEntry = {
   path: '/pups/private/inbox.json', rels: [], properties: [], linkProperties: [], singleRels: [], urlProperties: [], description: 'your inbox',
 }
 
+/** The sites whose forwarded mentions the owner accepts (RFC-11 "Forwarded mentions"), which the receiver reads. */
+export const MENTION_SENDERS_WELL_KNOWN: WellKnownEntry = {
+  path: MENTION_SENDERS_PATH, rels: [], properties: [], linkProperties: [], singleRels: [], urlProperties: [],
+  description: 'the sites that may forward mentions to you',
+}
+
 /** A boolean variable: "true" or "false", or the default if it is empty. */
 const bool = (v: string | undefined, dflt: boolean) => v?.trim() ? v.trim() == 'true' : dflt
 
 const num = (v: string | undefined, dflt: number) => {
   const n = Number(v)
   return v?.trim() && Number.isFinite(n) && n >= 0 ? n : dflt
+}
+
+/** A strict host name, or a loopback name for development, with an optional port. */
+const isOwnerHost = (host: string) => {
+  const m = /^(.+?)(?::(\d{1,5}))?$/.exec(host)
+  return !!m && (isHostName(m[1]!) || ['localhost', '127.0.0.1', '[::1]'].includes(m[1]!)) && (m[2] == undefined || Number(m[2]) <= 65535)
 }
 
 let cache: { key: string; settings: Settings } | undefined
@@ -204,6 +217,8 @@ export function settings(env: Env, url: URL): Settings {
   const allowHttp = env.DEV_ALLOW_HTTP == 'true'
   const scheme = allowHttp ? url.protocol : 'https:'
   const ownerHost = (env.OWNER_HOST?.trim() || url.host).toLowerCase()
+  // Without OWNER_HOST, the request's Host header: it becomes the issuer, the passkey rpId and links in host-meta.json.
+  if (!isOwnerHost(ownerHost)) throw new Error(`Not a host name: ${JSON.stringify(ownerHost.slice(0, 300))}`)
   const key = `${ownerHost}|${scheme}|${JSON.stringify(env, (k, v) => k == 'files' ? undefined : v)}`
   if (cache?.key == key) return cache.settings
 
@@ -224,6 +239,8 @@ export function settings(env: Env, url: URL): Settings {
   if (profileType && !PROFILE_TYPES.includes(profileType)) throw new Error(`PROFILE_TYPE must be one of ${PROFILE_TYPES.join(', ')}, or empty`)
   // The receiver writes the inbox, so readers must be able to ask for it.
   if ((mentions || comments) && !wellKnown.some(e => e.path == INBOX_WELL_KNOWN.path)) wellKnown.push(INBOX_WELL_KNOWN)
+  // The receiver takes forwarded mentions from the sites the owner (or an app) lists.
+  if (mentions && !wellKnown.some(e => e.path == MENTION_SENDERS_PATH)) wellKnown.push(MENTION_SENDERS_WELL_KNOWN)
   const s: Settings = {
     ownerHost, ownerOrigin, me: `${ownerOrigin}/`, authHost, issuer, subdomainMode, storageBase, publicBase,
     configUrl: `${ownerOrigin}${CONFIG_PATH}`,

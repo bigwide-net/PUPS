@@ -119,7 +119,7 @@ function commentTokens(string $html, ?array &$spans = null): array
                 throw new CommentRefused('malformed-html', "<$name/> must not be self-closing.");
             $tokens[] = ['open', $name, $attrs];
         } else
-            throw new CommentRefused('malformed-html', 'Malformed markup: “' . mb_substr($rest, 0, 30) . '”. A “<” that doesn\'t start a tag must be written as &lt;.');
+            throw new CommentRefused('malformed-html', 'Malformed markup: “' . visible(mb_substr(scrub($rest), 0, 30)) . '”. A “<” that doesn\'t start a tag must be written as &lt;.');
         $pos = $lt + strlen($m[0]);
         $spans[] = [$lt, $pos];
     }
@@ -310,7 +310,8 @@ function commentCountedHtml(string $html): string
  */
 function commentContent(array $post, array $policy): array
 {
-    $markdown = trim($post['markdown'] ?? '') !== '' ? $post['markdown'] : null;
+    // The Markdown is published as it is (`_source.markdown`), so it gets the same clean-up as the HTML made from it.
+    $markdown = is_string($post['markdown'] ?? null) && ($m = trim(cleanText($post['markdown']))) !== '' ? $m : null;
     $html = trim($post['html'] ?? '') !== '' ? $post['html'] : null;
     $source = trim($markdown ?? $html ?? $post['text'] ?? '');
     if ($source === '')

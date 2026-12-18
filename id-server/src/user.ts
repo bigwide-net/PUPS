@@ -110,8 +110,9 @@ export class IdUser extends DurableObject<Env> {
    * Sets up the id, with the inbox of its old host if it was renamed (retire()). The capability URLs in the inbox are
    * rewritten to this host and its key.
    */
-  async init(p: Profile, moved?: { host: string; inbox?: string }) {
+  async init(p: Profile, moved?: { host: string; inbox?: string; senders?: string[] }) {
     this.kvSet('profile', JSON.stringify(p))
+    if (moved?.senders?.length) this.kvSet('mention-senders', JSON.stringify(moved.senders))
     if (!moved?.inbox) return
     const secret = config(this.env).inboxSecret
     const [oldKey, newKey] = await Promise.all([inboxKey(`${secret}\n${moved.host}`), inboxKey(`${secret}\n${p.host}`)])
@@ -125,22 +126,22 @@ export class IdUser extends DurableObject<Env> {
   }
 
   /**
-   * The id moves to another host: returns its inbox, and keeps only the posts that are still online, until they expire,
+   * The id moves to another host: returns its inbox and its senders of forwarded mentions, and keeps only the posts that are still online, until they expire,
    * and the mentions they still have to send. Its host answers nothing else from now on; the alarm deletes the rest.
    */
-  async retire(): Promise<{ host: string; inbox?: string } | undefined> {
+  async retire(): Promise<{ host: string; inbox?: string; senders: string[] } | undefined> {
     const p = this.active()
     if (!p) return
-    const inbox = this.kvGet('inbox')
+    const inbox = this.kvGet('inbox'), senders = this.senders()
     this.kvSet('profile', JSON.stringify({ ...p, retired: true }))
     // Its identity tokens end here too: without host-meta.json, no server finds the key any more.
-    this.one("DELETE FROM kv WHERE key IN ('inbox', 'inbox-version', 'identity-key')")
+    this.one("DELETE FROM kv WHERE key IN ('inbox', 'inbox-version', 'identity-key', 'mention-senders')")
     this.one('DELETE FROM identity_log')
     this.one('DELETE FROM queue WHERE substr(key, 1, length(?)) != ?', SEND_PREFIX, SEND_PREFIX)
     this.one('DELETE FROM posts WHERE feed IS NULL OR expires_at <= ?', Date.now())
     this.one('UPDATE posts SET keep_until = expires_at')
     await this.schedule()
-    return { host: p.host, inbox }
+    return { host: p.host, inbox, senders }
   }
 
   /** Deletes everything: the host answers 404 from now on. */
@@ -166,7 +167,7 @@ export class IdUser extends DurableObject<Env> {
     })
     if (!content.ok) return fail(422, 'invalid_content', content.text)
     const id = randomId(), url = `https://${p.host}/posts/${id}`, source = `${url}#${id}`
-    const feed = postFeed(p, url, id, { html: content.html, markdown: input.markdown, title, target }, now)
+    const feed = postFeed(p, url, id, { html: content.html, markdown: content.markdown ?? '', title, target }, now)
     const inReplyTo = feed.items[0]!._source.inReplyTo
     this.one('INSERT INTO posts (id, feed, in_reply_to, created_at, expires_at, keep_until) VALUES (?, ?, ?, ?, ?, ?)',
       id, JSON.stringify(feed), inReplyTo ?? null, now, now + c.postTtlMs, now + c.postTtlMs + STUB_KEEP_MS)
@@ -228,7 +229,7 @@ export class IdUser extends DurableObject<Env> {
     const p = this.active()
     if (!p) return
     const r = await this.receiver(p)
-    const text = (await r.inbox.read()).text
+    const text = (await r.inbox!.read()).text
     const feed = text ? JSON.parse(text) : newInbox(r)
     // pups-inbox points it at the owner pages of PUPS, which ids don't have.
     delete feed.home_page_url
@@ -239,6 +240,23 @@ export class IdUser extends DurableObject<Env> {
   async dismiss(id: string): Promise<boolean> {
     const p = this.active()
     return !!p && dismissItem(await this.receiver(p), id, 'api')
+  }
+
+  private senders = (): string[] => JSON.parse(this.kvGet('mention-senders') ?? '[]')
+
+  /**
+   * The hosts whose forwarded mentions (RFC-11 "Forwarded mentions") the id accepts, such as an organization's domain
+   * that forwards the mentions of its people; [] at first. Undefined if there is no id.
+   */
+  mentionSenders(): string[] | undefined {
+    return this.active() && this.senders()
+  }
+
+  /** Replaces the list of senders, checked by the API; undefined if there is no id. */
+  setMentionSenders(senders: string[]): string[] | undefined {
+    if (!this.active()) return
+    this.kvSet('mention-senders', JSON.stringify(senders))
+    return senders
   }
 
   // --- Requests for the id's host ----------------------------------------------------------
@@ -304,7 +322,7 @@ export class IdUser extends DurableObject<Env> {
     const base = `https://${p.host}`
     return {
       base, ownerHost: p.host, me: `${base}/`, mentions: true, comments: false, maxUploadBytes: 1024 * 1024,
-      key: await inboxKey(`${c.inboxSecret}\n${p.host}`), now: () => Date.now(),
+      key: await inboxKey(`${c.inboxSecret}\n${p.host}`), now: () => Date.now(), senders: async () => this.senders(),
       inbox: {
         read: async () => ({ text: this.kvGet('inbox'), version: this.kvGet('inbox-version') }),
         // Synchronous between the check and the write, so nothing comes in between.

@@ -42,6 +42,20 @@ describe('posting to a feed that takes submissions (RFC-4)', () => {
     expect(item.content_html).toBe('<p>Hello <strong>group</strong>, see <a href="https://example.com">https://example.com</a></p>')
   })
 
+  it('cleans the Markdown it publishes, and passes on only clean HTTPS status pages', async () => {
+    web.set(SUBMIT, () => Response.json({ status: 'waiting' }, { status: 201, headers: { location: 'javascript:alert(1)' } }))
+    try {
+      const r = await post({ markdown: 'Pay \u202egnp.exe\u0000 now', target: GROUP })
+      expect(r.status, JSON.stringify(r.body)).toBe(201)
+      expect(r.body.delivery).toEqual({ protocol: 'rfc4', endpoint: SUBMIT, status: 201 })
+      const feed = await (await call(r.body.url)).json() as any
+      expect(feed.items[0]._source.markdown).toBe('Pay gnp.exe now')
+    } finally {
+      web.set(SUBMIT, () => Response.json({ status: 'waiting', guid: 'g-1', statusUrl: 'https://board.example/status/g-1' },
+        { status: 201, headers: { location: '/status/g-1' } }))
+    }
+  })
+
   it('finds the endpoint of the feed a comment feed belongs to, and sends no mentions of its own', async () => {
     mentionable('carol.example')
     const target = 'https://board.example/groups/g/comments/p-1.json#c-1'

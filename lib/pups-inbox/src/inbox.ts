@@ -56,10 +56,20 @@ export interface InboxContext {
   mentions: boolean
   comments: boolean
   maxUploadBytes: number
-  /** The capability key of the inbox actions (inboxKey()). */
-  key: string
+  /** The capability key of the inbox actions (inboxKey()). Only with an inbox. */
+  key?: string
   now(): number
-  inbox: InboxStore
+  /**
+   * The owner's inbox. A server without one (e.g. Masthead, which forwards mentions) takes no comments, its inbox
+   * actions answer 404, and its Receiver needs a `delivery`.
+   */
+  inbox?: InboxStore
+}
+
+/** The inbox store, or ForeignInbox if the server has none. */
+function store(c: InboxContext): InboxStore {
+  if (!c.inbox) throw new ForeignInbox('This server has no inbox.')
+  return c.inbox
 }
 
 const iso = (ms: number) => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z')
@@ -73,7 +83,7 @@ export async function inboxKey(secret: string): Promise<string> {
 
 /** Compares a key from a request with the inbox key in constant time. */
 export function isInboxKey(c: InboxContext, key: unknown): boolean {
-  if (typeof key != 'string' || key.length != c.key.length) return false
+  if (!c.key || typeof key != 'string' || key.length != c.key.length) return false
   let diff = 0
   for (let i = 0; i < key.length; i++) diff |= key.charCodeAt(i) ^ c.key.charCodeAt(i)
   return !diff
@@ -163,7 +173,7 @@ function parseInbox(c: InboxContext, text: string | undefined): InboxFeed {
 
 /** The inbox's items, or [] if there is none. Throws ForeignInbox. */
 export async function inboxItems(c: InboxContext): Promise<InboxItem[]> {
-  return parseInbox(c, (await c.inbox.read()).text).items
+  return parseInbox(c, (await store(c).read()).text).items
 }
 
 export async function findInboxItem(c: InboxContext, id: string): Promise<InboxItem | undefined> {
@@ -177,14 +187,14 @@ export async function findInboxItem(c: InboxContext, id: string): Promise<InboxI
  */
 export async function modifyInbox(c: InboxContext, fn: (items: InboxItem[]) => boolean): Promise<boolean> {
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    const { text, version } = await c.inbox.read()
+    const { text, version } = await store(c).read()
     const feed = parseInbox(c, text)
     const items = feed.items
     if (!fn(items)) return false
     const out: InboxFeed = { ...feed, ...newInbox(c), items: pruneInbox(c, items) }
     let json = JSON.stringify(out, null, 2)
     while (new TextEncoder().encode(json).length > c.maxUploadBytes && dropOldestMention(out.items)) json = JSON.stringify(out, null, 2)
-    if (await c.inbox.write(json, version)) return true
+    if (await store(c).write(json, version)) return true
   }
   throw new Error('The inbox changed concurrently; try again')
 }
@@ -227,23 +237,23 @@ export async function checkRoomForSubmission(c: InboxContext, id: string, host: 
  * Where an item comes from, for its action area: "Mention from @bob.example.", with the account if one was verified,
  * else the host of the source. It links to the source.
  */
-const originText = (type: ItemType, source: string, account: string | undefined, edit = false, toComment = false) => {
+const originText = (type: ItemType, source: string, account: string | undefined, edit = false, toComment = false, via?: string) => {
   const noun = toComment ? 'reply' : 'comment'
   const what = { submission: edit ? `Edited ${noun}` : toComment ? 'Reply' : 'Comment', reply: 'Reply', mention: 'Mention', share: 'Share', quote: 'Quote', link: 'Link' }
-  return `${what[type]} from ${account ?? urlHost(source)}.`
+  return `${what[type]} from ${account ?? urlHost(source)}${via ? `, via ${urlHost(via)}` : ''}.`
 }
 
 /**
  * An inbox item. `content` is the post's HTML for the inbox. The account is included only as attribution() verified it.
  * A comment that the owner can publish gets Publish Comment (template `approve`) after the link to its origin, next to Dismiss, and `_pups.republish`:
  * `publish`, the feed's `republish` (`full` or `summary`) that its author agreed to. `edit` says that an earlier version
- * is published already.
+ * is published already. `via`: the domain that forwarded the mention (RFC-11 "Forwarded mentions"), `https://<host>/`.
  */
 export function inboxItem(c: InboxContext, id: string, type: ItemType, source: string, target: string, post: Partial<Post>,
-  content: string, author: string | undefined, account: string | undefined, publish?: string, edit = false, toComment = false): InboxItem {
+  content: string, author: string | undefined, account: string | undefined, publish?: string, edit = false, toComment = false, via?: string): InboxItem {
   const approve = publish != undefined
   const url = post.url
-  const text = originText(type, source, account, edit, toComment)
+  const text = originText(type, source, account, edit, toComment, via)
   const link = (action: InboxAction, label: string) => fallbackLink(c, id, action, label)
   const from = `<p class="without-extension-actions"><a href="${h(source)}">${h(text)}</a></p>`
   const fallback = from + (approve ? link('approve', 'Publish Comment') : '') + link('dismiss', 'Dismiss')
@@ -258,7 +268,7 @@ export function inboxItem(c: InboxContext, id: string, type: ItemType, source: s
     date_published: iso(c.now()),
     ...name && { authors: [{ name }] },
     ...account && { _source: { about: SOURCE_ABOUT, accounts: { socialspec: account } } },
-    _inbox: { about: INBOX_ABOUT, type, source, target, ...post.date && { postDate: post.date } },
+    _inbox: { about: INBOX_ABOUT, type, source, target, ...post.date && { postDate: post.date }, ...via && { via } },
     ...approve && { _pups: { republish: publish } },
     _actions: {
       about: ACTIONS_ABOUT,

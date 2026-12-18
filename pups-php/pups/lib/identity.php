@@ -56,6 +56,9 @@ function exchangeRequest(array $form): array
     $subjectToken = field($form, 'subject_token', Limits::TOKEN);
     if ($subjectToken === null)
         return $fail('invalid_request', 'subject_token is required');
+    // Access tokens are URL-safe strings (ours: 43 base64url characters).
+    if (!preg_match('/^[A-Za-z0-9._~-]{1,256}$/D', $subjectToken))
+        return $fail('invalid_request', 'subject_token is not an access token');
     if (field($form, 'subject_token_type', Limits::URL) !== ACCESS_TOKEN_TYPE)
         return $fail('invalid_request', 'subject_token_type must be ' . ACCESS_TOKEN_TYPE);
     foreach (['resource', 'actor_token', 'actor_token_type'] as $name)

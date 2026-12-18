@@ -95,7 +95,7 @@ function saveWebsubSettings(Ctx $ctx, array $form): ?string
     if (!preg_match('/^\d{1,5}$/D', $max) || (int) $max > WEBSUB_MAX)
         return 'The number of subscribers must be a whole number from 0 to ' . number_format(WEBSUB_MAX) . '.';
     $domains = [];
-    foreach (preg_split('/[\s,]+/', strtolower(field($form, 'websub_trusted', 20000) ?? '')) as $d) {
+    foreach (preg_split('/[\s,]+/', strtolower(field($form, 'websub_trusted', 20000, true) ?? '')) as $d) {
         $d = rtrim(preg_replace('/^\*?\./', '', $d), '.');
         if ($d === '')
             continue;
@@ -225,7 +225,8 @@ function hubEndpoint(Request $req, Ctx $ctx): ?Response
     if (!$req->isForm())
         throw new HttpError(415, 'unsupported_type', 'Send the request form-encoded (application/x-www-form-urlencoded)');
     $form = $req->form();
-    $one = fn(string $k) => is_string($form[$k][0] ?? null) ? $form[$k][0] : null;
+    // Each value once, with the character set for its kind (field()): the secret, too, is a single line of safe characters.
+    $one = fn(string $k) => field($form, $k, match ($k) { 'hub.callback', 'hub.topic' => Limits::URL, 'hub.secret' => WEBSUB_MAX_SECRET, default => Limits::SHORT });
     $mode = $one('hub.mode');
     if ($mode !== 'subscribe' && $mode !== 'unsubscribe')
         throw new HttpError(400, 'invalid_request', 'hub.mode must be subscribe or unsubscribe');

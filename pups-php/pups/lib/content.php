@@ -89,11 +89,13 @@ function visibleText(string $html, bool $skipCode = false): string
 /** A host name in the form handles are compared in: lowercase ASCII (IDNA). Null if it can't be converted. */
 function asciiHost(string $host): ?string
 {
+    if (strlen($host) > 1000 || !isUtf8($host))
+        return null;
     $host = mb_strtolower($host, 'UTF-8');
-    if (preg_match('/^[\x21-\x7e]+$/', $host))
-        return $host;
-    $ascii = function_exists('idn_to_ascii') ? idn_to_ascii($host, IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46) : false;
-    return is_string($ascii) && $ascii !== '' ? strtolower($ascii) : null;
+    $ascii = preg_match('/^[\x21-\x7e]+$/', $host) ? $host
+        : (function_exists('idn_to_ascii') ? idn_to_ascii($host, IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46) : false);
+    // Only a strict host name: accounts are stored and shown (e.g. in inbox actions), and compared with feed hosts.
+    return is_string($ascii) && isHostName(strtolower($ascii)) ? strtolower($ascii) : null;
 }
 
 /** The hosts of all handles in a text, in comparable form. */

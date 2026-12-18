@@ -503,8 +503,9 @@ describe('feed paths', () => {
       { path: '/pups/images/', url: `${ORIGIN}/pups/images/`, properties: ['https://bigwide.net/ns/avatar', 'https://bigwide.net/ns/banner'] },
       { path: '/pups/pages/', url: `${ORIGIN}/pups/pages/`, rels: ['https://bigwide.net/ns/pages'],
         properties: ['https://bigwide.net/ns/webpup-footer'], link_properties: ['https://bigwide.net/ns/webpup-hidden', 'https://bigwide.net/ns/webpup-homepage'] },
-      // Declared because the built-in receiver writes it (RFC-12).
+      // Declared because the built-in receiver writes the inbox (RFC-12) and reads the senders of forwarded mentions (RFC-11).
       { path: '/pups/private/inbox.json' },
+      { path: '/pups/private/mention-senders.json' },
     ])
   })
 

@@ -2,7 +2,7 @@ import {
   FEED_TIMEOUT_MS, feedSubmissions, FetchError, handles, handleText, loadFeed, mentionEndpointOf, readLimited, type Receiver, refId, resolveUrl,
   SEND_PREFIX, SOURCE_ABOUT, splitRef, urlHost,
 } from 'pups-inbox'
-import { sanitizeText } from 'pups-ui'
+import { isCleanUrlString, sanitizeText } from 'pups-ui'
 
 /**
  * A post of an id: a stand-alone JSON Feed with one item at https://<host>/posts/<id>, online for POST_TTL_HOURS, and
@@ -73,6 +73,9 @@ export function postFeed(p: Profile, url: string, id: string, post: { html: stri
   }
 }
 
+/** A URL from another server that is passed on to the app (endpoint, status page): only clean HTTPS URLs, else undefined. */
+const httpsUrl = (u: string) => isCleanUrlString(u, 2048) && /^https:\/\/[^/?#]/i.test(u) ? u : undefined
+
 /** Sends `source` and `target` to an endpoint, form-encoded, and reads what it answers. */
 async function send(r: Receiver, protocol: Delivery['protocol'], endpoint: string, source: string, target: string): Promise<Result<Delivery>> {
   let res
@@ -90,7 +93,8 @@ async function send(r: Receiver, protocol: Delivery['protocol'], endpoint: strin
   } catch {}
   const message = sanitizeText(body?.message, 300)
   const location = res.headers.get('location') ?? (typeof body?.statusUrl == 'string' ? body.statusUrl : undefined)
-  const d: Delivery = { protocol, endpoint, status: res.status, ...location && { statusUrl: resolveUrl(endpoint, location) }, ...message && { message } }
+  const statusUrl = location && httpsUrl(resolveUrl(endpoint, location))
+  const d: Delivery = { protocol, endpoint, status: res.status, ...statusUrl && { statusUrl }, ...message && { message } }
   if (res.status >= 200 && res.status < 300) return { ok: true, value: d }
   const later = res.status == 429 || res.status >= 500
   return fail(later ? 502 : 422, later ? 'delivery_failed' : 'rejected', message ?? `${endpoint} answered HTTP ${res.status}`, d)
@@ -110,8 +114,8 @@ export async function deliver(r: Receiver, source: string, target: string): Prom
       if (!(e instanceof FetchError)) throw e
       return fail(e.gone ? 422 : 502, 'target_unreachable', `The target can't be read: ${e.message}`)
     }
-    const endpoint = typeof submissions?.url == 'string' ? resolveUrl(url, submissions.url) : undefined
-    if (endpoint && /^https:\/\//i.test(endpoint)) return send(r, 'rfc4', endpoint, source, target)
+    const endpoint = typeof submissions?.url == 'string' ? httpsUrl(resolveUrl(url, submissions.url)) : undefined
+    if (endpoint) return send(r, 'rfc4', endpoint, source, target)
   }
   const host = urlHost(url)!
   const endpoint = await mentionEndpointOf(r, host)

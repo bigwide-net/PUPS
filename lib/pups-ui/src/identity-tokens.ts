@@ -74,6 +74,8 @@ export function isAudience(value: string): boolean {
 export function exchangeRequest(form: ExchangeForm): { subjectToken: string; audience: string; read: boolean } | OAuthFailure {
   const subjectToken = form.get('subject_token')
   if (typeof subjectToken != 'string' || !subjectToken) return { error: 'invalid_request', description: 'subject_token is required' }
+  // Access tokens are URL-safe strings (ours: 43 base64url characters).
+  if (!/^[A-Za-z0-9._~-]{1,256}$/.test(subjectToken)) return { error: 'invalid_request', description: 'subject_token is not an access token' }
   if (form.get('subject_token_type') != ACCESS_TOKEN_TYPE)
     return { error: 'invalid_request', description: `subject_token_type must be ${ACCESS_TOKEN_TYPE}` }
   for (const name of ['resource', 'actor_token', 'actor_token_type'])

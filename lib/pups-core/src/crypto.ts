@@ -44,7 +44,8 @@ export async function sign(value: object, secret: string): Promise<string> {
 
 /** Verifies a value from `sign()` and checks its `exp` (ms since epoch). */
 export async function verify<T extends { exp: number }>(token: string | null | undefined, secret: string): Promise<T | null> {
-  if (token && token.length > 65536) return null
+  // At most as long as a signed form field may be, and only the base64url characters sign() writes.
+  if (!token || token.length > 16384 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) return null
   const [payload, mac, extra] = token?.split('.') ?? []
   if (!payload || !mac || extra != undefined) return null
   try {
