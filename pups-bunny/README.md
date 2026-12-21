@@ -2,7 +2,7 @@
 
 A [Personal Upload Server](https://github.com/bigwide-net/RFCs/blob/main/RFC-6-Personal-Upload-Server.md) (RFC-6) for Bunny.net: one standalone **Edge Script** and one **Bunny Storage** zone, nothing else. Sibling of [pups-cloudflare](../pups-cloudflare), with the same protocol, owner pages and configuration.
 
-**Status: not yet run on Bunny.** The tests run against a fake of the Bunny Storage HTTP API. Several platform details are undocumented and must be checked on the first deployment; see [Open questions](#open-questions).
+**Status: runs in production on Bunny.** The tests run against a fake of the Bunny Storage HTTP API. Some platform details are undocumented by Bunny; see [Open questions](#open-questions).
 
 > **Experimental:** PUPS is at an experimental stage. Expect backward-incompatible changes to the protocol, the configuration and the stored data between versions.
 
@@ -152,7 +152,7 @@ On the page *Homepage* (`/pups/homepage`) you can make **webpup** the homepage o
 
 ## Open questions
 
-These are undocumented by Bunny. Check them on the first deployment:
+These are undocumented by Bunny. A production installation works, but not every one of them has been checked explicitly. If something misbehaves on your deployment, look here first:
 
 1. Do `PUT`, `DELETE` and `OPTIONS` (CORS preflight) reach the script through the pull zone? Do bodies up to 25 MB?
 2. Does `req.url` carry `https:`, or only `X-Forwarded-Proto`? The script accepts both; if it sees neither, it redirects in a loop.
