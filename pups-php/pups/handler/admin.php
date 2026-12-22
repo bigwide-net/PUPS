@@ -377,14 +377,33 @@ function feedsPage(Ctx $ctx, ?string $message = null, ?string $error = null, ?ar
     $max = $form === null ? (string) $s['maxSubscribers'] : (field($form, 'websub_max', 10) ?? '');
     $trusted = $form === null ? implode("\n", $s['trustedDomains']) : (field($form, 'websub_trusted', 20000, true) ?? '');
     $stats = subscriptionStats($ctx);
+    $paths = keptFeedPaths($ctx);
+    sort($paths, SORT_STRING);
+    $feeds = array_map(fn($p) => ['url' => $u = publicUrl($p, $c), 'subscribers' => $stats['topics'][$u] ?? 0], $paths);
     return page($c, 'Feeds', '<h1>Feeds</h1>
 ' . status($message) . '
 ' . alert($error) . '
+' . feedsSection($feeds) . '
 <form method="post" data-session>
 ' . websubSection(['enabled' => $enabled, 'max' => $max, 'domains' => $trusted] + $stats) . '
 ' . ownerConfirm($ctx, 'Confirm changes') . '
 <p><button type="submit" name="save_websub" value="1">Save</button> <button type="submit" name="show" value="1" data-view>Reload</button></p>
 </form>', ['nav' => nav($c, '/pups/feed-settings'), 'status' => $error ? 400 : 200]);
+}
+
+/** The list of the kept feeds, with their subscribers; the same as pups-ui's feedsSection(). */
+function feedsSection(array $feeds): string
+{
+    $rows = array_map(fn($f) => '<tr><td><a href="' . h($f['url']) . '"><code>' . h($f['url']) . '</code></a></td><td>' . number_format($f['subscribers']) . '</td></tr>', $feeds);
+    return '<section aria-labelledby="feeds-heading">
+<h2 id="feeds-heading">Your feeds</h2>
+' . ($feeds ? '<table>
+<thead><tr><th scope="col">Feed</th><th scope="col">WebSub subscribers</th></tr></thead>
+<tbody>
+' . implode("\n", $rows) . '
+</tbody>
+</table>' : '<p>No app has written a feed yet.</p>') . '
+</section>';
 }
 
 /** The WebSub section of the feeds page; the same as pups-ui's websubSection(). */

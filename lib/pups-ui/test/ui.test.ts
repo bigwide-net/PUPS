@@ -125,19 +125,28 @@ describe('texts', () => {
 describe('feeds page', () => {
   const site = { ownerHost: 'tim.example', ownerOrigin: 'https://tim.example', subdomainMode: false }
   const websub = { enabled: true, max: 1000, domains: 'feedly.com\n<b>.example', total: 3, trusted: 1, maxLimit: 10000, maxPerHost: 5 }
+  const feeds = [{ url: 'https://tim.example/feed.json', subscribers: 1200 }, { url: 'https://tim.example/feed/a&b.json', subscribers: 0 }]
 
   it('shows the WebSub settings and the subscriptions, escaped', async () => {
-    const html = await feedsPage(site, { websub, confirm: { hasPassword: true } }).text()
+    const html = await feedsPage(site, { feeds, websub, confirm: { hasPassword: true } }).text()
     expect(html).toContain('name="websub_enabled" value="1" checked')
     expect(html).toContain('max="10000" step="1" value="1000"')
     expect(html).toContain('feedly.com\n&lt;b&gt;.example</textarea>')
     expect(html).toContain('3 subscriptions now, 1 of them from trusted feed readers.')
     expect(html).toContain('<a href="/pups/feed-settings" aria-current="page">Feeds</a>')
-    const off = await feedsPage(site, { websub: { ...websub, enabled: false, total: 1 }, confirm: { hasPassword: true }, error: 'Bad' })
+    const off = await feedsPage(site, { feeds: [], websub: { ...websub, enabled: false, total: 1 }, confirm: { hasPassword: true }, error: 'Bad' })
     expect(off.status).toBe(400)
     const text = await off.text()
     expect(text).not.toContain('checked')
     expect(text).toContain('1 subscription now, 1 of them')
+    expect(text).toContain('No app has written a feed yet.')
+  })
+
+  it('lists the kept feeds with their subscribers', async () => {
+    const html = await feedsPage(site, { feeds, websub, confirm: { hasPassword: true } }).text()
+    expect(html).toContain('<tr><td><a href="https://tim.example/feed.json"><code>https://tim.example/feed.json</code></a></td><td>1,200</td></tr>')
+    expect(html).toContain('<a href="https://tim.example/feed/a&amp;b.json">')
+    expect(html.indexOf('Your feeds')).toBeLessThan(html.indexOf('<form'))
   })
 
   it('is in the owner navigation, after Homepage', () => {

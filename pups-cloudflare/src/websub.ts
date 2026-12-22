@@ -2,7 +2,7 @@ import {
   acceptedResponse, FEED_REL, type Hub, HubError, hubErrorResponse, hubLinks, hubRequest, hubUrl, isFeedPath, isKeptText, isTrustedHost, MAX_PER_HOST,
   MAX_SUBSCRIBERS, rewriteKeptFeed, verifyIntent, type WebSubSettings, webSubSettings,
 } from 'pups-feeds'
-import type { WebSubView } from 'pups-ui'
+import type { FeedView, WebSubView } from 'pups-ui'
 import { keyOf } from './files'
 import { feedErrors, feedHost, withFeedLock, writeCommitted } from './feeds'
 import { readLimited } from './http'
@@ -97,6 +97,12 @@ async function keptFeedPaths(s: Settings, env: Env): Promise<string[]> {
       if (isFeedPath(p, s.wellKnown) && isKeptText(await feedHost(s, env).read(p))) out.add(p)
   }
   return [...out]
+}
+
+/** The feeds page's list of the kept feeds, with their subscribers. */
+export async function feedViews(s: Settings, env: Env): Promise<FeedView[]> {
+  const [paths, subs] = await Promise.all([keptFeedPaths(s, env), store(env).wsTopics(Date.now())])
+  return paths.sort().map(p => publicUrl(p, s)!).map(url => ({ url, subscribers: subs[url] ?? 0 }))
 }
 
 /** Writes the kept feed files again without changing their items, so that their `hubs` follow the setting. */

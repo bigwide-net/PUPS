@@ -123,7 +123,7 @@ The default host name is `alice-php.pups.test`, so that it doesn't collide with 
 | `/pups/homepage` | **Homepage.** Install webpup, choose its theme, whether visitors see the theme browser and the “Running on PUPS” badge, or remove it. |
 | `/pups/setup` | First-run setup with the setup secret: checks, then a passkey and/or a password. Gone after setup. |
 | `/pups/apps` | **Your apps.** Every grant: the app's domain, its self-declared name, the permissions, when it was approved and last used. **Remove** ends an app's access at once; **Remove and delete its files** also deletes its `/appdata/<app>/` folder. For apps with `identity-tokens`, the sites where they acted as you in the last 30 days. Also lists the links and properties in `host-meta.json`, each removable. With mentions on, it shows how many are in your inbox. The key that signs identity tokens, with a button that replaces it. |
-| `/pups/feed-settings` | **Feeds.** Real-time updates (WebSub): on or off, how many subscriptions, and the trusted feed readers. |
+| `/pups/feed-settings` | **Feeds.** The kept feeds with their WebSub subscribers, and real-time updates (WebSub): on or off, how many subscriptions, and the trusted feed readers. |
 | `/pups/comment-settings` | **Comments**, with comments on. How many comments wait in your inbox, and the settings of auto-moderation. |
 | `/pups/sign-in` | Add and remove passkeys; change or set the password. |
 | `/pups/server` | Environment checks, and the last 300 lines of the log. |

@@ -299,17 +299,23 @@ function verifyIntent(Ctx $ctx, array $i): bool
     return true;
 }
 
-/** The number of subscriptions that haven't expired, and how many of them are on trusted domains, for the feeds page. */
+/**
+ * The number of subscriptions that haven't expired, how many of them are on trusted domains, and their number by
+ * feed (`topics`, public URL => count), for the feeds page.
+ */
 function subscriptionStats(Ctx $ctx): array
 {
     $total = $trusted = 0;
+    $topics = [];
     $domains = websubSettings($ctx)['trustedDomains'];
     foreach (glob(websubDir($ctx->config) . '/subscriptions/*/*.json') ?: [] as $f)
         if ($s = readSubscription($ctx, $f)) {
             $total++;
             $trusted += isTrustedHost($s['host'] ?? '', $domains) ? 1 : 0;
+            if (is_string($s['topic'] ?? null))
+                $topics[$s['topic']] = ($topics[$s['topic']] ?? 0) + 1;
         }
-    return ['total' => $total, 'trusted' => $trusted];
+    return ['total' => $total, 'trusted' => $trusted, 'topics' => $topics];
 }
 
 // --- Distribution --------------------------------------------------------------------------------

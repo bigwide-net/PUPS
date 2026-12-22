@@ -67,7 +67,7 @@ Don't move a Worker that is set up to another domain by changing `OWNER_HOST`: p
 | `/pups/setup` | First-run setup with the bootstrap secret: register a passkey and/or a password. Gone after setup. |
 | `/pups/apps` | The apps that can write to your domain, with their permissions and last use. **Remove** ends an app's access at once; **Remove and delete its files** also deletes its `/appdata/<app>/` folder. Also lists the links and properties in `host-meta.json`, each removable, and how many mentions are in your inbox. |
 | `/pups/homepage` | Install webpup as the homepage of your domain, choose its theme, the theme browser and the “Running on PUPS” badge, or remove it (see [Homepage](#homepage)). |
-| `/pups/feed-settings` | *Feeds*: real-time updates (WebSub) on or off, how many subscriptions, and the trusted feed readers (see [Feeds](#feeds)). |
+| `/pups/feed-settings` | *Feeds*: the kept feeds with their WebSub subscribers, and real-time updates (WebSub) on or off, how many subscriptions, and the trusted feed readers (see [Feeds](#feeds)). |
 | `/pups/comment-settings` | *Comments*, with comments on: how many comments wait in your inbox, and the settings of auto-moderation. |
 | `/pups/mention-settings` | *Mentions*, with mentions on: the sites that may forward mentions to you (see [Inbox](#inbox)). |
 | `/pups/password` | Change the password, or set one as a fallback if you log in with a passkey. In auth subdomain mode this logs out every other session. |

@@ -609,6 +609,12 @@ export class PupsStore extends DurableObject<Env> {
       .map(r => ({ host: r.host as string, n: Number(r.n) }))
   }
 
+  /** The feeds with subscriptions that haven't expired, with their number. */
+  wsTopics(now: number): Record<string, number> {
+    return Object.fromEntries(this.sql.exec('SELECT topic, COUNT(*) AS n FROM websub_subscriptions WHERE expires_at > ? GROUP BY topic', now).toArray()
+      .map(r => [r.topic as string, Number(r.n)]))
+  }
+
   /** A feed changed: its subscribers are pinged by the alarm, WEBSUB_BATCH at a time. A feed that changes again starts over. */
   async wsChanged(topic: string, hub: string, now = Date.now()) {
     if (!this.wsCount(now, topic)) return

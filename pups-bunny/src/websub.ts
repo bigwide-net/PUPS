@@ -2,7 +2,7 @@ import {
   acceptedResponse, FEED_REL, type Hub, HubError, hubErrorResponse, type HubStore, hubLinks, hubRequest, hubUrl, isFeedPath, isKeptText, isTrustedHost,
   MAX_PER_HOST, MAX_SUBSCRIBERS, pingAll, rewriteKeptFeed, type Subscription, verifyIntent, type WebSubSettings, webSubSettings,
 } from 'pups-feeds'
-import type { WebSubView } from 'pups-ui'
+import type { FeedView, WebSubView } from 'pups-ui'
 import { b64url, hashToken, sha256, timingSafeEqual } from 'pups-core'
 import { keyOf } from './files'
 import { feedErrors, feedHost, withFeedLock, writeCommitted } from './feeds'
@@ -207,12 +207,22 @@ async function rewriteFeeds(s: Settings, env: Env) {
     })
 }
 
-/** The feeds page's view of the hub. `form` is a submitted form that was refused, shown again. */
-export async function websubView(env: Env, form?: FormData): Promise<WebSubView> {
-  const settings = await websubSettings(env)
+/** The subscriptions of all feeds that haven't expired, for the feeds page. */
+export async function activeSubscriptions(env: Env): Promise<Subscription[]> {
   const subs: Subscription[] = []
   for (const e of await env.files!.list(`${DIR}topics/`))
     if (!e.isDirectory) subs.push(...((await env.files!.getJson<TopicFile>(`${DIR}topics/${e.name}`))?.subs ?? []).filter(x => x.expiresAt > Date.now()))
+  return subs
+}
+
+/** The feeds page's list of the kept feeds, with their subscribers. */
+export async function feedViews(s: Settings, env: Env, subs: Subscription[]): Promise<FeedView[]> {
+  return (await keptFeedPaths(s, env)).sort().map(p => publicUrl(p, s)!).map(url => ({ url, subscribers: subs.filter(x => x.topic == url).length }))
+}
+
+/** The feeds page's view of the hub. `form` is a submitted form that was refused, shown again. */
+export async function websubView(env: Env, subs: Subscription[], form?: FormData): Promise<WebSubView> {
+  const settings = await websubSettings(env)
   return {
     enabled: form ? form.has('websub_enabled') : settings.enabled,
     max: form ? String(form.get('websub_max') ?? '') : settings.maxSubscribers,

@@ -63,7 +63,10 @@ describe('the WebSub hub', () => {
     expect((await subscribe('https://private.example/cb')).status).toBe(202)
     const bad = await call('/pups/websub', { method: 'POST', body: form({ 'hub.mode': 'subscribe', 'hub.topic': `${ORIGIN}/feed/comments/1.json`, 'hub.callback': 'https://b.reader.test/' }) })
     expect(bad.status).toBe(400)
-    expect(await (await call('/pups/feed-settings', { method: 'POST', body: form({ password: PASSWORD, show: '1' }) })).text()).toContain('1 subscription now')
+    const html = await (await call('/pups/feed-settings', { method: 'POST', body: form({ password: PASSWORD, show: '1' }) })).text()
+    expect(html).toContain('1 subscription now')
+    expect(html).toContain(`<tr><td><a href="${FEED}"><code>${FEED}</code></a></td><td>1</td></tr>`)
+    expect(html).not.toContain('feed.000000.json')
   })
 
   it('pings the subscribers after a post, and drops those that are gone', async () => {

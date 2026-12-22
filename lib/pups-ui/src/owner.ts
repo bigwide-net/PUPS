@@ -342,7 +342,28 @@ The domain can't be faked: a subscription only counts once the feed reader has c
 </section>`
 }
 
+/** A kept feed on the feeds page: its public URL, and its WebSub subscriptions that haven't expired. */
+export interface FeedView {
+  url: string
+  subscribers: number
+}
+
+/** The list of the kept feeds; the same as pups-php's feedsSection(). */
+export function feedsSection(feeds: FeedView[]): string {
+  const rows = feeds.map(f => `<tr><td><a href="${h(f.url)}"><code>${h(f.url)}</code></a></td><td>${f.subscribers.toLocaleString('en-US')}</td></tr>`)
+  return `<section aria-labelledby="feeds-heading">
+<h2 id="feeds-heading">Your feeds</h2>
+${feeds.length ? `<table>
+<thead><tr><th scope="col">Feed</th><th scope="col">WebSub subscribers</th></tr></thead>
+<tbody>
+${rows.join('\n')}
+</tbody>
+</table>` : '<p>No app has written a feed yet.</p>'}
+</section>`
+}
+
 export interface FeedsPage {
+  feeds: FeedView[]
   websub: WebSubView
   confirm: ConfirmOptions
   message?: string
@@ -358,10 +379,11 @@ ${confirmFields(confirm)}
 <p><button type="submit" name="show" value="1">Continue</button></p>
 </form>`, { site: site.ownerHost, nav: ownerNav(site, '/pups/feed-settings'), status: error ? 401 : 200 })
 
-/** /pups/feed-settings: real-time updates (WebSub). */
+/** /pups/feed-settings: the kept feeds, and real-time updates (WebSub). */
 export const feedsPage = (site: OwnerSite, o: FeedsPage) => page('Feeds', `<h1>Feeds</h1>
 ${status(o.message)}
 ${alert(o.error)}
+${feedsSection(o.feeds)}
 <form method="post" data-session>
 ${websubSection(o.websub)}
 ${confirmFields({ legend: 'Confirm changes', ...o.confirm })}

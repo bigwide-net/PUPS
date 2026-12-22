@@ -14,7 +14,7 @@ import { modifyHostMeta, onGrantRevoked, readHostMeta, setPostUrlTemplate } from
 import { readForm } from './http'
 import { permissionList, signingKey } from './oauth'
 import { receiver } from './receiver'
-import { saveWebsub, websubView } from './websub'
+import { activeSubscriptions, feedViews, saveWebsub, websubView } from './websub'
 import { webSubSettingsFromForm } from 'pups-feeds'
 import { appdataPrefix } from './paths'
 import { type Env, type Settings, store } from './settings'
@@ -361,8 +361,10 @@ export async function mentionSettings(req: Request, s: Settings, env: Env): Prom
 export async function feedSettings(req: Request, s: Settings, env: Env): Promise<Response> {
   const stop = await guard(req, s, env, '/pups/feed-settings')
   if (stop) return stop
-  const page = async (o: { message?: string; error?: string; form?: FormData } = {}) =>
-    ui.feedsPage(s, { websub: await websubView(env, o.form), confirm: await confirmOptions(s, env), ...o })
+  const page = async (o: { message?: string; error?: string; form?: FormData } = {}) => {
+    const subs = await activeSubscriptions(env)
+    return ui.feedsPage(s, { feeds: await feedViews(s, env, subs), websub: await websubView(env, subs, o.form), confirm: await confirmOptions(s, env), ...o })
+  }
   const session = await ownerSession(req, s, env)
   if (req.method == 'GET') return session.reply(session.active ? page() : ui.feedsUnlockPage(s, await confirmOptions(s, env)))
   const form = await readForm(req)

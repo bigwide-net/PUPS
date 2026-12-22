@@ -101,8 +101,10 @@ describe('the WebSub hub', () => {
     expect([full.status, (await full.json() as any).error]).toEqual([403, 'subscriber_limit'])
     expect((await subscribe('https://push.trusted.reader.test/cb')).status).toBe(202)
     expect(await ownerStore().wsGet(FEED, 'https://push.trusted.reader.test/cb')).toBeDefined()
-    expect(await (await call('/pups/feed-settings', { method: 'POST', body: form({ password: PASSWORD, show: '1' }) })).text())
-      .toContain('92 subscriptions now, 1 of them from trusted feed readers.')
+    const html = await (await call('/pups/feed-settings', { method: 'POST', body: form({ password: PASSWORD, show: '1' }) })).text()
+    expect(html).toContain('92 subscriptions now, 1 of them from trusted feed readers.')
+    expect(html).toContain(`<tr><td><a href="${FEED}"><code>${FEED}</code></a></td><td>92</td></tr>`)
+    expect(html).not.toContain('feed.000000.json')
   })
 
   it('is turned off and on on the feeds page; off, feeds lose their hubs and nobody is pinged', async () => {
