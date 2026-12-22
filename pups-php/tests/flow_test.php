@@ -27,7 +27,7 @@ test('discovery: links host-meta.json to the configuration document, with CORS',
         ['path' => '/.well-known/contact.vcf', 'url' => ORIGIN . '/.well-known/contact.vcf'],
         ['path' => '/feed.json', 'url' => ORIGIN . '/feed.json', 'rels' => $feed],
         ['path' => '/feed/', 'url' => ORIGIN . '/feed/', 'rels' => $feed],
-        ['path' => '/pups/images/', 'url' => ORIGIN . '/pups/images/', 'properties' => ['https://bigwide.net/ns/avatar', 'https://bigwide.net/ns/banner']],
+        ['path' => '/pups/images/', 'url' => ORIGIN . '/pups/images/', 'properties' => ['https://bigwide.net/ns/avatar', 'https://bigwide.net/ns/avatar-shape', 'https://bigwide.net/ns/banner']],
         ['path' => '/pups/pages/', 'url' => ORIGIN . '/pups/pages/', 'rels' => ['https://bigwide.net/ns/pages'],
             'properties' => ['https://bigwide.net/ns/webpup-footer'], 'link_properties' => ['https://bigwide.net/ns/webpup-hidden', 'https://bigwide.net/ns/webpup-homepage']],
     ]);
@@ -529,10 +529,13 @@ test('host-meta.json: profile images in /pups/images/ and their URL properties',
     $banner = 'https://bigwide.net/ns/banner';
     eq($t->hostMeta($tok, ['action' => 'set-property', 'property' => $avatar, 'value' => ORIGIN . '/pups/images/x.png'])->status, 201);
     eq($t->hostMeta($tok, ['action' => 'set-property', 'property' => $banner, 'value' => ORIGIN . '/pups/images/sub/b.jpg'])->status, 201);
+    // How the avatar is shown (RFC-15 avatar-shape): text, not a URL
+    $shape = 'https://bigwide.net/ns/avatar-shape';
+    eq($t->hostMeta($tok, ['action' => 'set-property', 'property' => $shape, 'value' => 'circle'])->status, 201);
     foreach ([ORIGIN . '/feed/x.png', ORIGIN . '/pups/x.png', 'https://evil.example/pups/images/x.png'] as $value)
         eq($t->hostMeta($tok, ['action' => 'set-property', 'property' => $avatar, 'value' => $value])->status, 403, $value);
     eq($t->hostMeta($tok, ['action' => 'set-property', 'property' => 'https://bigwide.net/ns/name', 'value' => 'Alice'])->status, 403);
-    eq($t->get('/.well-known/host-meta.json')->json()['properties'], [$avatar => ORIGIN . '/pups/images/x.png', $banner => ORIGIN . '/pups/images/sub/b.jpg']);
+    eq($t->get('/.well-known/host-meta.json')->json()['properties'], [$avatar => ORIGIN . '/pups/images/x.png', $banner => ORIGIN . '/pups/images/sub/b.jpg', $shape => 'circle']);
     // Nothing else under /pups/ is writable, and the server's own routes still work.
     foreach (['/pups/x.png', '/pups/imagesx/a.png', '/pups/assets/a.png'] as $p)
         eq($t->put($p, $tok, 'PNG', ['content-type' => 'image/png'])->status, 403, $p);

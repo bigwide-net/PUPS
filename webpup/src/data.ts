@@ -43,6 +43,8 @@ export interface SiteProps {
     summary?: string;
     /** URLs of images in /pups/images/. */
     avatar?: string;
+    /** How the avatar is shown (RFC-15, Avatar shape): undefined is `rounded`, the default. */
+    avatarShape?: 'circle' | 'square';
     banner?: string;
     themeColor?: string;
     language?: string;
@@ -298,6 +300,12 @@ function ownUrl(url: string | undefined, origin: string): string | undefined {
     return u && new URL(u).origin == origin ? u.replace(/#.*$/, '') : undefined;
 }
 
+/** `circle` or `square`; anything else, and nothing, is the default `rounded`. */
+function avatarShapeOf(v: string | undefined): SiteProps['avatarShape'] {
+    const shape = v?.toLowerCase();
+    return shape == 'circle' || shape == 'square' ? shape : undefined;
+}
+
 function propsOf(hm: HostMeta | undefined, origin: string): SiteProps {
     const p = hm?.properties && typeof hm.properties == 'object' ? hm.properties : {};
     const get = (key: string) => typeof p[NS + key] == 'string' ? (p[NS + key] as string).trim() || undefined : undefined;
@@ -306,6 +314,7 @@ function propsOf(hm: HostMeta | undefined, origin: string): SiteProps {
         title: get('title'),
         summary: get('summary'),
         avatar: httpUrl(get('avatar'), origin),
+        avatarShape: avatarShapeOf(get('avatar-shape')),
         banner: httpUrl(get('banner'), origin),
         themeColor: get('theme-color'),
         language: get('language'),

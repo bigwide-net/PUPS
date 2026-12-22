@@ -139,6 +139,7 @@ All from the site's own origin, in parallel:
   | `https://bigwide.net/ns/name` | The same, if there is no title; next to the domain if there is one |
   | `https://bigwide.net/ns/summary` | The line under the name, and the page's meta description |
   | `https://bigwide.net/ns/avatar` | The avatar. Without it, the avatar stays empty: no guessing from icons. |
+  | `https://bigwide.net/ns/avatar-shape` | How the avatar is shown: `circle`, `rounded` (the default) or `square` (as it is, without frame or background, so transparent parts show the banner). An explicit `circle` or `square` wins over the theme. |
   | `https://bigwide.net/ns/banner` | The banner. Without it, a band in the accent color. |
   | `https://bigwide.net/ns/theme-color` | The accent color, unless `theme.css` has any rules |
   | `https://bigwide.net/ns/language` | `<html lang>` |

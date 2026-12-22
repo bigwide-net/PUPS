@@ -122,7 +122,9 @@ function header(s: Site, feed: SiteFeed | undefined): HTMLElement {
         addHtml(banner, 'img', {src: s.props.banner, alt: ''});
     const head = addHtml(top, 'div', {class: 'wp-head'});
     // No image of its own: the avatar stays empty (no guessing from icons).
-    const avatar = addHtml(head, 'div', {class: s.props.avatar ? 'wp-avatar' : 'wp-avatar wp-avatar-empty'});
+    // The shape the site chose for it (RFC-15): rounded, unless it says circle or square.
+    const shape = s.props.avatar && s.props.avatarShape ? ` wp-avatar-${s.props.avatarShape}` : '';
+    const avatar = addHtml(head, 'div', {class: s.props.avatar ? 'wp-avatar' + shape : 'wp-avatar wp-avatar-empty'});
     if (s.props.avatar)
         addHtml(avatar, 'img', {src: s.props.avatar, alt: ''});
     const actions = addHtml(head, 'div', {class: 'wp-actions'});

@@ -160,6 +160,7 @@ test('owner pages: no CORS, no cookies, strict CSP, assets served', function () 
     }
     $res = $t->req('OPTIONS', '/pups/apps');
     eq([$res->status, $res->header('access-control-allow-origin')], [405, null], 'no preflight for owner pages');
+    eq($t->get('/pups/assets/sun.svg')->header('content-type'), 'image/svg+xml');
     $css = $t->get('/pups/assets/owner.css');
     eq([$css->status, $css->header('content-type')], [200, 'text/css; charset=utf-8']);
     contains($t->get('/pups/assets/owner.js')->text, 'navigator.credentials');

@@ -2,7 +2,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { homepagePage, isTheme, ownHomepageResponse, startPage, themeThumbnail, webpupResponse, webpupThemes } from '../src'
+import { homepagePage, isTheme, ownHomepageResponse, ownerNav, startPage, themeThumbnail, webpupResponse, webpupThemes } from '../src'
 import { WEBPUP_FILES } from '../src/webpup-files'
 
 const site = { ownerHost: 'tim.example.com', ownerOrigin: 'https://tim.example.com', subdomainMode: false }
@@ -52,6 +52,18 @@ describe('webpup', () => {
 })
 
 describe('pages', () => {
+  it('marks the overview and shows shortcuts only for enabled receivers', async () => {
+    const owner = { ...site, comments: true, mentions: false }
+    const html = await startPage(owner, { hasOwner: true, homepage: 'webpup', configUrl: site.ownerOrigin + '/personal-storage.json', nav: ownerNav(owner, '') }).text()
+    expect(html).toContain('<a href="/pups/" aria-current="page">Overview</a>')
+    expect(html).toContain('aria-controls="owner-links"')
+    expect(html).toContain('<ul id="owner-links">')
+    expect(html).toContain('<strong>Comments</strong>')
+    expect(html).not.toContain('/pups/mention-settings')
+    expect(html).toContain('<summary>Server discovery</summary>')
+    expect(html).toContain('href="/.well-known/oauth-authorization-server"')
+  })
+
   it('offer webpup on the start page and the homepage page', async () => {
     const start = await startPage(site, { hasOwner: true, homepage: 'none', configUrl: 'https://tim.example.com/personal-storage.json', nav: '' }).text()
     expect(start).toContain('<a href="/pups/homepage">Install webpup</a>')

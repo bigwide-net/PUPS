@@ -128,7 +128,7 @@ By default the server declares every path of RFC-6's list of well-known paths, a
 | `/.well-known/contact.vcf` | Your contact details (ContactSpec) | your contact details |
 | `/feed.json` | Your main feed (JSON Feed); may register feeds with the rel `https://bigwide.net/ns/feed` | your feed |
 | `/feed/` | The files of your main feed (media, older pages) and your other feeds; may register feeds with the rel `https://bigwide.net/ns/feed` | the files of your feed, and your other feeds |
-| `/pups/images/` | Your site's profile images; may set the properties `https://bigwide.net/ns/avatar` and `…/banner`, to the URL of an image in `/pups/images/` | your site's profile images |
+| `/pups/images/` | Your site's profile images; may set the properties `https://bigwide.net/ns/avatar` and `…/banner`, to the URL of an image in `/pups/images/`, and `…/avatar-shape` (how the avatar is shown, RFC-15) | your site's profile images |
 | `/pups/pages/` | Your site's pages and footer (Markdown); may register pages with the rel `https://bigwide.net/ns/pages` (the former `…/webpup-pages` is still accepted, stored as the new one; links stored with it are changed once) and the link properties `…/webpup-hidden` and `…/webpup-homepage`, and set the property `…/webpup-footer` to the URL of a file in `/pups/pages/` | your site's pages |
 
 Like all uploads, these files are stored in R2 under `/files/` (e.g. `/files/pups/images/avatar.png`) and are also served at their URL at the domain root (`/pups/images/avatar.png`, `/pups/pages/now.md`). No route of the server is under `/pups/images/` or `/pups/pages/`, and they are the only directories under `/pups/` that can be declared, besides paths inside `/pups/private/` (see [Private areas](#private-areas)).

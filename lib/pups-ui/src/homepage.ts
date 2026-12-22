@@ -157,6 +157,7 @@ export interface HomepageSite {
   ownerOrigin: string
   /** The built-in receiver takes comments: the owner pages have a comments page. */
   comments?: boolean
+  mentions?: boolean
 }
 
 /** A line about the homepage, for the start page and the end of the setup. */
@@ -254,13 +255,26 @@ export interface StartPage {
 }
 
 /** The start page of the owner pages, /pups/ (/ forwards here while the domain has no homepage). */
-export const startPage = (site: HomepageSite, o: StartPage) => page(`Personal Upload Server for ${site.ownerHost}`, `<h1>Personal Upload Server</h1>
-<p>This is the Personal Upload Server of <strong>${h(site.ownerHost)}</strong>. Apps can upload files to this domain once its owner allows them.</p>
-${o.hasOwner ? homepageSummary(site, o.homepage) : '<p role="note">This server has no owner yet. <a href="/pups/setup">Set it up</a>.</p>'}
+export const startPage = (site: HomepageSite, o: StartPage) => page(`Personal Upload Server for ${site.ownerHost}`, `<section data-overview>
+<small>Personal Upload Server</small>
+<h1>${h(site.ownerHost)}</h1>
+<p>Allow Big Wide apps to upload files to your domain.</p>
+</section>
+${o.hasOwner ? '' : '<p role="note">This server has no owner yet. <a href="/pups/setup">Set it up</a>.</p>'}
+<h2>Manage your site</h2>
+<ul data-shortcuts>
+<li><a href="/pups/apps"><strong>Your apps</strong>See which apps have access and remove any you no longer use.</a></li>
+<li><a href="/pups/homepage"><strong>Homepage</strong>Choose what visitors see and customize your theme.</a></li>
+<li><a href="/pups/feed-settings"><strong>Feeds</strong>Send updates to feed readers when you publish.</a></li>
+${site.comments ? '<li><a href="/pups/comment-settings"><strong>Comments</strong>Review new comments and set up automatic moderation.</a></li>' : ''}
+${site.mentions ? '<li><a href="/pups/mention-settings"><strong>Mentions</strong>Choose which sites can forward mentions to you.</a></li>' : ''}
+</ul>
+${o.hasOwner ? homepageSummary(site, o.homepage) : ''}
+<details data-discovery-links>
+<summary>Server discovery</summary>
 <ul>
-<li><a href="/pups/apps">Your apps</a>: see which apps have access, and remove them.</li>
-<li><a href="/pups/homepage">Homepage</a>: install webpup as the homepage of your domain and choose its theme, or use a page of your own.</li>
-<li><a href="/pups/feed-settings">Feeds</a>: real-time updates for feed readers (WebSub).</li>
-${site.comments ? '<li><a href="/pups/comment-settings">Comments</a>: the comments waiting for you, and auto-moderation.</li>\n' : ''}<li>Discovery: <a href="${h(site.ownerOrigin)}/.well-known/host-meta.json">/.well-known/host-meta.json</a> → <a href="${h(o.configUrl)}">${h(o.configUrl)}</a>
-· <a href="/.well-known/oauth-authorization-server">OAuth metadata</a></li>
-</ul>`, { site: site.ownerHost, nav: o.nav })
+<li><a href="${h(site.ownerOrigin)}/.well-known/host-meta.json">/.well-known/host-meta.json</a></li>
+<li><a href="${h(o.configUrl)}">${h(o.configUrl)}</a></li>
+<li><a href="/.well-known/oauth-authorization-server">OAuth metadata</a></li>
+</ul>
+</details>`, { site: site.ownerHost, nav: o.nav })

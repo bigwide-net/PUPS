@@ -140,8 +140,12 @@ body:not([data-state="loading"]) .wp-loading { display: none; }
 .wp-banner img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .wp-banner-plain { aspect-ratio: auto; height: 120px; }
 .wp-head { --overlap: 56px; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 0 24px; margin-top: calc(-1 * var(--overlap)); }
-.wp-avatar { width: 128px; height: 128px; flex: none; border: 5px solid var(--wp-surface); border-radius: 50%; background: var(--wp-surface); overflow: hidden; position: relative; }
+.wp-avatar { width: 128px; height: 128px; flex: none; border: 5px solid var(--wp-surface); border-radius: 18%; background: var(--wp-surface); overflow: hidden; position: relative; }
 .wp-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* The shape the site chose (RFC-15, Avatar shape) wins over a theme's; themes may restyle the default, rounded.
+   square is the image as it is: no rounding, frame, shadow or background, so the banner shows through. */
+.wp-avatar.wp-avatar-circle { border-radius: 50%; }
+.wp-avatar.wp-avatar-square { border-radius: 0; border-color: transparent; background: none; box-shadow: none; }
 .wp-avatar-empty { background: var(--wp-line-soft); }
 .wp-actions { display: flex; align-items: center; gap: 10px; margin-top: calc(var(--overlap) + 14px); }
 .wp-id { padding: 14px 24px 22px; display: flex; flex-direction: column; gap: 4px; }

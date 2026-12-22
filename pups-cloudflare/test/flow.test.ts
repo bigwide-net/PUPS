@@ -500,7 +500,7 @@ describe('feed paths', () => {
       { path: '/.well-known/contact.vcf', url: `${ORIGIN}/.well-known/contact.vcf` },
       { path: '/feed.json', url: `${ORIGIN}/feed.json`, rels: feed },
       { path: '/feed/', url: `${ORIGIN}/feed/`, rels: feed },
-      { path: '/pups/images/', url: `${ORIGIN}/pups/images/`, properties: ['https://bigwide.net/ns/avatar', 'https://bigwide.net/ns/banner'] },
+      { path: '/pups/images/', url: `${ORIGIN}/pups/images/`, properties: ['https://bigwide.net/ns/avatar', 'https://bigwide.net/ns/avatar-shape', 'https://bigwide.net/ns/banner'] },
       { path: '/pups/pages/', url: `${ORIGIN}/pups/pages/`, rels: ['https://bigwide.net/ns/pages'],
         properties: ['https://bigwide.net/ns/webpup-footer'], link_properties: ['https://bigwide.net/ns/webpup-hidden', 'https://bigwide.net/ns/webpup-homepage'] },
       // Declared because the built-in receiver writes the inbox (RFC-12) and reads the senders of forwarded mentions (RFC-11).
@@ -674,14 +674,16 @@ describe('host-meta.json editing', () => {
       .toEqual({ 'content-type': 'image/png', 'x-content-type-options': 'nosniff', 'content-security-policy': 'sandbox', 'access-control-allow-origin': '*' })
     expect(new Uint8Array(await g.arrayBuffer())).toEqual(png)
     expect((await call('/files/pups/images/x.png')).status).toBe(200)
-    const avatar = 'https://bigwide.net/ns/avatar', banner = 'https://bigwide.net/ns/banner'
+    const avatar = 'https://bigwide.net/ns/avatar', banner = 'https://bigwide.net/ns/banner', shape = 'https://bigwide.net/ns/avatar-shape'
     expect((await edit(t.access_token, { action: 'set-property', property: avatar, value: `${ORIGIN}/pups/images/x.png` })).status).toBe(201)
     expect((await edit(t.access_token, { action: 'set-property', property: banner, value: `${ORIGIN}/pups/images/sub/b.jpg` })).status).toBe(201)
+    // How the avatar is shown (RFC-15 avatar-shape): text, not a URL
+    expect((await edit(t.access_token, { action: 'set-property', property: shape, value: 'circle' })).status).toBe(201)
     for (const value of [`${ORIGIN}/feed/x.png`, `${ORIGIN}/pups/x.png`, `${ORIGIN}/files/appdata/app.example/x.png`, 'https://evil.example/pups/images/x.png'])
       expect((await edit(t.access_token, { action: 'set-property', property: avatar, value })).status, value).toBe(403)
     expect((await edit(t.access_token, { action: 'set-property', property: 'https://bigwide.net/ns/name', value: 'Mallory' })).status).toBe(403)
     const props = (await hostMeta()).properties
-    expect([props[avatar], props[banner]]).toEqual([`${ORIGIN}/pups/images/x.png`, `${ORIGIN}/pups/images/sub/b.jpg`])
+    expect([props[avatar], props[banner], props[shape]]).toEqual([`${ORIGIN}/pups/images/x.png`, `${ORIGIN}/pups/images/sub/b.jpg`, 'circle'])
     // Nothing else under /pups/ is writable, and the server's own routes still work.
     for (const p of ['/pups/x.png', '/pups/imagesx/a.png', '/pups/assets/a.png'])
       expect((await put(p, t.access_token, png, { 'content-type': 'image/png' })).status, p).toBe(403)

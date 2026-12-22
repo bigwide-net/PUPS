@@ -98,15 +98,26 @@ function startPage(Ctx $ctx): Response
 {
     $c = $ctx->config;
     $owner = $ctx->state->owner();
-    return page($c, "Personal Upload Server for $c->host", '<h1>Personal Upload Server</h1>
-<p>This is the Personal Upload Server of <strong>' . h($c->host) . '</strong>. Apps can upload files to this domain once its owner allows them.</p>
-' . ($owner ? homepageSummary($c) : '<p role="note">This server has no owner yet. <a href="' . h($c->path('/pups/setup')) . '">Set it up</a>.</p>') . '
+    return page($c, "Personal Upload Server for $c->host", '<section data-overview>
+<small>Personal Upload Server</small>
+<h1>' . h($c->host) . '</h1>
+<p>Allow Big Wide apps to upload files to your domain.</p>
+</section>
+' . ($owner ? '' : '<p role="note">This server has no owner yet. <a href="' . h($c->path('/pups/setup')) . '">Set it up</a>.</p>') . '
+<h2>Manage your site</h2>
+<ul data-shortcuts>
+<li><a href="' . h($c->path('/pups/apps')) . '"><strong>Your apps</strong>See which apps have access and remove any you no longer use.</a></li>
+' . ($c->basePath === '' ? '<li><a href="' . h($c->path('/pups/homepage')) . '"><strong>Homepage</strong>Choose what visitors see and customize your theme.</a></li>' : '') . '
+<li><a href="' . h($c->path('/pups/feed-settings')) . '"><strong>Feeds</strong>Send updates to feed readers when you publish.</a></li>
+' . ($c->comments ? '<li><a href="' . h($c->path('/pups/comment-settings')) . '"><strong>Comments</strong>Review new comments and set up automatic moderation.</a></li>' : '') . '
+</ul>
+' . ($owner ? homepageSummary($c) : '') . '
+<details data-discovery-links>
+<summary>Server discovery</summary>
 <ul>
-<li><a href="' . h($c->path('/pups/apps')) . '">Your apps</a>: see which apps have access, and remove them.</li>
-' . ($c->comments ? '<li><a href="' . h($c->path('/pups/comment-settings')) . '">Comments</a>: the comments waiting for you, and auto-moderation.</li>
-' : '') . '' . ($c->basePath === '' ? '<li><a href="' . h($c->path('/pups/homepage')) . '">Homepage</a>: install webpup as the homepage of your domain, choose its theme, or remove it.</li>' : '') . '
-<li><a href="' . h($c->path('/pups/feed-settings')) . '">Feeds</a>: real-time updates for feed readers (WebSub).</li>
-<li>Discovery: <a href="/.well-known/host-meta.json">/.well-known/host-meta.json</a> → <a href="' . h($c->configUrl) . '">' . h($c->configUrl) . '</a>
-· <a href="' . h(OAUTH_METADATA_PATH) . '">OAuth metadata</a></li>
-</ul>');
+<li><a href="/.well-known/host-meta.json">/.well-known/host-meta.json</a></li>
+<li><a href="' . h($c->configUrl) . '">' . h($c->configUrl) . '</a></li>
+<li><a href="' . h(OAUTH_METADATA_PATH) . '">OAuth metadata</a></li>
+</ul>
+</details>', ['nav' => nav($c, '/pups/')]);
 }

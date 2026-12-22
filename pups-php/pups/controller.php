@@ -12,7 +12,7 @@ foreach (['discovery', 'hostmeta', 'files', 'oauth', 'admin', 'setup', 'homepage
     require_once __DIR__ . "/handler/$f.php";
 
 /** Paths (relative to the base) that are never CORS-enabled: the owner pages and their assets. */
-const OWNER_PAGES = ['/pups/', '/pups/homepage', '/oauth/authorize', '/pups/apps', '/pups/comment-settings', '/pups/feed-settings', '/pups/sign-in', '/pups/server', '/pups/setup', '/pups/inbox/dismiss', '/pups/inbox/approve', '/pups/inbox/reject', '/pups/assets/owner.css', '/pups/assets/owner.js'];
+const OWNER_PAGES = ['/pups/', '/pups/homepage', '/oauth/authorize', '/pups/apps', '/pups/comment-settings', '/pups/feed-settings', '/pups/sign-in', '/pups/server', '/pups/setup', '/pups/inbox/dismiss', '/pups/inbox/approve', '/pups/inbox/reject', '/pups/assets/sun.svg', '/pups/assets/owner.css', '/pups/assets/owner.js'];
 
 /** Handles one request. Never throws. */
 function handle(Request $req, Ctx $ctx): Response
@@ -101,6 +101,7 @@ function dispatch(Request $req, string $abs, ?string $rel, Ctx $ctx): ?Response
             return probeEndpoint($req);
         case '/pups/post':
             return $c->postFallback ? postEndpoint($req, $ctx) : null;
+        case '/pups/assets/sun.svg':
         case '/pups/assets/owner.css':
         case '/pups/assets/owner.js':
             return asset(substr($rel, 13));
@@ -129,7 +130,11 @@ function dispatch(Request $req, string $abs, ?string $rel, Ctx $ctx): ?Response
 function asset(string $name): Response
 {
     return new Response(200, [
-        'Content-Type' => (str_ends_with($name, '.js') ? 'text/javascript' : 'text/css') . '; charset=utf-8',
+        'Content-Type' => match ($name) {
+            'sun.svg' => 'image/svg+xml',
+            'owner.js' => 'text/javascript; charset=utf-8',
+            'owner.css' => 'text/css; charset=utf-8',
+        },
         'Cache-Control' => 'public, max-age=86400', 'X-Content-Type-Options' => 'nosniff',
     ], file_get_contents(__DIR__ . "/assets/$name"));
 }

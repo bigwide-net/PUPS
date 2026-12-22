@@ -1,6 +1,6 @@
 import { commentEndpoint, commentStatusEndpoint, dismissPage, inboxActionEndpoint, mentionEndpoint, type Receiver } from 'pups-inbox'
 import { errorPage, JWKS_PATH, ownHomepageResponse, themeThumbnail, webpupResponse } from 'pups-ui'
-import { ownerCss, ownerJs } from 'pups-ui/assets'
+import { ownerCss, ownerJs, sunSvg } from 'pups-ui/assets'
 import { filesEndpoint, postEndpoint, serve } from './files'
 import { ensureIdentityLink, ensureMentionLink, ensurePagesRel, ensureProfileType, hostMetaEndpoint, readHostMeta, serveHostMeta } from './hostmeta'
 import { cors, HttpError, htmlErrors, json, methodNotAllowed } from './http'
@@ -16,6 +16,7 @@ const HSTS = 'max-age=31536000'
 
 /** The stylesheet and script of the owner pages, bundled into the script. */
 const ASSETS: Record<string, [string, string]> = {
+  '/pups/assets/sun.svg': [sunSvg, 'image/svg+xml'],
   '/pups/assets/owner.css': [ownerCss, 'text/css; charset=utf-8'],
   '/pups/assets/owner.js': [ownerJs, 'text/javascript; charset=utf-8'],
 }

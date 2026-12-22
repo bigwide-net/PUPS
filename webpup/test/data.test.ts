@@ -137,6 +137,7 @@ describe('loadSite', () => {
                 properties: {
                     'https://bigwide.net/ns/name': 'Tim', 'https://bigwide.net/ns/title': ' ', 'https://bigwide.net/ns/avatar': `${O}/pups/images/a.png`,
                     'https://bigwide.net/ns/banner': 'javascript:alert(1)', 'https://bigwide.net/ns/theme-color': '#336699',
+                    'https://bigwide.net/ns/avatar-shape': 'Circle',
                 },
             }),
             '/feed.json': feed('Notes', {_pups: {pupsControlled: true}, _archive: {archive_url: `${O}/feed/feed.000002.json`}}),
@@ -146,7 +147,7 @@ describe('loadSite', () => {
         });
         const site = await loadSite(O);
         expect(site.feeds.map(f => [f.name, f.json.title, !!f.archives])).toEqual([[undefined, 'Notes', true], ['photos', 'Photos', false]]);
-        expect(site.props).toEqual({name: 'Tim', title: undefined, summary: undefined, avatar: `${O}/pups/images/a.png`, banner: undefined, themeColor: '#336699', language: undefined});
+        expect(site.props).toEqual({name: 'Tim', title: undefined, summary: undefined, avatar: `${O}/pups/images/a.png`, avatarShape: 'circle', banner: undefined, themeColor: '#336699', language: undefined});
         expect(site.about?.summary).toBe('Hi there');
         expect(site.following).toBeUndefined();
         expect(site.config).toEqual({embeds: 'consent', themeSelector: false});

@@ -17,6 +17,18 @@ describe('page', () => {
     expect(await res.text()).toContain('<link rel="stylesheet" href="/pups/assets/owner.css">')
   })
 
+  it('uses the owner domain for profile discovery on the auth host', async () => {
+    const login = loginPage({ ...site, subdomainMode: true }, '/pups/apps', { hasPassword: true })
+    const profile = site.ownerOrigin + '/.well-known/host-meta.json'
+    expect(login.headers.get('content-security-policy')).toContain(`connect-src 'self' ${profile};`)
+    const html = await login.text()
+    expect(html).toContain(`data-profile="${profile}"`)
+    expect(html).toContain('<link rel="icon" href="/pups/assets/sun.svg">')
+    const invalid = page('T', '', { site: 'foo.example; script-src *' })
+    expect(invalid.headers.get('content-security-policy')).toContain("connect-src 'self';")
+    expect(await invalid.text()).not.toContain('data-profile')
+  })
+
   it('isolates the management pages from their opener, but not the consent screen', () => {
     expect(page('T', '', { nav: '<nav></nav>' }).headers.get('cross-origin-opener-policy')).toBe('same-origin')
     const consent = page('T', '', { formAction: ['https://app.example'] })

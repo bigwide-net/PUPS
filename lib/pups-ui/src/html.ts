@@ -29,7 +29,10 @@ export interface PageOptions {
 export function page(title: string, body: string, opts: PageOptions = {}): Response {
   // Only plain origins may enter the CSP header, so no value can add a directive.
   const formAction = ["'self'", ...(opts.formAction ?? []).filter(isCspOrigin)].join(' ')
-  const connect = [...new Set(["'self'", ...(opts.connectSrc ?? []).filter(isCspOrigin)])].join(' ')
+  // The auth subdomain reads the site's public profile, also used by webpup.
+  const owner = `https://${opts.site}`
+  const profile = opts.site && isCspOrigin(owner) ? `${owner}/.well-known/host-meta.json` : ''
+  const connect = [...new Set(["'self'", ...(opts.connectSrc ?? []).filter(isCspOrigin), profile])].filter(Boolean).join(' ')
   return new Response(`<!doctype html>
 <html lang="en">
 <head>
@@ -38,16 +41,17 @@ export function page(title: string, body: string, opts: PageOptions = {}): Respo
 <meta name="referrer" content="no-referrer">
 <title>${h(title)}</title>
 <link rel="stylesheet" href="/pups/assets/owner.css">
+<link rel="icon" href="/pups/assets/sun.svg">
+<script src="/pups/assets/owner.js"></script>
 </head>
 <body>
 <header>
-<p>Personal Upload Server${opts.site ? ` for <strong>${h(opts.site)}</strong>` : ''}</p>
+<p><b${profile ? ` data-profile="${h(profile)}"` : ''}>PUPS</b>${opts.site ? ` <strong>${h(opts.site)}</strong>` : ''}</p>
 ${opts.nav ?? ''}
 </header>
 <main>
 ${body}
 </main>
-<script src="/pups/assets/owner.js" defer></script>
 </body>
 </html>
 `, {

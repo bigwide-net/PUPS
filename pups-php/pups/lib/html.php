@@ -59,16 +59,17 @@ function page(Config $c, string $title, string $body, array $opts = []): Respons
 <meta name="referrer" content="no-referrer">
 <title>' . h($title) . '</title>
 <link rel="stylesheet" href="' . $assets . '/owner.css?v=' . assetVersion('owner.css') . '">
+<link rel="icon" href="' . $assets . '/sun.svg">
+<script src="' . $assets . '/owner.js?v=' . assetVersion('owner.js') . '"></script>
 </head>
 <body>
 <header>
-<p>Personal Upload Server for <strong>' . h($c->host) . '</strong></p>
+<p><b data-profile="/.well-known/host-meta.json">PUPS</b> <strong>' . h($c->host) . '</strong></p>
 ' . $nav . '
 </header>
 <main>
 ' . $body . '
 </main>
-<script src="' . $assets . '/owner.js?v=' . assetVersion('owner.js') . '" defer></script>
 </body>
 </html>
 ');

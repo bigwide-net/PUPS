@@ -29,9 +29,11 @@ export type OwnerPath = '/pups/apps' | '/pups/homepage' | '/pups/feed-settings' 
 
 export function ownerNav(site: OwnerSite, current: OwnerPath) {
   const item = (href: string, label: string) =>
-    `<li><a href="${href}"${href == current ? ' aria-current="page"' : ''}>${label}</a></li>`
+    `<li><a href="${href}"${href == (current || '/pups/') ? ' aria-current="page"' : ''}>${label}</a></li>`
   return `<nav aria-label="Owner pages">
-<ul>
+<button type="button" aria-expanded="false" aria-controls="owner-links">Menu</button>
+<ul id="owner-links">
+${item('/pups/', 'Overview')}
 ${item('/pups/apps', 'Apps')}
 ${item('/pups/homepage', 'Homepage')}
 ${item('/pups/feed-settings', 'Feeds')}
@@ -85,8 +87,7 @@ export const notSetUpPage = (site: OwnerSite) => page(t('title.notSetUp'), `<h1>
 /** Step 2 of the setup: a passkey, a password or both. `token` is the signed setup session. */
 export const credentialForm = (site: OwnerSite, token: string, passkeyCreateOptions: object, error?: string) =>
   page('Set up', `<h1>Choose how you log in</h1>
-<p>Passkeys are preferred: an abused passkey prompt works once, a stolen password until you change it.
-While you have a passkey, only the passkey works. A password is kept for the day you lose your passkeys and they are removed.</p>
+<p>We recommend a passkey. You can sign in with your device’s screen lock, fingerprint or face.</p>
 ${alert(error)}
 <form method="post">
 <input type="hidden" name="setup" value="${h(token)}">
@@ -94,10 +95,10 @@ ${alert(error)}
 <fieldset>
 <legend>Passkey</legend>
 <p><button type="button" data-passkey-create>Register a passkey and finish</button></p>
-<p>A password entered below is kept, for the day you lose your passkey.</p>
+<p>Want a backup password? Enter it below before registering your passkey. The password only works after all passkeys have been removed.</p>
 </fieldset>
 ${newPasswordFields('Password', false)}
-<p><button type="submit">Finish with the password only</button></p>
+<p><button type="submit">Use a password only</button></p>
 ${jsonScript('passkey-create-options', passkeyCreateOptions)}
 </form>`, { site: site.ownerHost, status: error ? 400 : 200 })
 
@@ -150,7 +151,7 @@ ${status('Your new passkey or password replaced the old ones, and every session 
 
 /** The login page (auth subdomain mode only). `returnTo` must already be checked. */
 export const loginPage = (site: OwnerSite, returnTo: string, confirm: ConfirmOptions, error?: string) => page('Log in', `<h1>Log in</h1>
-<p>Log in as the owner of <strong>${h(site.ownerHost)}</strong>.</p>
+<p>${confirm.passkeyOptions ? 'Use your passkey' : 'Enter your password'} to sign in as the owner of <strong>${h(site.ownerHost)}</strong>.</p>
 ${alert(error)}
 <form method="post" action="/pups/login">
 <input type="hidden" name="return_to" value="${h(returnTo)}">

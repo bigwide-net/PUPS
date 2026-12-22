@@ -113,6 +113,7 @@ describe('SSRF check', () => {
 
 describe('owner assets', () => {
   it('serves the bundled stylesheet and script', async () => {
+    expect((await call('/pups/assets/sun.svg')).headers.get('content-type')).toBe('image/svg+xml')
     const css = await call('/pups/assets/owner.css')
     expect(css.headers.get('content-type')).toBe('text/css; charset=utf-8')
     expect((await call('/pups/assets/owner.js')).headers.get('content-type')).toBe('text/javascript; charset=utf-8')

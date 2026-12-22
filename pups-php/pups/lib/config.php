@@ -216,7 +216,7 @@ function defaultWellKnown(string $origin, string $basePath = ''): array
         ['path' => '/.well-known/contact.vcf', 'url' => "$origin/.well-known/contact.vcf", 'description' => 'your contact details'],
         $root ? ['path' => '/feed.json', 'url' => "$origin/feed.json", 'rels' => ["{$ns}feed"], 'description' => 'your feed'] : null,
         $root ? ['path' => '/feed/', 'url' => "$origin/feed/", 'rels' => ["{$ns}feed"], 'description' => 'the files of your feed, and your other feeds'] : null,
-        ['path' => IMAGES_PATH, 'url' => $root ? $origin . IMAGES_PATH : null, 'properties' => ["{$ns}avatar", "{$ns}banner"],
+        ['path' => IMAGES_PATH, 'url' => $root ? $origin . IMAGES_PATH : null, 'properties' => ["{$ns}avatar", "{$ns}avatar-shape", "{$ns}banner"],
             'url_properties' => ["{$ns}avatar", "{$ns}banner"], 'description' => "your site's profile images"],
         ['path' => PAGES_PATH, 'url' => $root ? $origin . PAGES_PATH : null, 'rels' => [PAGES_REL], 'link_properties' => ["{$ns}webpup-hidden", "{$ns}webpup-homepage"],
             'properties' => ["{$ns}webpup-footer"], 'url_properties' => ["{$ns}webpup-footer"], 'description' => "your site's pages"],

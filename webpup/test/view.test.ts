@@ -34,6 +34,15 @@ describe('view', () => {
         expect(empty.querySelector('.wp-avatar-empty')?.children.length).toBe(0);
     });
 
+    it('shows the avatar in the shape the site chose: rounded unless it says circle or square', () => {
+        const avatar = (avatarShape?: 'circle' | 'square') =>
+            render(site({props: {avatar: `${O}/pups/images/a.png`, avatarShape}}), {page: 'feed'}).app.querySelector('.wp-avatar')!.className;
+        expect(avatar()).toBe('wp-avatar');
+        expect(avatar('circle')).toBe('wp-avatar wp-avatar-circle');
+        expect(avatar('square')).toBe('wp-avatar wp-avatar-square');
+        expect(render(site({props: {avatarShape: 'circle'}}), {page: 'feed'}).app.querySelector('.wp-avatar')!.className).toBe('wp-avatar wp-avatar-empty');
+    });
+
     it('shows the named links below the summary: web links with their label, profile links after it', () => {
         const {app} = render(site({props: {summary: 'Hi'}, links: [
             {kind: 'web', url: 'https://shop.example.com/', label: 'My <b>shop</b>'},

@@ -95,6 +95,114 @@
     return password == null ? null : { password }
   }
 
+  // Only public artwork goes in sessionStorage. The owner session stays in memory.
+  const lifetime = 15 * 60_000
+  const favicon = document.querySelector('link[rel=icon]')
+  const sun = favicon?.href
+  let profile
+
+  function imageUrl(value, origin) {
+    if (typeof value !== 'string' || !value.trim()) return
+    try {
+      const url = new URL(value, origin)
+      if (url.username || url.password) return
+      if (url.protocol === 'https:' || (url.protocol === 'http:' && url.origin === location.origin)) return url.href
+    } catch { /* malformed property */ }
+  }
+
+  function storeArtwork(key, art) {
+    try { sessionStorage.setItem(key, JSON.stringify(art)) } catch { /* disabled or full */ }
+  }
+
+  async function artwork(url, key) {
+    if (profile?.expires > Date.now()) return profile
+    try {
+      const cached = JSON.parse(sessionStorage.getItem(key))
+      if (cached?.expires > Date.now()) return profile = cached
+    } catch { /* storage is optional */ }
+    const res = await fetch(url, { credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(6000) })
+    if (!res.ok) return
+    const props = (await res.json())?.properties
+    const get = name => props?.['https://bigwide.net/ns/' + name]
+    const shape = get('avatar-shape')
+    profile = {
+      expires: Date.now() + lifetime,
+      avatar: imageUrl(get('avatar'), url.origin),
+      banner: imageUrl(get('banner'), url.origin),
+      shape: typeof shape === 'string' ? shape.trim().toLowerCase() : '',
+    }
+    storeArtwork(key, profile)
+    return profile
+  }
+
+  // PUPS serves uploads with no-cache. Save a display-sized copy when the
+  // browser permits it so even a full navigation needs no image revalidation.
+  function thumbnail(img, size) {
+    const canvas = document.createElement('canvas')
+    const scale = Math.min(1, size / Math.max(img.naturalWidth, img.naturalHeight))
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
+    try {
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
+      return canvas.toDataURL('image/webp', .92)
+    } catch { /* a third-party image may only be displayed by URL */ }
+  }
+
+  async function showProfile() {
+    const brand = document.querySelector('header b[data-profile]')
+    const cover = document.querySelector('[data-overview], header:not(:has(nav))')
+    try {
+      if (!brand || !favicon) return
+      const url = new URL(brand.dataset.profile, location.href)
+      if (url.host === location.host) url.protocol = location.protocol
+      const key = 'pups:art:' + url.origin
+      const art = await artwork(url, key)
+      if (!brand.isConnected || !art) return
+      const image = (name, parent) => {
+        const src = imageUrl(art[name], url.origin)
+        if (!parent || !src) return
+        const preview = art[name + 'Preview']
+        const cached = typeof preview === 'string' && /^data:image\/(webp|png);base64,/.test(preview)
+        const img = new Image()
+        img.alt = ''
+        img.referrerPolicy = 'no-referrer'
+        if (name === 'avatar') img.dataset.shape = art.shape
+        if (!cached && new URL(src).origin !== location.origin) img.crossOrigin = 'anonymous'
+        img.onload = () => {
+          if (!img.isConnected) return
+          let icon = img.src
+          if (!cached) {
+            const copy = thumbnail(img, name === 'avatar' ? 128 : 1728)
+            if (copy && copy.length < 1500000) {
+              icon = copy
+              art[name + 'Preview'] = copy
+              storeArtwork(key, art)
+            }
+          }
+          if (name === 'avatar') favicon.href = icon
+        }
+        img.onerror = () => {
+          if (img.crossOrigin) {
+            img.removeAttribute('crossorigin')
+            img.src = src
+            return
+          }
+          img.remove()
+          if (name === 'avatar') favicon.href = sun
+        }
+        img.src = cached ? preview : src
+        parent.prepend(img)
+      }
+      if (!art.avatar) favicon.href = sun
+      image('avatar', brand)
+      image('banner', cover)
+    } catch { /* discovery is optional */ }
+    finally { delete document.documentElement.dataset.profilePending }
+  }
+  // Run in the head so the sun and hills never flash before cached art.
+  document.documentElement.dataset.profilePending = ''
+  document.addEventListener('DOMContentLoaded', showProfile)
+
   // Loads an owner page with the session, and shows it in place of this one.
   const load = async (url, init, push, form) => {
     let res
@@ -108,6 +216,7 @@
     const doc = new DOMParser().parseFromString(await res.text(), 'text/html')
     document.title = doc.title
     document.body.replaceWith(document.adoptNode(doc.body))
+    showProfile()
     // A parsed page has the content of noscript as elements: the password fields for pages without script.
     for (const n of document.querySelectorAll('noscript')) n.remove()
     history[push ? 'pushState' : 'replaceState'](null, '', res.url)
@@ -159,7 +268,14 @@
     }
   })
 
+  // The navigation stays expanded without script. Session navigation replaces the body.
+  document.documentElement.dataset.ownerMenu = ''
   document.addEventListener('click', async e => {
+    const menu = e.target.closest('nav button[aria-controls="owner-links"]')
+    if (menu) {
+      menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') !== 'true'))
+      return
+    }
     const link = e.target.closest && e.target.closest('nav[aria-label="Owner pages"] a[href]')
     if (link && session && !e.defaultPrevented && !e.button && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && link.origin == location.origin) {
       e.preventDefault()
@@ -183,8 +299,9 @@
 
   // The welcome page checks discovery (RFC-6) as an app would: host-meta.json on the owner's domain must link the
   // configuration document, and that must load.
-  const discovery = document.querySelector('[data-discovery]')
-  if (discovery) (async () => {
+  document.addEventListener('DOMContentLoaded', async () => {
+    const discovery = document.querySelector('[data-discovery]')
+    if (!discovery) return
     const show = (role, text) => {
       discovery.setAttribute('role', role)
       discovery.textContent = text
@@ -205,7 +322,7 @@
     } catch (err) {
       show('alert', `Apps can't find your server yet: ${err.message}. Check how the server is connected to your domain (see the installation guide), then reload this page.`)
     }
-  })()
+  })
 
   // Back and forward between pages loaded with the session.
   addEventListener('popstate', () => session ? load(location.href) : location.reload())

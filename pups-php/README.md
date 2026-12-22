@@ -299,7 +299,7 @@ By default PUPS declares the list of well-known paths of RFC-6, at the domain ro
 | `/.well-known/contact.vcf` | your contact details | |
 | `/feed.json` | your feed | may register feeds with the rel `https://bigwide.net/ns/feed` |
 | `/feed/` | the files of your feed, and your other feeds | may register feeds with the rel `https://bigwide.net/ns/feed` |
-| `/pups/images/` | your site's profile images | may set the properties `https://bigwide.net/ns/avatar` and `…/banner`, to the URL of an image in `/pups/images/` |
+| `/pups/images/` | your site's profile images | may set the properties `https://bigwide.net/ns/avatar` and `…/banner`, to the URL of an image in `/pups/images/`, and `…/avatar-shape` (how the avatar is shown, RFC-15) |
 | `/pups/pages/` | your site's pages | may register pages with the rel `https://bigwide.net/ns/pages` (the former `…/webpup-pages` is still accepted, stored as the new one; links stored with it are changed once), with the link properties `…/webpup-hidden` and `…/webpup-homepage`, and set the property `https://bigwide.net/ns/webpup-footer` to the URL of a file in `/pups/pages/` |
 
 The consent screen groups them, with one checkbox per group: `/feed.json`, `/feed/` and `following.opml` under "Manage your feeds", the others under "Manage your profile", and [private paths](#private-areas) under "Read non-public content" or "Manage non-public content". The names in the table appear in the group's details.
