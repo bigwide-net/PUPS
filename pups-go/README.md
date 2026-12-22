@@ -19,7 +19,7 @@ GOOS=linux GOARCH=amd64 go build -o pups-go ./cmd/pups-go     # arm64 for ARM se
 scp pups-go you@server:/opt/pups/
 ```
 
-`go generate` runs `scripts/sync-shared.sh`. It installs webpup's npm packages if they are missing, builds webpup, and copies the files that pups-go shares with the other implementations (pups-ui's `owner.css`, `owner.js`, `sun.svg` and `texts.json`, and the webpup build) into `pups/shared/`, which git ignores. The binary embeds them. `uname -m` on the server tells its architecture: `x86_64` is `amd64`, `aarch64` is `arm64`.
+`go generate` runs `scripts/sync-shared.sh`. It installs the npm packages of webpup and lib if they are missing, builds webpup, and copies the files that pups-go shares with the other implementations (pups-ui's `owner.css`, `owner.js`, `sun.svg` and `texts.json`, and the webpup build) into `pups/shared/`, which git ignores. The binary embeds them. `uname -m` on the server tells its architecture: `x86_64` is `amd64`, `aarch64` is `arm64`.
 
 ## Install
 

@@ -11,7 +11,10 @@ wp=../webpup
 if [ "${SKIP_WEBPUP_BUILD:-}" = "" ]; then
   # webpup's build needs bigwide-net/lib next to the PUPS repository (webpup/tsconfig.json: @lib/*), and its npm packages.
   [ -d ../../lib/follow ] || { echo "webpup needs bigwide-net/lib next to the PUPS repository: git clone https://github.com/bigwide-net/lib.git $(cd ../.. && pwd)/lib" >&2; exit 1; }
-  [ -d "$wp/node_modules" ] || (cd "$wp" && npm install --silent)
+  # Both have npm packages: webpup its build tools, lib what it bundles (e.g. dompurify).
+  for d in "$wp" ../../lib; do
+    [ -d "$d/node_modules" ] || (cd "$d" && npm ci --silent --no-audit --no-fund)
+  done
 fi
 rm -rf pups/shared
 mkdir -p pups/shared/assets
