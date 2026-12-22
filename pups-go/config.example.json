@@ -1,0 +1,15 @@
+{
+    "origin": "https://alice.example",
+    "setup_secret": "",
+
+    "tls": "acme",
+    "acme_email": "",
+
+    "data_dir": "data",
+    "max_upload_bytes": 26214400,
+    "max_storage_bytes": 0,
+    "writes_per_minute": 120,
+    "mentions": true,
+    "comments": true,
+    "webpup_owner_link": true
+}

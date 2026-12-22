@@ -7,6 +7,7 @@ Implementations of the **Personal Upload Server** ([RFC-6](https://github.com/bi
 | Folder | What it is |
 | --- | --- |
 | [pups-php](pups-php) | PHP drop-in for shared hosting: upload a folder, done. Includes the built-in receiver for mentions and comments, which writes the owner's inbox ([RFC-11](https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md), [RFC-12](https://github.com/bigwide-net/RFCs/blob/main/RFC-12-Inbox-Feeds.md)). |
+| [pups-go](pups-go) | Go port of pups-php: one stand-alone binary with HTTPS from Let's Encrypt built in, for a server of your own. Same endpoints, owner pages, receiver, kept feeds and data directory. |
 | [pups-cloudflare](pups-cloudflare) | Cloudflare Worker with a Durable Object and R2. Includes kept feeds, the receiver and webpup, like pups-php. |
 | [pups-bunny](pups-bunny) | Bunny.net Edge Script with Bunny Storage. Includes kept feeds, the receiver and webpup, like pups-php. |
 | [id-server](id-server) | Not a PUPS server: minimal ids for Downread users (`<name>.downread.net`), with an internal REST API for the Downread backend. Posts are stand-alone JSON Feeds for 6 hours, sent as RFC-4 submissions or RFC-11 mentions; mentions come into an inbox. Cloudflare Worker, uses pups-inbox. |
