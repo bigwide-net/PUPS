@@ -8,14 +8,18 @@ It does everything pups-php does: discovery, OAuth 2.1 with PKCE and Client ID M
 
 ## Build
 
-Go 1.26 or later, and Node.js for the webpup build. From this folder, in a checkout of the whole PUPS repository:
+Build on your own computer and copy the binary to the server: it needs no other files at run time, and the server needs neither Go nor Node.js. You need Go 1.26 or later and Node.js, and two repositories side by side, because webpup's build uses the shared libraries in [bigwide-net/lib](https://github.com/bigwide-net/lib):
 
 ```sh
+git clone https://github.com/bigwide-net/PUPS.git
+git clone https://github.com/bigwide-net/lib.git
+cd PUPS/pups-go
 go generate ./...     # copies the owner-page assets from lib/pups-ui and builds webpup into pups/shared/
-go build -o pups-go ./cmd/pups-go
+GOOS=linux GOARCH=amd64 go build -o pups-go ./cmd/pups-go     # arm64 for ARM servers; leave both out for this computer
+scp pups-go you@server:/opt/pups/
 ```
 
-`go generate` runs `scripts/sync-shared.sh`. It copies the files that pups-go shares with the other implementations (pups-ui's `owner.css`, `owner.js`, `sun.svg` and `texts.json`, and the webpup build) into `pups/shared/`, which git ignores. The binary embeds them, so it needs no other files at run time. To cross-compile for a Linux server: `GOOS=linux GOARCH=amd64 go build -o pups-go ./cmd/pups-go`.
+`go generate` runs `scripts/sync-shared.sh`. It installs webpup's npm packages if they are missing, builds webpup, and copies the files that pups-go shares with the other implementations (pups-ui's `owner.css`, `owner.js`, `sun.svg` and `texts.json`, and the webpup build) into `pups/shared/`, which git ignores. The binary embeds them. `uname -m` on the server tells its architecture: `x86_64` is `amd64`, `aarch64` is `arm64`.
 
 ## Install
 

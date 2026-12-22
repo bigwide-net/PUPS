@@ -8,6 +8,11 @@ ui=../lib/pups-ui
 wp=../webpup
 [ -f "$ui/texts.json" ] || { echo "pups-ui not found in ../lib/pups-ui" >&2; exit 1; }
 [ -f "$wp/package.json" ] || { echo "webpup not found in ../webpup" >&2; exit 1; }
+if [ "${SKIP_WEBPUP_BUILD:-}" = "" ]; then
+  # webpup's build needs bigwide-net/lib next to the PUPS repository (webpup/tsconfig.json: @lib/*), and its npm packages.
+  [ -d ../../lib/follow ] || { echo "webpup needs bigwide-net/lib next to the PUPS repository: git clone https://github.com/bigwide-net/lib.git $(cd ../.. && pwd)/lib" >&2; exit 1; }
+  [ -d "$wp/node_modules" ] || (cd "$wp" && npm install --silent)
+fi
 rm -rf pups/shared
 mkdir -p pups/shared/assets
 cp "$ui/public/pups/assets/owner.css" "$ui/public/pups/assets/owner.js" "$ui/public/pups/assets/sun.svg" pups/shared/assets/
