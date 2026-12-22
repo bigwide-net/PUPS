@@ -208,8 +208,10 @@ img { vertical-align: middle; border-radius: 6px; }
 [role=alert] { background: var(--err-bg); color: var(--err); font-weight: 600; }
 [role=status] { background: var(--ok-bg); color: var(--ok); }
 [role=note] { background: var(--warn-bg); color: var(--warn); }
+/* A real table at full width; separate borders, so that the rounded corners show. Long values wrap (overflow-wrap). */
 table { background: var(--card); border: 1px solid var(--line); border-radius: .85rem; overflow-wrap: normal;
-  border-collapse: collapse; width: 100%; font-size: .9rem; margin: .5rem 0 1rem; display: block; overflow-x: auto; }
+  border-collapse: separate; border-spacing: 0; width: 100%; font-size: .9rem; margin: .5rem 0 1rem; }
+td code { overflow-wrap: anywhere; }
 caption { text-align: left; font-weight: 600; padding: .5rem 0; }
 th, td { text-align: left; vertical-align: top; padding: .75rem; border-top: 1px solid var(--line); }
 td ul { margin: 0; padding-left: 1.1rem; }
@@ -232,6 +234,8 @@ summary { color: var(--accent); }
 
 thead { background: var(--active); }
 thead th { border-top: none; }
+thead th:first-child { border-top-left-radius: calc(.85rem - 1px); }
+thead th:last-child { border-top-right-radius: calc(.85rem - 1px); }
 
 @media (max-width: 67rem) {
   [data-overview] { background-size: 55% auto; padding: 1.5rem; }
