@@ -12,10 +12,17 @@ function notFoundPage(Config $c): Response
     return errorPage($c, 'Not found', 'This page does not exist.', 404);
 }
 
-function setupEndpoint(Request $req, Ctx $ctx): Response
+/** The query of an app's authorization request, as the setup forms carry it; null if it can't be one. */
+function authorizeQuery(?string $v): ?string
+{
+    return $v !== null && strlen($v) <= Limits::QUERY && preg_match('/^[\x21-\x7e]+$/D', $v) && preg_match('/(^|&)client_id=/', $v) ? $v : null;
+}
+
+/** /pups/setup. `authorize`: the request of the app that started the setup (RFC-6 "First-run setup"); the forms carry it. */
+function setupEndpoint(Request $req, Ctx $ctx, ?string $authorize = null): Response
 {
     $c = $ctx->config;
-    return htmlErrors($c, function () use ($req, $ctx, $c) {
+    return htmlErrors($c, function () use ($req, $ctx, $c, $authorize) {
         // After setup the page is unreachable, except for the welcome page's homepage choice.
         if ($ctx->state->owner())
             return $req->method === 'POST' ? welcomeHomepage($req, $ctx) : notFoundPage($c);
@@ -23,29 +30,30 @@ function setupEndpoint(Request $req, Ctx $ctx): Response
             return errorPage($c, 'Setup not possible', "Set 'setup_secret' in config.php to a random value of at least " . MIN_SETUP_SECRET
                 . ' characters first. You enter it on this page once, to prove that you installed this server.', 503);
         if ($req->method === 'GET' || $req->method === 'HEAD')
-            return secretForm($ctx);
+            return secretForm($ctx, null, $authorize);
         if ($req->method !== 'POST')
             return errorPage($c, 'Method not allowed', 'Use GET or POST.', 405);
         $form = $req->form();
+        $authorize = authorizeQuery(field($form, 'authorize', Limits::QUERY));
         $state = $ctx->state;
 
         if (field($form, 'step') === 'secret') {
             if ($delay = $state->loginDelay())
-                return secretForm($ctx, 'Too many failed attempts. Try again in ' . (int) ceil($delay / 60_000) . ' minute(s).');
+                return secretForm($ctx, 'Too many failed attempts. Try again in ' . (int) ceil($delay / 60_000) . ' minute(s).', $authorize);
             if (!safeEqual(field($form, 'secret', Limits::PASSWORD) ?? '', $c->setupSecret)) {
                 $state->loginFailed();
                 Log::event('setup.secret-wrong');
-                return secretForm($ctx, 'Wrong setup secret.');
+                return secretForm($ctx, 'Wrong setup secret.', $authorize);
             }
             $state->loginSucceeded();
             Log::event('setup.secret-ok');
-            return credentialForm($ctx, sign(['t' => 'setup', 'nonce' => randomToken(16), 'exp' => $ctx->now() + 30 * 60_000], $state->secret()));
+            return credentialForm($ctx, sign(['t' => 'setup', 'nonce' => randomToken(16), 'exp' => $ctx->now() + 30 * 60_000], $state->secret()), null, $authorize);
         }
 
         $token = field($form, 'setup', Limits::SIGNED);
         $st = verify($token, $state->secret(), $ctx->now());
         if (!$st || ($st['t'] ?? null) !== 'setup')
-            return secretForm($ctx, 'The setup session has expired. Enter the setup secret again.');
+            return secretForm($ctx, 'The setup session has expired. Enter the setup secret again.', $authorize);
         $registration = field($form, 'passkey_registration', Limits::SIGNED);
         $password = field($form, 'new_password', Limits::PASSWORD);
         $passkey = null;
@@ -53,12 +61,12 @@ function setupEndpoint(Request $req, Ctx $ctx): Response
             try {
                 $passkey = verifyPasskeyRegistration($registration, $c, $state);
             } catch (\RuntimeException $e) {
-                return credentialForm($ctx, $token, "The passkey could not be registered: {$e->getMessage()}");
+                return credentialForm($ctx, $token, "The passkey could not be registered: {$e->getMessage()}", $authorize);
             }
         if ($password !== null && ($pwError = checkNewPassword($password, field($form, 'new_password2', Limits::PASSWORD))))
-            return credentialForm($ctx, $token, $pwError);
+            return credentialForm($ctx, $token, $pwError, $authorize);
         if (!$passkey && $password === null)
-            return credentialForm($ctx, $token, 'Register a passkey or choose a password.');
+            return credentialForm($ctx, $token, 'Register a passkey or choose a password.', $authorize);
         if (!$state->useNonce($st['nonce'], $st['exp']) || !$state->createOwner($password === null ? null : hashPassword($password), $passkey))
             return notFoundPage($c);
         Log::event('setup.complete', ['passkey' => (bool) $passkey, 'password' => $password !== null]);
@@ -66,6 +74,9 @@ function setupEndpoint(Request $req, Ctx $ctx): Response
         if ($c->identityTokens)
             signingKey($ctx);
         $wellKnown = installWellKnownRouting($c);
+        // On to the app's consent screen.
+        if ($authorize !== null)
+            return seeOther($c->path('/oauth/authorize') . "?$authorize");
         return welcomePage($ctx, $wellKnown);
     });
 }
@@ -127,34 +138,37 @@ look empty at first.</p>
 <p><a href="' . h($c->path('/pups/')) . '">Continue</a></p>', ['nav' => nav($c, '')]);
 }
 
-/** The authorization endpoint before the setup: how to set up the server, then log in again. */
-function notSetUpPage(Config $c): Response
+/** The hidden field with the request (its query) of the app that started the setup, which goes on after it. */
+function authorizeField(?string $authorize): string
 {
-    return page($c, t('title.notSetUp'), '<h1>' . h(t('title.notSetUp')) . '</h1>
-<p>' . t('notSetUp.intro', ['host' => '<strong>' . h($c->host) . '</strong>']) . '</p>
-<ol>
-<li>' . t('notSetUp.setUp', ['setup' => h($c->path('/pups/setup')), 'secret' => 'the setup secret from <code>config.php</code>']) . '</li>
-<li>' . t('notSetUp.again') . '</li>
-</ol>', ['status' => 503]);
+    return $authorize === null ? '' : '<input type="hidden" name="authorize" value="' . h($authorize) . "\">\n";
 }
 
-function secretForm(Ctx $ctx, ?string $error = null): Response
+/** Step 1. With `authorize`, the query of an app's authorization request, it is what the authorization endpoint shows before the setup. */
+function secretForm(Ctx $ctx, ?string $error = null, ?string $authorize = null): Response
 {
     $c = $ctx->config;
-    return page($c, 'Set up', '<h1>Set up your Personal Upload Server</h1>
+    // Always run: they also find out whether apps need the POST fallback.
+    $checks = environmentChecks($ctx);
+    // Who comes from an app only sees what needs attention.
+    $problems = array_values(array_filter($checks, fn($x) => $x[0] !== 'ok'));
+    $intro = $authorize === null ? '<h1>Set up your Personal Upload Server</h1>
 <h2>Checks</h2>
-' . checksHtml(environmentChecks($ctx)) . '
+' . checksHtml($checks) : '<h1>' . h(t('title.notSetUp')) . '</h1>
+<p>' . t('notSetUp.intro', ['host' => '<strong>' . h($c->host) . '</strong>']) . '</p>'
+        . ($problems ? "\n<h2>Please check</h2>\n" . checksHtml($problems) : '');
+    return page($c, $authorize === null ? 'Set up' : t('title.notSetUp'), $intro . '
 <h2>Setup secret</h2>
 <p>Enter the setup secret from <code>config.php</code>. It works only until the setup is complete.</p>
 ' . alert($error) . '
-<form method="post">
+<form method="post" action="' . h($c->path('/pups/setup')) . '">
 <input type="hidden" name="step" value="secret">
-<label>Setup secret <input type="password" name="secret" autocomplete="off" required></label>
+' . authorizeField($authorize) . '<label>Setup secret <input type="password" name="secret" autocomplete="off" required data-setup-secret></label>
 <p><button type="submit">Continue</button></p>
 </form>', ['status' => $error ? 400 : 200]);
 }
 
-function credentialForm(Ctx $ctx, string $token, ?string $error = null): Response
+function credentialForm(Ctx $ctx, string $token, ?string $error = null, ?string $authorize = null): Response
 {
     $c = $ctx->config;
     return page($c, 'Set up', '<h1>Choose how you sign in</h1>
@@ -162,7 +176,7 @@ function credentialForm(Ctx $ctx, string $token, ?string $error = null): Respons
 ' . alert($error) . '
 <form method="post">
 <input type="hidden" name="setup" value="' . h($token) . '">
-<input type="hidden" name="passkey_registration" value="">
+' . authorizeField($authorize) . '<input type="hidden" name="passkey_registration" value="">
 <fieldset>
 <legend>Passkey</legend>
 <p><button type="button" data-passkey-create>Register a passkey and finish</button></p>

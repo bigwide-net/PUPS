@@ -33,6 +33,8 @@ final class Limits
     const PASSWORD = 1024;
     /** Signed form fields and passkey responses. */
     const SIGNED = 16384;
+    /** The query of an authorization request, while the setup forms carry it. */
+    const QUERY = 8192;
     /** Request headers we read: Authorization, If-Match, If-None-Match, Content-Type, Range. */
     const HEADER = 1024;
     /** A request path or the POST fallback's path parameter, before percent-decoding. */

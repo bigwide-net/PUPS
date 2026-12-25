@@ -90,6 +90,8 @@ Open `https://tim.example.com/pups/setup` (with your domain) and:
 1. enter the bootstrap secret from step 4,
 2. register a passkey, or choose a password (at least 12 characters).
 
+`https://tim.example.com/pups/setup#<bootstrap secret>` fills in the secret for you; treat that link like the secret itself. You can also start in an app that supports PUPS: enter your domain there, and signing in leads you through the setup first.
+
 Done. The welcome page then checks that apps can find your server, and asks whether your domain should get a homepage that shows your profile, posts and pages (webpup). One click installs it. Without it, `https://tim.example.com/` forwards to the owner pages. You can change your mind later on the page **Homepage** (`https://tim.example.com/pups/homepage`), which also explains how to use a page of your own.
 
 You can now connect apps. Manage them at `https://tim.example.com/pups/apps`. Mentions and comments from other sites land in your inbox; the page *Apps* shows how many there are.

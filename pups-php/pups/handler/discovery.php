@@ -26,7 +26,7 @@ function iniBytes(string $v): int
 }
 
 /** The PUPS configuration document (RFC-6 "Configuration document"). */
-function configDocument(Config $c): array
+function configDocument(Config $c, bool $hasOwner): array
 {
     return [
         'issuer' => $c->issuer,
@@ -52,6 +52,8 @@ function configDocument(Config $c): array
         'kept_feeds' => true,
         // Feeds can be restricted to a list of domains (RFC-18).
         ...(restrictsFeeds($c) ? ['restricted_feeds' => true] : []),
+        // No owner yet: apps say so, and their authorization request starts the setup.
+        ...($hasOwner ? [] : ['setup_required' => true]),
         'max_upload_bytes' => maxUploadBytes($c),
         'spec_version' => SPEC_VERSION,
         // Which server this is, so that clients can recognize problems of one implementation or its hosting.

@@ -1,5 +1,5 @@
 {
-  "_about": "Texts of the consent screen, the permission lists and the confirmation fieldset, shared by all PUPS implementations (TypeScript through pups-ui, PHP through a copy). Values are HTML; {name} placeholders are replaced with values the caller has already escaped, or, for title.*, with plain text that the page escapes.",
+  "_about": "Texts of the consent screen, the setup that an app started, the permission lists and the confirmation fieldset, shared by all PUPS implementations (TypeScript through pups-ui, PHP through a copy). Values are HTML; {name} placeholders are replaced with values the caller has already escaped, or, for title.*, with plain text that the page escapes.",
 
   "group.appdata": "Store its own data",
   "group.feeds": "Manage your feeds",
@@ -37,10 +37,7 @@
   "consent.deny": "Deny",
 
   "title.notSetUp": "Set up your server first",
-  "notSetUp.intro": "An app wants you to log in with {host}, but this Personal Upload Server is not set up yet.",
-  "notSetUp.setUp": "<a href=\"{setup}\">Set it up now</a>. You need {secret}, and you choose how you log in: a passkey, a password or both.",
-  "notSetUp.bootstrapSecret": "the bootstrap secret you chose when you deployed it",
-  "notSetUp.again": "Then go back to the app and log in again.",
+  "notSetUp.intro": "An app wants you to log in with {host}, but this Personal Upload Server is not set up yet. Set it up now, and you continue with the app right after.",
 
   "confirm.legend": "Confirm that it is you",
   "confirm.passwordLabel": "Password",

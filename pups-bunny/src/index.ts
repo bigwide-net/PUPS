@@ -10,7 +10,7 @@ import { receiver, work } from './receiver'
 import { hubEndpoint, workEndpoint, WORK_PATH } from './websub'
 import { HUB_PATH } from 'pups-feeds'
 import { covers, isPrivate, parsePath } from './paths'
-import { CONFIG_PATH, type Env, type Settings, settings, STORAGE_PREFIX } from './settings'
+import { CONFIG_PATH, type Env, type Settings, settings, STORAGE_PREFIX, store } from './settings'
 
 const HSTS = 'max-age=31536000'
 
@@ -39,9 +39,9 @@ function fromOrigin(req: Request, url: URL, origin: string): Promise<Response> {
   } as RequestInit)
 }
 
-const getJson = (req: Request, body: () => unknown) => cors(req, () => {
+const getJson = (req: Request, body: () => unknown) => cors(req, async () => {
   if (req.method != 'GET' && req.method != 'HEAD') throw methodNotAllowed('GET, HEAD, OPTIONS')
-  return json(body(), 200, { 'cache-control': 'no-cache' })
+  return json(await body(), 200, { 'cache-control': 'no-cache' })
 })
 
 const notFound = () => errorPage('Not found', 'This page does not exist.', 404)
@@ -134,7 +134,7 @@ function ownerRoutes(req: Request, url: URL, s: Settings, env: Env): Promise<Res
   const path = url.pathname
   switch (path) {
     case '/.well-known/host-meta.json': return cors(req, () => serveHostMeta(req, s, env))
-    case CONFIG_PATH: return getJson(req, () => configDocument(s))
+    case CONFIG_PATH: return getJson(req, async () => configDocument(s, await store(env).ownerExists()))
     case '/pups/host-meta': return cors(req, () => hostMetaEndpoint(req, s, env))
     case '/pups/post': if (s.postFallback) return cors(req, () => postEndpoint(req, s, env))
       break

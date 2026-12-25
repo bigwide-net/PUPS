@@ -357,7 +357,8 @@ var codeChallengeRe = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
 func authorize(req *Request, ctx *Ctx) *Response {
 	c := ctx.Config
 	if ctx.State.Owner() == nil {
-		return notSetUpPage(c)
+		_, query, _ := strings.Cut(req.Target, "?")
+		return setup(NewRequest("GET", c.Path("/pups/setup"), nil, nil), ctx, authorizeQuery(&query))
 	}
 	q := req.Query()
 	clientId := field(q, "client_id", LimitURL)

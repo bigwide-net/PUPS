@@ -76,7 +76,7 @@ Step by step, for owners: [INSTALL.md](INSTALL.md). In short:
    - Set cache expiration to *respect the origin's Cache-Control*: files are sent with `no-cache` (`private, no-store` for [fresh reads](#fresh-reads)), pages with `no-store`. Don't override it for files.
    - Add an edge rule that never caches the [private areas](#private-areas): action *Override Cache Time* with `0`, condition *Request URL* matching any of `*/pups/private/*`, `*/appdata/*/private/*`, `*/feed.json` and `*/feed/*` (this covers them at `/files/` and at the domain root; the last two are for restricted feeds, see [Feeds](#feeds)).
    - For host-meta.json discovery, the domain itself, not just a subdomain, must point to the pull zone. An apex domain needs Bunny DNS or a provider with CNAME flattening.
-5. Open `https://<your domain>/pups/setup`, enter the bootstrap secret, and register a passkey or choose a password.
+5. Open `https://<your domain>/pups/setup`, enter the bootstrap secret (`/pups/setup#<secret>` fills it in), and register a passkey or choose a password. Signing in to an app with your domain starts the setup too.
 
 ## Configuration
 

@@ -59,6 +59,8 @@ export const LIMITS = {
   count: 100,
   /** Everything else: grant_type, decision, step, IDs, rels. */
   short: 256,
+  /** The query of an authorization request, while the setup forms carry it. */
+  query: 8192,
   /** Form bodies. */
   formBytes: 64 * 1024,
 } as const
@@ -68,7 +70,7 @@ const FIELD_LIMITS: Record<string, number> = {
   client_id: LIMITS.url, redirect_uri: LIMITS.url, return_to: LIMITS.url, scope: LIMITS.scope, state: LIMITS.state,
   code: LIMITS.token, refresh_token: LIMITS.token, token: LIMITS.token, code_verifier: 128,
   password: LIMITS.password, new_password: LIMITS.password, new_password2: LIMITS.password, secret: LIMITS.password,
-  request: LIMITS.signed, setup: LIMITS.signed, passkey: LIMITS.signed, passkey_registration: LIMITS.signed,
+  request: LIMITS.signed, setup: LIMITS.signed, authorize: LIMITS.query, passkey: LIMITS.signed, passkey_registration: LIMITS.signed,
   remove_link: 4096, remove_property: 512, path: LIMITS.rawPath,
   // the owner's textareas: 2000 characters (up to 4 UTF-16 units each), and up to 100 domains
   moderation_criteria: 8000, websub_trusted: 20000,
@@ -80,7 +82,7 @@ const FIELD_LIMITS: Record<string, number> = {
  * is printable ASCII (RFC 6749 VSCHAR).
  */
 const MULTI_LINE = new Set(['moderation_criteria', 'websub_trusted'])
-const NO_SPACES = new Set(['client_id', 'redirect_uri', 'return_to', 'code', 'refresh_token', 'token', 'code_verifier', 'request', 'setup', 'moderation_key', 'moderation_endpoint'])
+const NO_SPACES = new Set(['client_id', 'redirect_uri', 'return_to', 'code', 'refresh_token', 'token', 'code_verifier', 'request', 'setup', 'authorize', 'moderation_key', 'moderation_endpoint'])
 const valueOk = (name: string, value: string) =>
   name == 'state' ? /^[\x20-\x7e]*$/.test(value)
   : MULTI_LINE.has(name) ? isFreeText(value, value.length)

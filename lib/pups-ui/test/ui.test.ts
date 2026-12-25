@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  appsPage, confirmFields, consentPage, feedsPage, isPrivate, loginPage, mentionsPage, ownerNav, page, parseSenders, permissionList, senderHost, sendersError, t,
+  appsPage, confirmFields, consentPage, credentialForm, feedsPage, isPrivate, loginPage, mentionsPage, ownerNav, page, parseSenders, permissionList, secretForm, senderHost, sendersError, t,
   type ScopeView,
 } from '../src'
+import { ownerJs } from '../src/assets'
 
 const site = { ownerHost: 'tim.example.com', ownerOrigin: 'https://tim.example.com', subdomainMode: false }
 const inbox = { path: '/pups/private/inbox/', rels: [], properties: [], description: 'your inbox' }
@@ -193,5 +194,38 @@ describe('mentions page', () => {
     expect(sendersError(Array.from({ length: 101 }, (_, i) => `s${i}.example`), isHost)).toMatch(/at most 100/)
     expect(sendersError(['a.example', 'a.example'], isHost)).toMatch(/twice/)
     expect([parseSenders(undefined), parseSenders('{'), parseSenders('{}'), parseSenders('["a.example", 1]')]).toEqual([[], [], [], ['a.example']])
+  })
+})
+
+describe('setup', () => {
+  it('carries the request of the app that started it, escaped, and only then says so', async () => {
+    const r = secretForm(site, undefined, false, 'client_id=x&state="><b>')
+    expect(r.status).toBe(200)
+    const html = await r.text()
+    expect(html).toContain('<h1>Set up your server first</h1>')
+    expect(html).toContain('name="authorize" value="client_id=x&amp;state=&quot;&gt;&lt;b&gt;"')
+    expect(await credentialForm(site, 'token', {}, undefined, 'client_id=x').text()).toContain('name="authorize" value="client_id=x"')
+    const plain = await secretForm(site).text()
+    expect(plain).toContain('<h1>Set up your Personal Upload Server</h1>')
+    expect(plain).not.toContain('name="authorize"')
+  })
+
+  it('takes the secret from a setup link, but not on the recovery page', async () => {
+    expect(await secretForm(site).text()).toContain('data-setup-secret')
+    expect(await secretForm(site, undefined, true).text()).not.toContain('data-setup-secret')
+    const open = (hash: string) => {
+      const handlers: (() => void)[] = []
+      const field = { value: '' }
+      const replaced: string[] = []
+      const add = (type: string, f: () => void) => { if (type == 'DOMContentLoaded') handlers.push(f) }
+      const document = { documentElement: { dataset: {} }, addEventListener: add, querySelector: (q: string) => q == 'input[data-setup-secret]' ? field : null, querySelectorAll: () => [], getElementById: () => null }
+      new Function('document', 'location', 'history', 'addEventListener', ownerJs)(
+        document, { hash, pathname: '/pups/setup', search: '' }, { replaceState: (_: unknown, __: string, url: string) => replaced.push(url) }, add)
+      for (const f of handlers) f()
+      return [field.value, ...replaced]
+    }
+    expect(open('#a%2Bb')).toEqual(['a+b', '/pups/setup'])
+    expect(open('#100%')).toEqual(['100%', '/pups/setup'])
+    expect(open('')).toEqual([''])
   })
 })

@@ -58,4 +58,4 @@ else
   echo "  echo '127.0.0.1 $HOST' | sudo tee -a /etc/hosts"
 fi
 echo
-echo "Then start the server with 'scripts/serve-local.sh' and open https://$HOST/pups/setup"
+echo "Then start the server with 'scripts/serve-local.sh' and open https://$HOST/pups/setup${SECRET:+#$SECRET}"

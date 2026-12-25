@@ -3,6 +3,7 @@ package pups
 // End-to-end tests of the protocol, ported from pups-php's tests/flow_test.php.
 
 import (
+	"html"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -259,16 +260,46 @@ func TestFlowAuthorizationIdentifyOnly(t *testing.T) {
 }
 
 func TestFlowAuthorizationNeedsOwner(t *testing.T) {
-	// authorization: needs an owner, and explains how to set up the server
+	// authorization: before the setup it starts the setup, and goes on with the app after it
 	a := newApp(t, TestOpts{Config: map[string]any{"base_path": "/pups"}, NoOwner: true})
 	c := a.RegisterClient("app.example")
-	res := a.Get(strings.ReplaceAll(authorizeUrl(c, "identify", pkce().Challenge), "/oauth/", "/pups/oauth/"))
-	eq(t, res.Status, 503)
+	eq(t, a.Get("/pups/personal-storage.json").Obj()["setup_required"], true)
+	url := strings.ReplaceAll(authorizeUrl(c, "identify", pkce().Challenge), "/oauth/", "/pups/oauth/")
+	_, query, _ := strings.Cut(url, "?")
+	carried := func(res *Res) string { return html.UnescapeString(hidden(t, res.Text, "authorize")) }
+	post := func(form ...any) *Res { return a.Post("/pups/pups/setup", append(F{"authorize", query}, form...)) }
+	res := a.Get(url)
+	eq(t, res.Status, 200)
 	includes(t, res.Text, "<h1>Set up your server first</h1>")
 	includes(t, res.Text, "log in with <strong>alice.pups.test</strong>")
-	// pups-go's configuration file is config.json (pups-php: config.php).
-	includes(t, res.Text, `<a href="/pups/pups/setup">Set it up now</a>. You need the setup secret from <code>config.json</code>`)
-	includes(t, res.Text, "go back to the app and log in again")
+	includes(t, res.Text, `<form method="post" action="/pups/pups/setup">`)
+	eq(t, carried(res), query)
+	// Errors keep the app's request.
+	res = post("step", "secret", "secret", "wrong")
+	eq(t, res.Status, 400)
+	eq(t, carried(res), query)
+	eq(t, carried(post("setup", "expired")), query)
+	res = post("step", "secret", "secret", SETUP_SECRET)
+	eq(t, carried(res), query)
+	token := hidden(t, res.Text, "setup")
+	eq(t, carried(post("setup", token)), query)
+	res = post("setup", token, "new_password", PASSWORD, "new_password2", PASSWORD)
+	eq(t, res.Status, 303)
+	eq(t, res.Header("location"), url)
+	// The setup alone grants nothing: the app's consent screen follows.
+	includes(t, a.Get(url).Text, `name="decision" value="approve"`)
+	eq(t, a.Get("/pups/personal-storage.json").Obj()["setup_required"], nil)
+}
+
+func TestFlowAuthorizationBeforeSetupBadRequest(t *testing.T) {
+	// authorization: before the setup, what is no authorization request is not carried
+	a := newApp(t, TestOpts{NoOwner: true})
+	for _, q := range []string{"", "?", "?foo=1", "?client_id=" + strings.Repeat("x", 8192)} {
+		res := a.Get("/oauth/authorize" + q)
+		eq(t, res.Status, 200)
+		notContains(t, res.Text, `name="authorize"`)
+	}
+	eq(t, newApp(t, TestOpts{Config: map[string]any{"setup_secret": "short"}, NoOwner: true}).Get("/oauth/authorize?client_id=x").Status, 503, "secret too short")
 }
 
 func TestFlowRefreshRotates(t *testing.T) {

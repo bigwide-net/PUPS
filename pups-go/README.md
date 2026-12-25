@@ -26,7 +26,7 @@ scp pups-go you@server:/opt/pups/
 1. Point your domain's DNS (`A`/`AAAA`) at the server, and open ports 80 and 443.
 2. Copy `config.example.json` to `config.json` next to the binary. Set `origin` to your domain, and `setup_secret` to a long random value (`openssl rand -base64 32`).
 3. Start it: `./pups-go -config config.json`. It must be allowed to listen on ports 80 and 443: run it as a service with that capability (`AmbientCapabilities=CAP_NET_BIND_SERVICE` in a systemd unit), not as root.
-4. Open `https://<your domain>/pups/setup` and enter the setup secret.
+4. Open `https://<your domain>/pups/setup` and enter the setup secret. `/pups/setup#<setup secret>` fills it in; treat that link like the secret itself. Or enter your domain in an app that supports PUPS: signing in leads you through the setup first.
 
 The first request to the domain gets the certificate from Let's Encrypt (TLS-ALPN-01 on port 443, or HTTP-01 on port 80). Port 80 also redirects to HTTPS. Certificates are kept in `data/acme/` and renewed by themselves.
 

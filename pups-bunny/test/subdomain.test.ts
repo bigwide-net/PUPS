@@ -12,11 +12,16 @@ const call = (url: string, init?: RequestInit) => handle(new Request(url, init),
 const app = registerClient('sub-app.example')
 
 async function setupOwner() {
+  const authorize = new URL(authorizeUrl(app, 'identify', (await pkce()).challenge)).search.slice(1)
   let r = await call(`${AUTH}/pups/setup`, { method: 'POST', body: form({ step: 'secret', secret: 'test-bootstrap-secret' }) })
   if (r.status == 404) return
   const token = /name="setup" value="([^"]+)"/.exec(await r.text())![1]
-  r = await call(`${AUTH}/pups/setup`, { method: 'POST', body: form({ setup: token, new_password: PASSWORD, new_password2: PASSWORD }) })
-  expect(r.status).toBe(200)
+  r = await call(`${AUTH}/pups/setup`, { method: 'POST', body: form({ setup: token, authorize, new_password: PASSWORD, new_password2: PASSWORD }), redirect: 'manual' })
+  // The app's request goes on without another login.
+  expect(r.status).toBe(303)
+  expect(r.headers.get('location')).toBe(`/oauth/authorize?${authorize}`)
+  const session = r.headers.get('set-cookie')!.split(';')[0]
+  expect(await (await call(`${AUTH}/oauth/authorize?${authorize}`, { headers: { cookie: session } })).text()).toContain('value="approve"')
 }
 
 const authorizeUrl = (c: TestClient, scope: string, challenge: string) => `${AUTH}/oauth/authorize?${new URLSearchParams({

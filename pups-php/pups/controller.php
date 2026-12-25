@@ -68,7 +68,7 @@ function dispatch(Request $req, string $abs, ?string $rel, Ctx $ctx): ?Response
         case '/pups/homepage':
             return homepageEndpoint($req, $ctx);
         case CONFIG_PATH:
-            return $m === 'GET' ? jsonDocument(configDocument($c)) : null;
+            return $m === 'GET' ? jsonDocument(configDocument($c, (bool) $ctx->state->owner())) : null;
         case '/oauth/authorize':
             return htmlErrors($c, fn() => match ($m) {
                 'GET' => authorize($req, $ctx),

@@ -10,7 +10,7 @@ import {
 } from './auth'
 import { hashPassword, hashToken, randomToken, sign, timingSafeEqual, verify } from 'pups-core'
 import { modifyHostMeta, onGrantRevoked, readHostMeta, setPostUrlTemplate } from './hostmeta'
-import { readForm } from './http'
+import { LIMITS, readForm } from './http'
 import { permissionList, signingKey } from './oauth'
 import { receiver } from './receiver'
 import { activeSubscriptions, feedViews, saveWebsub, websubView } from './websub'
@@ -46,13 +46,20 @@ interface SetupToken {
   exp: number
 }
 
+/** The query of an app's authorization request, as the setup forms carry it; undefined if it can't be one. */
+const authorizeQuery = (v: unknown) => typeof v == 'string' && v.length <= LIMITS.query && /^[\x21-\x7e]+$/.test(v) && /(^|&)client_id=/.test(v) ? v : undefined
+
+/** The authorization endpoint before the owner exists: the setup, which goes on with the app's request (RFC-6 "First-run setup"). */
+export const startSetup = (req: Request, s: Settings, env: Env): Promise<Response> =>
+  setup(new Request(new URL('/pups/setup', req.url)), s, env, false, req.method == 'GET' ? authorizeQuery(new URL(req.url).search.slice(1)) : undefined)
+
 /**
  * /pups/setup, before the owner exists, with BOOTSTRAP_SECRET. With `recover`, /pups/recover, while the secret
  * RECOVERY_SECRET is set: the passkey or password chosen there replaces all the owner's passkeys and their password, for
  * an owner who lost their passkey (RFC-6 "Owner authentication"). Only who controls the server's secrets can set it, and
- * each value works once.
+ * each value works once. `authorize`: the request of the app that started the setup; the forms carry it.
  */
-export async function setup(req: Request, s: Settings, env: Env, recover = false): Promise<Response> {
+export async function setup(req: Request, s: Settings, env: Env, recover = false, authorize?: string): Promise<Response> {
   const db = store(env)
   const secret = recover ? env.RECOVERY_SECRET : env.BOOTSTRAP_SECRET
   if (recover) {
@@ -64,11 +71,12 @@ export async function setup(req: Request, s: Settings, env: Env, recover = false
     if (!secret || secret.length < 16)
       return errorPage('Setup not possible', 'Add the secret BOOTSTRAP_SECRET (at least 16 characters) to the Edge Script first: Edge Scripting, your script, Env Configuration.', 503)
   }
-  const secretForm = (error?: string) => ui.secretForm(s, error, recover)
+  const secretForm = (error?: string) => ui.secretForm(s, error, recover, authorize)
   if (req.method == 'GET') return secretForm()
   if (req.method != 'POST') return errorPage('Method not allowed', 'Use GET or POST.', 405)
 
   const form = await readForm(req)
+  if (!recover) authorize = authorizeQuery(form.get('authorize'))
   if (form.get('step') == 'secret') {
     const delay = await db.loginDelay()
     if (delay) return secretForm(`Too many failed attempts. Try again in ${Math.ceil(delay / 60_000)} minute(s).`)
@@ -79,7 +87,7 @@ export async function setup(req: Request, s: Settings, env: Env, recover = false
     if (recover && await db.setting('recoveredWith') == await hashToken(secret))
       return secretForm('This recovery secret was used already. Set a new one to recover again.')
     await db.loginSucceeded()
-    return credentialForm(await sign({ t: recover ? 'recover' : 'setup', nonce: randomToken(16), exp: Date.now() + 30 * 60_000 }, await db.secret()), s, env)
+    return credentialForm(await sign({ t: recover ? 'recover' : 'setup', nonce: randomToken(16), exp: Date.now() + 30 * 60_000 }, await db.secret()), s, env, undefined, authorize)
   }
 
   const token = form.get('setup') as string | null
@@ -91,12 +99,12 @@ export async function setup(req: Request, s: Settings, env: Env, recover = false
   let passkey: Passkey | null = null
   if (typeof registration == 'string' && registration) {
     const r = await verifyPasskeyRegistration(registration, s, env)
-    if (typeof r == 'string') return credentialForm(token!, s, env, r)
+    if (typeof r == 'string') return credentialForm(token!, s, env, r, authorize)
     passkey = r
   }
   const pwError = password && checkNewPassword(password, form.get('new_password2'))
-  if (pwError) return credentialForm(token!, s, env, pwError)
-  if (!passkey && !password) return credentialForm(token!, s, env, 'Register a passkey or choose a password.')
+  if (pwError) return credentialForm(token!, s, env, pwError, authorize)
+  if (!passkey && !password) return credentialForm(token!, s, env, 'Register a passkey or choose a password.', authorize)
   if (!await db.useNonce(st.nonce, 30 * 60_000)) return notFound()
   if (recover) {
     await db.replaceCredentials(password ? await hashPassword(password) : null, passkey)
@@ -107,6 +115,8 @@ export async function setup(req: Request, s: Settings, env: Env, recover = false
   if (!await db.createOwner(password ? await hashPassword(password) : null, passkey)) return notFound()
   // The key that signs identity tokens (RFC-10) is made during setup, before any app can ask for one.
   await signingKey(env)
+  // On to the app's consent screen. The new owner has just proven who they are, so there is no login in between.
+  if (authorize) return seeOther(`/oauth/authorize?${authorize}`, s.subdomainMode ? { 'set-cookie': await createSession(s, env) } : {})
   const homepage = await homepageKind(s, env)
   const homepageToken = homepage == 'none' ? await sign({ t: 'homepage', nonce: randomToken(16), exp: Date.now() + 30 * 60_000 }, await db.secret()) : undefined
   return setupCompletePage(s, { configUrl: s.configUrl, issuer: s.issuer, homepage, homepageToken })
@@ -136,8 +146,8 @@ function checkNewPassword(password: string, repeat: unknown): string | undefined
   if (password != repeat) return 'The passwords do not match.'
 }
 
-async function credentialForm(token: string, s: Settings, env: Env, error?: string) {
-  return ui.credentialForm(s, token, await passkeyCreateOptions(s, env), error)
+async function credentialForm(token: string, s: Settings, env: Env, error?: string, authorize?: string) {
+  return ui.credentialForm(s, token, await passkeyCreateOptions(s, env), error, authorize)
 }
 
 // --- Login (auth subdomain mode only) --------------------------------------------------------

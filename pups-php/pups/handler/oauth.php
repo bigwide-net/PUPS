@@ -187,7 +187,7 @@ function authorize(Request $req, Ctx $ctx): Response
 {
     $c = $ctx->config;
     if (!$ctx->state->owner())
-        return notSetUpPage($c);
+        return setupEndpoint(new Request('GET', $c->path('/pups/setup')), $ctx, authorizeQuery($req->queryString()));
     $q = $req->query();
     $clientId = field($q, 'client_id', Limits::URL);
     $redirectUri = field($q, 'redirect_uri', Limits::URL);

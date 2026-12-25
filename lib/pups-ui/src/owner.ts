@@ -59,39 +59,38 @@ const newPasswordFields = (legend: string, required: boolean) => `<fieldset>
 
 // --- Setup -----------------------------------------------------------------------------
 
-/** Step 1 of the setup: the bootstrap secret; with `recover`, of the recovery: the recovery secret. */
-export const secretForm = (site: OwnerSite, error?: string, recover = false) => recover ? page('Recover', `<h1>Recover your login</h1>
+/** The authorization request (its query) of the app that started the setup, which goes on after it (RFC-6 "First-run setup"). */
+const authorizeField = (authorize?: string) => authorize ? `<input type="hidden" name="authorize" value="${h(authorize)}">\n` : ''
+
+/**
+ * Step 1 of the setup: the bootstrap secret; with `recover`, of the recovery: the recovery secret. With `authorize`, the
+ * query of an app's authorization request, it is what the authorization endpoint shows before the setup.
+ */
+export const secretForm = (site: OwnerSite, error?: string, recover = false, authorize?: string) => recover ? page('Recover', `<h1>Recover your login</h1>
 <p>Enter the recovery secret you set as <code>RECOVERY_SECRET</code>. The passkey or password you choose next replaces all your passkeys and your password.</p>
 ${alert(error)}
 <form method="post">
 <input type="hidden" name="step" value="secret">
 <label>Recovery secret <input type="password" name="secret" autocomplete="off" required></label>
 <p><button type="submit">Continue</button></p>
-</form>`, { site: site.ownerHost, status: error ? 400 : 200 }) : page('Set up', `<h1>Set up your Personal Upload Server</h1>
+</form>`, { site: site.ownerHost, status: error ? 400 : 200 }) : page(authorize ? t('title.notSetUp') : 'Set up', `${authorize ? `<h1>${h(t('title.notSetUp'))}</h1>
+<p>${t('notSetUp.intro', { host: `<strong>${h(site.ownerHost)}</strong>` })}</p>` : '<h1>Set up your Personal Upload Server</h1>'}
 <p>Enter the bootstrap secret you chose when you deployed this server. It works only once.</p>
 ${alert(error)}
-<form method="post">
+<form method="post" action="/pups/setup">
 <input type="hidden" name="step" value="secret">
-<label>Bootstrap secret <input type="password" name="secret" autocomplete="off" required></label>
+${authorizeField(authorize)}<label>Bootstrap secret <input type="password" name="secret" autocomplete="off" required data-setup-secret></label>
 <p><button type="submit">Continue</button></p>
 </form>`, { site: site.ownerHost, status: error ? 400 : 200 })
 
-/** The authorization endpoint before the setup: how to set up the server, then log in again. */
-export const notSetUpPage = (site: OwnerSite) => page(t('title.notSetUp'), `<h1>${h(t('title.notSetUp'))}</h1>
-<p>${t('notSetUp.intro', { host: `<strong>${h(site.ownerHost)}</strong>` })}</p>
-<ol>
-<li>${t('notSetUp.setUp', { setup: '/pups/setup', secret: t('notSetUp.bootstrapSecret') })}</li>
-<li>${t('notSetUp.again')}</li>
-</ol>`, { site: site.ownerHost, status: 503 })
-
-/** Step 2 of the setup: a passkey, a password or both. `token` is the signed setup session. */
-export const credentialForm = (site: OwnerSite, token: string, passkeyCreateOptions: object, error?: string) =>
+/** Step 2 of the setup: a passkey, a password or both. `token` is the signed setup session, `authorize` as in secretForm(). */
+export const credentialForm = (site: OwnerSite, token: string, passkeyCreateOptions: object, error?: string, authorize?: string) =>
   page('Set up', `<h1>Choose how you log in</h1>
 <p>We recommend a passkey. You can sign in with your device’s screen lock, fingerprint or face.</p>
 ${alert(error)}
 <form method="post">
 <input type="hidden" name="setup" value="${h(token)}">
-<input type="hidden" name="passkey_registration" value="">
+${authorizeField(authorize)}<input type="hidden" name="passkey_registration" value="">
 <fieldset>
 <legend>Passkey</legend>
 <p><button type="button" data-passkey-create>Register a passkey and finish</button></p>

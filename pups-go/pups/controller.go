@@ -113,7 +113,7 @@ func dispatch(req *Request, abs string, rel *string, ctx *Ctx) *Response {
 	case "/pups/homepage":
 		return homepageEndpoint(req, ctx)
 	case CONFIG_PATH:
-		return get(func() *Response { return jsonDocument(configDocument(c)) })
+		return get(func() *Response { return jsonDocument(configDocument(c, ctx.State.Owner() != nil)) })
 	case "/oauth/authorize":
 		return htmlErrors(c, func() *Response {
 			switch m {

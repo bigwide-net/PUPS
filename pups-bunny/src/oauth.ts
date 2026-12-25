@@ -9,7 +9,7 @@ import { type Client, ClientError, loadClient, redirectUriAllowed } from './cimd
 import { hashToken, randomToken, s256, sign, verify } from 'pups-core'
 import { onGrantRevoked } from './hostmeta'
 import { HttpError, json, methodNotAllowed, readForm, readQuery } from './http'
-import { loginPage } from './owner'
+import { loginPage, startSetup } from './owner'
 import { isPrivate, needsStepUp, parseScope, parseScopes, type Scope } from './paths'
 import { CONFIG_PATH, type Env, type Settings, IMPLEMENTATION, SPEC_VERSION, store } from './settings'
 import { ACCESS_TTL } from './state'
@@ -23,7 +23,7 @@ export const endpoints = (s: Settings) => ({
 })
 
 /** The PUPS configuration document. */
-export const configDocument = (s: Settings) => ({
+export const configDocument = (s: Settings, hasOwner: boolean) => ({
   issuer: s.issuer,
   ...endpoints(s),
   storage_base: s.storageBase,
@@ -49,6 +49,8 @@ export const configDocument = (s: Settings) => ({
   kept_feeds: true,
   // Feeds can be restricted to a list of domains (RFC-18).
   ...restrictsFeeds(s) && { restricted_feeds: true },
+  // No owner yet: apps say so, and their authorization request starts the setup.
+  ...!hasOwner && { setup_required: true },
   max_upload_bytes: s.maxUploadBytes,
   spec_version: SPEC_VERSION,
   // Which server this is, so that clients can recognize problems of one implementation or its hosting.
@@ -100,7 +102,7 @@ function redirectTo(redirectUri: string, params: Record<string, string | undefin
 }
 
 export async function authorize(req: Request, s: Settings, env: Env): Promise<Response> {
-  if (!await store(env).ownerExists()) return ui.notSetUpPage(s)
+  if (!await store(env).ownerExists()) return startSetup(req, s, env)
   if (req.method == 'POST') return authorizeDecision(req, s, env)
   if (req.method != 'GET') return errorPage('Method not allowed', 'Use GET or POST.', 405)
 

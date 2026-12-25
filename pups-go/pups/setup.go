@@ -12,6 +12,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"syscall"
@@ -22,7 +23,11 @@ func notFoundPage(c *Config) *Response {
 	return errorPage(c, "Not found", "This page does not exist.", 404)
 }
 
-func setupEndpoint(req *Request, ctx *Ctx) *Response {
+func setupEndpoint(req *Request, ctx *Ctx) *Response { return setup(req, ctx, "") }
+
+// setup is /pups/setup. authorize is the request of the app that started the setup (RFC-6 "First-run setup"); the
+// forms carry it.
+func setup(req *Request, ctx *Ctx, authorize string) *Response {
 	c := ctx.Config
 	return htmlErrors(c, func() *Response {
 		// After setup the page is unreachable.
@@ -34,48 +39,49 @@ func setupEndpoint(req *Request, ctx *Ctx) *Response {
 				"You enter it on this page once, to prove that you installed this server.", MIN_SETUP_SECRET), 503)
 		}
 		if req.Method == "GET" || req.Method == "HEAD" {
-			return secretForm(ctx, "")
+			return secretForm(ctx, "", authorize)
 		}
 		if req.Method != "POST" {
 			return errorPage(c, "Method not allowed", "Use GET or POST.", 405)
 		}
 		form := req.Form()
+		authorize := authorizeQuery(field(form, "authorize", LimitQuery))
 		state := ctx.State
 
 		if fieldValue(form, "step") == "secret" {
 			if delay := state.LoginDelay(); delay != 0 {
-				return secretForm(ctx, fmt.Sprintf("Too many failed attempts. Try again in %d minute(s).", int64(math.Ceil(float64(delay)/60_000))))
+				return secretForm(ctx, fmt.Sprintf("Too many failed attempts. Try again in %d minute(s).", int64(math.Ceil(float64(delay)/60_000))), authorize)
 			}
 			if !safeEqual(fieldValue(form, "secret", LimitPassword), c.SetupSecret) {
 				state.LoginFailed()
 				Log.Event("setup.secret-wrong")
-				return secretForm(ctx, "Wrong setup secret.")
+				return secretForm(ctx, "Wrong setup secret.", authorize)
 			}
 			state.LoginSucceeded()
 			Log.Event("setup.secret-ok")
-			return credentialForm(ctx, sign(obj{"t": "setup", "nonce": randomToken(16), "exp": ctx.Now() + 30*60_000}, state.Secret()), "")
+			return credentialForm(ctx, sign(obj{"t": "setup", "nonce": randomToken(16), "exp": ctx.Now() + 30*60_000}, state.Secret()), "", authorize)
 		}
 
 		token := field(form, "setup", LimitSigned)
 		st := verify(token, state.Secret(), ctx.Now())
 		if st == nil || st["t"] != "setup" {
-			return secretForm(ctx, "The setup session has expired. Enter the setup secret again.")
+			return secretForm(ctx, "The setup session has expired. Enter the setup secret again.", authorize)
 		}
 		registration := field(form, "passkey_registration", LimitSigned)
 		password := field(form, "new_password", LimitPassword)
 		var passkey *Passkey
 		if registration != nil {
 			if e := try[*RuntimeError](func() { p := verifyPasskeyRegistration(*registration, c, state); passkey = &p }); e != nil {
-				return credentialForm(ctx, *token, "The passkey could not be registered: "+e.Message)
+				return credentialForm(ctx, *token, "The passkey could not be registered: "+e.Message, authorize)
 			}
 		}
 		if password != nil {
 			if pwError := checkNewPassword(password, field(form, "new_password2", LimitPassword)); pwError != "" {
-				return credentialForm(ctx, *token, pwError)
+				return credentialForm(ctx, *token, pwError, authorize)
 			}
 		}
 		if passkey == nil && password == nil {
-			return credentialForm(ctx, *token, "Register a passkey or choose a password.")
+			return credentialForm(ctx, *token, "Register a passkey or choose a password.", authorize)
 		}
 		var hash *string
 		if password != nil {
@@ -92,6 +98,10 @@ func setupEndpoint(req *Request, ctx *Ctx) *Response {
 		if c.IdentityTokens {
 			signingKey(ctx, false)
 		}
+		// On to the app's consent screen.
+		if authorize != "" {
+			return seeOther(c.Path("/oauth/authorize") + "?" + authorize)
+		}
 		return welcomePage(ctx)
 	})
 }
@@ -102,12 +112,7 @@ func setupEndpoint(req *Request, ctx *Ctx) *Response {
 // serves /.well-known/ itself.)
 func welcomePage(ctx *Ctx) *Response {
 	c := ctx.Config
-	var problems []EnvCheck
-	for _, x := range environmentChecks(ctx) {
-		if x.Level != "ok" {
-			problems = append(problems, x)
-		}
-	}
+	problems := checkProblems(environmentChecks(ctx))
 	cont := `<p><a href="` + h(c.Path("/pups/")) + `">Continue</a></p>`
 	homepage := cont
 	if summary := homepageSummary(c); summary != "" {
@@ -125,35 +130,66 @@ profile on your own domain. Each app asks you the first time, and you decide wha
 `+check+homepage, PageOpts{Nav: nav(c, "")})
 }
 
-// notSetUpPage is the authorization endpoint before the setup: how to set up the server, then log in again.
-func notSetUpPage(c *Config) *Response {
-	return page(c, t("title.notSetUp"), "<h1>"+h(t("title.notSetUp"))+"</h1>\n<p>"+t("notSetUp.intro", map[string]string{"host": "<strong>" + h(c.Host) + "</strong>"})+`</p>
-<ol>
-<li>`+t("notSetUp.setUp", map[string]string{"setup": h(c.Path("/pups/setup")), "secret": "the setup secret from <code>config.json</code>"})+`</li>
-<li>`+t("notSetUp.again")+`</li>
-</ol>`, PageOpts{Status: 503})
+// checkProblems are the checks that need attention.
+func checkProblems(checks []EnvCheck) (out []EnvCheck) {
+	for _, x := range checks {
+		if x.Level != "ok" {
+			out = append(out, x)
+		}
+	}
+	return
 }
 
-func secretForm(ctx *Ctx, errMsg string) *Response {
+// authorizeQueryRe: printable ASCII without spaces.
+var authorizeQueryRe = regexp.MustCompile(`^[\x21-\x7e]+$`)
+var clientIdParamRe = regexp.MustCompile(`(^|&)client_id=`)
+
+// authorizeQuery is the query of an app's authorization request, as the setup forms carry it; "" if it can't be one.
+func authorizeQuery(v *string) string {
+	if v == nil || len(*v) > LimitQuery || !authorizeQueryRe.MatchString(*v) || !clientIdParamRe.MatchString(*v) {
+		return ""
+	}
+	return *v
+}
+
+// authorizeField is the hidden field with the request (its query) of the app that started the setup.
+func authorizeField(authorize string) string {
+	if authorize == "" {
+		return ""
+	}
+	return `<input type="hidden" name="authorize" value="` + h(authorize) + "\">\n"
+}
+
+// secretForm is step 1. With authorize, the query of an app's authorization request, it is what the authorization
+// endpoint shows before the setup.
+func secretForm(ctx *Ctx, errMsg, authorize string) *Response {
 	c := ctx.Config
 	s := 200
 	if errMsg != "" {
 		s = 400
 	}
-	return page(c, "Set up", `<h1>Set up your Personal Upload Server</h1>
-<h2>Checks</h2>
-`+checksHtml(environmentChecks(ctx))+`
+	checks := environmentChecks(ctx)
+	title, intro := "Set up", "<h1>Set up your Personal Upload Server</h1>\n<h2>Checks</h2>\n"+checksHtml(checks)
+	if authorize != "" {
+		title = t("title.notSetUp")
+		intro = "<h1>" + h(title) + "</h1>\n<p>" + t("notSetUp.intro", map[string]string{"host": "<strong>" + h(c.Host) + "</strong>"}) + "</p>"
+		// Who comes from an app only sees what needs attention.
+		if problems := checkProblems(checks); len(problems) > 0 {
+			intro += "\n<h2>Please check</h2>\n" + checksHtml(problems)
+		}
+	}
+	return page(c, title, intro+`
 <h2>Setup secret</h2>
 <p>Enter the setup secret from <code>config.json</code>. It works only until the setup is complete.</p>
 `+alert(errMsg)+`
-<form method="post">
+<form method="post" action="`+h(c.Path("/pups/setup"))+`">
 <input type="hidden" name="step" value="secret">
-<label>Setup secret <input type="password" name="secret" autocomplete="off" required></label>
+`+authorizeField(authorize)+`<label>Setup secret <input type="password" name="secret" autocomplete="off" required data-setup-secret></label>
 <p><button type="submit">Continue</button></p>
 </form>`, PageOpts{Status: s})
 }
 
-func credentialForm(ctx *Ctx, token, errMsg string) *Response {
+func credentialForm(ctx *Ctx, token, errMsg, authorize string) *Response {
 	c := ctx.Config
 	s := 200
 	if errMsg != "" {
@@ -164,7 +200,7 @@ func credentialForm(ctx *Ctx, token, errMsg string) *Response {
 `+alert(errMsg)+`
 <form method="post">
 <input type="hidden" name="setup" value="`+h(token)+`">
-<input type="hidden" name="passkey_registration" value="">
+`+authorizeField(authorize)+`<input type="hidden" name="passkey_registration" value="">
 <fieldset>
 <legend>Passkey</legend>
 <p><button type="button" data-passkey-create>Register a passkey and finish</button></p>

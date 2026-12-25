@@ -172,15 +172,43 @@ test('authorization: gives identify-only grants no refresh token and no write ac
     eq($t->put('/appdata/app.example/a.json', $tok['access_token'], '{}')->status, 403);
 });
 
-test('authorization: needs an owner, and explains how to set up the server', function () {
+test('authorization: before the setup it starts the setup, and goes on with the app after it', function () {
     $t = new T(['base_path' => '/pups'], false);
     $c = $t->registerClient('app.example');
-    $res = $t->get(str_replace('/oauth/', '/pups/oauth/', T::authorizeUrl($c, 'identify', T::pkce()['challenge'])));
-    eq($res->status, 503);
+    eq($t->get('/pups/personal-storage.json')->json()['setup_required'] ?? null, true);
+    $url = str_replace('/oauth/', '/pups/oauth/', T::authorizeUrl($c, 'identify', T::pkce()['challenge']));
+    $query = explode('?', $url, 2)[1];
+    $carried = fn($res) => html_entity_decode(hidden($res->text, 'authorize'), ENT_QUOTES);
+    $post = fn(array $form) => $t->post('/pups/pups/setup', $form + ['authorize' => $query]);
+    $res = $t->get($url);
+    eq($res->status, 200);
     contains($res->text, '<h1>Set up your server first</h1>');
     contains($res->text, 'log in with <strong>alice.pups.test</strong>');
-    contains($res->text, '<a href="/pups/pups/setup">Set it up now</a>. You need the setup secret from <code>config.php</code>');
-    contains($res->text, 'go back to the app and log in again');
+    contains($res->text, '<form method="post" action="/pups/pups/setup">');
+    eq($carried($res), $query);
+    // Errors keep the app's request.
+    $res = $post(['step' => 'secret', 'secret' => 'wrong']);
+    eq([$res->status, $carried($res)], [400, $query]);
+    eq($carried($post(['setup' => 'expired'])), $query);
+    $res = $post(['step' => 'secret', 'secret' => SETUP_SECRET]);
+    eq($carried($res), $query);
+    $token = hidden($res->text, 'setup');
+    eq($carried($post(['setup' => $token])), $query);
+    $res = $post(['setup' => $token, 'new_password' => PASSWORD, 'new_password2' => PASSWORD]);
+    eq([$res->status, $res->header('location')], [303, $url]);
+    // The setup alone grants nothing: the app's consent screen follows.
+    contains($t->get($url)->text, 'name="decision" value="approve"');
+    ok(!isset($t->get('/pups/personal-storage.json')->json()['setup_required']), 'no setup_required after the setup');
+});
+
+test('authorization: before the setup, what is no authorization request is not carried', function () {
+    $t = new T([], false);
+    foreach (['', '?', '?foo=1', '?client_id=' . str_repeat('x', 8192)] as $q) {
+        $res = $t->get("/oauth/authorize$q");
+        eq($res->status, 200);
+        notContains($res->text, 'name="authorize"');
+    }
+    eq((new T(['setup_secret' => 'short'], false))->get('/oauth/authorize?client_id=x')->status, 503, 'secret too short');
 });
 
 test('refresh: rotates, and reuse of a replaced token revokes the grant', function () {

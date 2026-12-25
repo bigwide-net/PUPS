@@ -36,6 +36,8 @@ These steps work on any host with PHP and `.htaccess`, such as Namecheap, Hostin
 6. **Open `https://me.example.com/pups/setup`.**
    - The page runs its checks: PHP version, HTTPS, the data folder, whether the `Authorization` header and the `PUT` and `DELETE` methods reach PHP, and whether discovery works. Fix what it reports as a problem.
    - Then enter the setup secret, and register a passkey or choose a password, or both. Setup works once; after that the page is gone.
+   - `https://me.example.com/pups/setup#<setup secret>` fills in the secret for you. Treat that link like the secret itself.
+   - Unless PUPS runs in a folder of a website, you can also start in an app that supports PUPS: enter your domain there, and signing in leads you through the setup first.
 7. **The welcome page** checks in your browser that apps can find the server (`https://me.example.com/.well-known/host-meta.json` must link to `https://me.example.com/personal-storage.json`), shows any problem the server's checks found, and asks whether your domain should get a homepage (webpup). One click installs it; you can change or remove it later.
 
 That's it. In an app that supports PUPS, enter `me.example.com`.
@@ -121,7 +123,7 @@ The default host name is `alice-php.pups.test`, so that it doesn't collide with 
 | `/` | Your homepage: webpup, or an `index.html` of your own in the domain's folder. Without one, it forwards to `/pups/`. |
 | `/pups/` | Start page of the owner pages. |
 | `/pups/homepage` | **Homepage.** Install webpup, choose its theme, whether visitors see the theme browser and the “Running on PUPS” badge, or remove it. |
-| `/pups/setup` | First-run setup with the setup secret: checks, then a passkey and/or a password. Gone after setup. |
+| `/pups/setup` | First-run setup with the setup secret (`#<secret>` fills it in): checks, then a passkey and/or a password. Gone after setup. `/oauth/authorize` starts it too, and then goes on with the app's request. |
 | `/pups/apps` | **Your apps.** Every grant: the app's domain, its self-declared name, the permissions, when it was approved and last used. **Remove** ends an app's access at once; **Remove and delete its files** also deletes its `/appdata/<app>/` folder. For apps with `identity-tokens`, the sites where they acted as you in the last 30 days. Also lists the links and properties in `host-meta.json`, each removable. With mentions on, it shows how many are in your inbox. The key that signs identity tokens, with a button that replaces it. |
 | `/pups/feed-settings` | **Feeds.** The kept feeds with who can read them (the members of restricted feeds) and their WebSub subscribers, and real-time updates (WebSub): on or off, how many subscriptions, and the trusted feed readers. |
 | `/pups/comment-settings` | **Comments**, with comments on. How many comments wait in your inbox, and the settings of auto-moderation. |

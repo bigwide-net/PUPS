@@ -9,6 +9,7 @@
 //   (e.g. Reload, which needs no confirmation with a session) submit without asking.
 // - A button with `data-passkey-create` registers a new passkey (setup and sign-in pages);
 //   in a form with `[data-confirm]` it first confirms as above.
+// - A setup link (/pups/setup#<secret>) fills in the field with `data-setup-secret`.
 // - The page session (RFC-6 "Deployment modes"): forms with `data-session` (the management
 //   pages) are sent with fetch and the header PUPS-Session, the session or `new`. After a
 //   confirmation, or with a valid session, the server answers with a renewed session in the
@@ -296,6 +297,22 @@
       showError(form, passkeyError(err, 'The passkey could not be registered.'))
     }
   })
+
+  // A setup link, /pups/setup#<secret>, fills in the secret. Browsers never send the part after #; it also leaves the
+  // address bar at once.
+  const setupLink = () => {
+    const field = document.querySelector('input[data-setup-secret]')
+    const secret = location.hash.slice(1)
+    if (!field || !secret) return
+    try {
+      field.value = decodeURIComponent(secret)
+    } catch {
+      field.value = secret
+    }
+    history.replaceState(null, '', location.pathname + location.search)
+  }
+  document.addEventListener('DOMContentLoaded', setupLink)
+  addEventListener('hashchange', setupLink)
 
   // The welcome page checks discovery (RFC-6) as an app would: host-meta.json on the owner's domain must link the
   // configuration document, and that must load.

@@ -53,7 +53,7 @@ func scopesSupported(c *Config) []any {
 }
 
 // configDocument is the PUPS configuration document (RFC-6 "Configuration document").
-func configDocument(c *Config) obj {
+func configDocument(c *Config, hasOwner bool) obj {
 	// Private paths have nothing but `path`.
 	paths := []any{}
 	for _, e := range c.WellKnown {
@@ -89,6 +89,10 @@ func configDocument(c *Config) obj {
 	// (identityLink()); this field is for apps built for earlier versions, which look for it here.
 	if c.IdentityTokens {
 		doc["jwks_uri"] = c.Base + JWKS_PATH
+	}
+	// No owner yet: apps say so, and their authorization request starts the setup.
+	if !hasOwner {
+		doc["setup_required"] = true
 	}
 	// Feeds can be restricted to a list of domains (RFC-18).
 	if restrictsFeeds(c) {

@@ -38,7 +38,7 @@ Always pass `-c wrangler.local.jsonc` to Wrangler. When an update changes `wrang
 Then:
 
 1. **Attach your domain** to the Worker as a custom domain (Compute → Workers & Pages → your Worker → Domains → Custom Domains and Routes). Your DNS has to be on Cloudflare. If your domain already serves a website, attach the Worker to routes instead (`tim.example.com/.well-known/*`, `/files/*`, `/oauth/*`, `/pups/*`, `/personal-storage.json`, and `/feed.json` and `/feed/*` unless you leave them out, see [Well-known paths](#well-known-paths)), or set `ORIGIN_FALLBACK` to `true` so unknown paths go through to your origin.
-2. **Open `https://<your domain>/pups/setup`**, enter the bootstrap secret, and register a passkey (preferred) or a password. Setup works once; after that the page returns 404.
+2. **Open `https://<your domain>/pups/setup`**, enter the bootstrap secret, and register a passkey (preferred) or a password. Setup works once; after that the page returns 404. `/pups/setup#<bootstrap secret>` fills in the secret; treat that link like the secret itself. Or enter your domain in an app that supports PUPS: signing in leads you through the setup first.
 3. **The welcome page** checks in your browser that apps can find the server (`/.well-known/host-meta.json` on your domain must link to `/personal-storage.json`), and asks whether your domain should get a homepage ([webpup](#homepage)). One click installs it; you can change or remove it later.
 4. **Manage apps** at `/pups/apps` and change your password at `/pups/password`.
 
@@ -64,7 +64,7 @@ Don't move a Worker that is set up to another domain by changing `OWNER_HOST`: p
 | Page | What it does |
 | --- | --- |
 | `/pups/` | The start page: links to the other pages, and what your homepage is. `/` forwards here while your domain has no homepage. |
-| `/pups/setup` | First-run setup with the bootstrap secret: register a passkey and/or a password. Gone after setup. |
+| `/pups/setup` | First-run setup with the bootstrap secret: register a passkey and/or a password. Gone after setup. `/oauth/authorize` starts it too, and then goes on with the app's request. |
 | `/pups/apps` | The apps that can write to your domain, with their permissions and last use. **Remove** ends an app's access at once; **Remove and delete its files** also deletes its `/appdata/<app>/` folder. Also lists the links and properties in `host-meta.json`, each removable, and how many mentions are in your inbox. |
 | `/pups/homepage` | Install webpup as the homepage of your domain, choose its theme, the theme browser and the “Running on PUPS” badge, or remove it (see [Homepage](#homepage)). |
 | `/pups/feed-settings` | *Feeds*: the kept feeds with who can read them (the members of restricted feeds) and their WebSub subscribers, and real-time updates (WebSub) on or off, how many subscriptions, and the trusted feed readers (see [Feeds](#feeds)). |

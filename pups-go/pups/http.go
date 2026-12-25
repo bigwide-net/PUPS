@@ -99,6 +99,8 @@ const (
 	LimitPassword = 1024
 	// LimitSigned: signed form fields and passkey responses.
 	LimitSigned = 16384
+	// LimitQuery: the query of an authorization request, while the setup forms carry it.
+	LimitQuery = 8192
 	// LimitHeader: request headers we read: Authorization, If-Match, If-None-Match, Content-Type, Range.
 	LimitHeader = 1024
 	// LimitRawPath: a request path or the POST fallback's path parameter, before percent-decoding.
