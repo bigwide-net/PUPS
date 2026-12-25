@@ -16,6 +16,8 @@ in the visitor's browser, without any server code:
   most frequent, which opens the list of all reactions given, by count;
 - **share counts** ([RFC-17](https://github.com/bigwide-net/RFCs/blob/main/RFC-17-Sharing-and-Linking.md#share-counts)
   `_shares`) on posts: a chip with a share icon and the count, after the reactions, also capped counts like `100+`;
+- **card feeds** ([RFC-14](https://github.com/bigwide-net/RFCs/blob/main/RFC-14-Card-Feeds.md) `_cards`): each post shows
+  its photos, videos and audio clips as a gallery to swipe through (see [Card feeds](#card-feeds));
 - one tab per further feed registered in `host-meta.json` (`/feed/<name>.json`), named by the link's
   `titles` (in the site's language, else `default`), else by the feed's own title;
 - **Following**, **About** and **Contact** from the [SocialSpec](https://socialspec.org) files; on Following, each
@@ -33,7 +35,7 @@ in the visitor's browser, without any server code:
 | File | |
 | --- | --- |
 | `index.html` | The page. Loads the three files below by absolute path, so webpup must be at the domain root. |
-| `webpups.js` | The script (about 100 KB). |
+| `webpups.js` | The script (about 150 KB). |
 | `webpup.css` | The default look, light and dark. |
 | `theme.css` | Empty. Replace it with a theme (see `themes/`) or your own CSS. |
 | `pups-badge.png` | The "Running on PUPS" badge, shown with `"pups-badge": true` (see below). |
@@ -117,6 +119,22 @@ keep it). The answer is kept in the browser's localStorage for 7 days.
 - Links to pages of the site don't reload the page: webpup changes the URL with `pushState` and
   renders the new page (Back and Forward work, and restore the scroll position).
 
+## Card feeds
+
+A feed with `"_cards": { "layout": "cards" }` ([RFC-14](https://github.com/bigwide-net/RFCs/blob/main/RFC-14-Card-Feeds.md))
+is shown as cards, like in Downread, as a list; there is no full-screen mode and no grid. All other feeds, also those
+with `"layout": "list"`, are shown as regular posts.
+
+- **Gallery.** One photo, video or audio clip at a time: swipe left and right, or use the arrows (with a mouse) or the
+  arrow keys. Dots show the position, for more than ten media a counter. Of each medium, webpup picks the version whose
+  shape and size fit the column.
+- **Playing.** The gallery mostly in view plays its video, muted and with captions; a tap pauses, a button switches the
+  sound on. After a video or audio clip, the next medium follows. Audio clips wait for a tap while the sound is off.
+  With reduced motion or data saving, nothing starts by itself.
+- **HLS** streams play in browsers that support them without a library, such as Safari. Others play the next version
+  that they can (an MP4 file), else the sound-only version, else they show the thumbnail and a note. So add an MP4 version.
+- **Text.** The title in bold, then the body, reduced to RFC-5's formatting. The `multimedia` fallback HTML is removed.
+
 ## Keyboard
 
 In a feed, **j** or **n** goes to the next post and **k** or **p** to the previous one: the post is
@@ -130,7 +148,9 @@ All from the site's own origin, in parallel:
 - `/.well-known/host-meta.json`: the feeds (links with `rel` `https://bigwide.net/ns/feed` to
   `/feed/<name>.json` on this site; others, like feeds on other domains or RSS feeds, are ignored,
   and so are feeds that visitors can't read: links with the [RFC-10](https://github.com/bigwide-net/RFCs/blob/main/RFC-10-Identity-Tokens.md#announcing-a-feed)
-  property `https://bigwide.net/ns/access` set to `restricted`, `personal` or an unknown value)
+  property `https://bigwide.net/ns/access` set to `restricted`, `personal` or an unknown value, and feeds
+  whose file has an `_access` ([RFC-18](https://github.com/bigwide-net/RFCs/blob/main/RFC-18-Restricted-Feeds.md))
+  other than `public`, even if the server gives it to everybody)
   and the [site properties](https://github.com/bigwide-net/RFCs/blob/main/RFC-6-Personal-Upload-Server.md#site-properties):
 
   | Property | Used for |
@@ -159,7 +179,7 @@ All from the site's own origin, in parallel:
   [bonBon](https://github.com/scripting/bonBon) gives webpup the Markdown. After a `406`, webpup asks
   again with `Accept: */*`, as bonBon does. An answer of type `text/html` is not used (e.g. a server
   that answers unknown paths with `index.html`); anything else is read as Markdown.
-- `/feed.json`, registered or not, and the registered named feeds. Archives
+- `/feed.json`, registered or not (unless it is restricted, see above), and the registered named feeds. Archives
   ([RFC-13](https://github.com/bigwide-net/RFCs/blob/main/RFC-13-JSON-Feed-Archives.md):
   `_archive.archive_url`, and `archive_template` if given) are loaded when an archive page is opened.
   Feeds without `archive_url` have no archive pages. Feeds of earlier drafts, with `archive_url` and
@@ -310,6 +330,8 @@ TypeScript in `src/`, bundled with esbuild:
 - `data.ts`: loading `host-meta.json`, the SocialSpec files, the feeds and archives, the config.
 - `jsonfeed.ts`: JSON Feed items (with `_source`, `_image`) as posts of postviewer.
 - `view.ts`: header, tabs, About/Following/Contact; `posts.ts`: the feed and archive pages.
+- `gallery.ts`: the gallery of a card feed's post; `media.ts`: its media and their versions;
+  `cardtext.ts`: its text.
 - `comments.ts`: the comments of a post and the replies to them, from their comment feeds.
 - `follow.ts`: the follow dialog's markup and the Follow button.
 - `themes.ts`: the theme color, and the theme selector.

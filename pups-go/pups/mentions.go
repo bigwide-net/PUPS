@@ -969,6 +969,22 @@ func processComment(ctx *Ctx, job *QueueEntry) {
 		fail("in-reply-to-mismatch", "The comment's inReplyTo is not the post it was submitted to.")
 		return
 	}
+	// Only those who may read a restricted feed may answer in it (RFC-18); checked after the source, so that an answer
+	// never tells who is a member.
+	own := isOwnerUrl(ctx, source) && isOwnerUrl(ctx, found.Feed.URL)
+	if !own && refusesReader(ctx, ref, urlHost(found.Feed.URL)) {
+		fail("restricted", "Only the members of this feed can comment here.")
+		return
+	}
+	// What the owner writes in a restricted feed never gets into another one.
+	if own {
+		if secret := restrictedUrl(source, ctx); secret != nil {
+			if to := restrictedUrl(ref, ctx); to == nil || to.Path != secret.Path {
+				fail("fetch-failed", "The author feed is restricted.")
+				return
+			}
+		}
+	}
 	if len(reactions) > 0 {
 		if kind := submissionKind(post); kind.Kind != "comment" {
 			processReaction(ctx, job, reactions, post, found.Feed, kind.Text, existing != nil, fail)

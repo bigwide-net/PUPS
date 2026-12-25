@@ -14,6 +14,8 @@ final class Ctx
     public $llm;
     /** @var callable(string, array, string): array POST of the mentions the server sends (sender.php): url, headers, body → ['status', 'body'] */
     public $send;
+    /** @var callable(string): array GET for the keys of other domains (identitycheck.php): ['status', 'headers', 'body'] */
+    public $identityHttp;
     /** Set when a webmention was queued: run() works through the queue after the response. */
     public bool $workPending = false;
     /** @var callable(array): array the pings of the WebSub hub (websub.php): [['url', 'headers'], …] → statuses */
@@ -28,7 +30,7 @@ final class Ctx
     /**
      * @param ?callable $fetch replaces the HTTPS fetch of client metadata documents (tests)
      * @param ?callable $clock milliseconds since the epoch (tests move it forward)
-     * @param ?callable $http replaces the fetch of webmention sources and targets (tests)
+     * @param ?callable $http replaces the fetch of webmention sources and targets, and of identity keys (tests)
      */
     public function __construct(public Config $config, ?callable $fetch = null, ?callable $clock = null, ?callable $http = null)
     {
@@ -37,6 +39,7 @@ final class Ctx
         $this->files = new FileStore("$config->dataDir/files");
         $this->clients = new ClientLoader($config, $this->state, $fetch);
         $this->http = $http ?? httpFetch($config);
+        $this->identityHttp = $http ?? identityHttp($config);
         $this->llm = moderationHttp($config);
         $this->send = mentionHttp($config);
         $this->ping = websubPinger($config);

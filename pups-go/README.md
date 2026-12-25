@@ -4,7 +4,7 @@ A **Personal Upload Server** ([RFC-6](https://github.com/bigwide-net/RFCs/blob/m
 
 > **Experimental:** PUPS is at an experimental stage. Expect backward-incompatible changes to the protocol, the configuration and the stored data between versions.
 
-It does everything pups-php does: discovery, OAuth 2.1 with PKCE and Client ID Metadata Documents, the upload API, `host-meta.json` editing, identity tokens (RFC-10), kept feeds with archives and a WebSub hub, the built-in receiver of mentions and comments with your private inbox, and the owner pages, including the homepage ([webpup](../webpup)). See the [pups-php README](../pups-php/README.md) for how these work. This README covers only what differs.
+It does everything pups-php does: discovery, OAuth 2.1 with PKCE and Client ID Metadata Documents, the upload API, `host-meta.json` editing, identity tokens (RFC-10), kept feeds with archives and a WebSub hub, feeds restricted to a list of domains ([RFC-18](https://github.com/bigwide-net/RFCs/blob/main/RFC-18-Restricted-Feeds.md)), the built-in receiver of mentions and comments with your private inbox, and the owner pages, including the homepage ([webpup](../webpup)). See the [pups-php README](../pups-php/README.md) for how these work. This README covers only what differs.
 
 ## Build
 

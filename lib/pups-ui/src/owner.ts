@@ -329,7 +329,7 @@ export function websubSection(o: WebSubView): string {
   return `<section aria-labelledby="websub-heading">
 <h2 id="websub-heading">Real-time updates (WebSub)</h2>
 <p>Feed readers usually check your feeds every hour or so. With WebSub, they can subscribe to your feeds instead: this server tells them
-as soon as an app has posted, and they fetch the feed right away. Only your feeds take part, not their archives or comment feeds.</p>
+as soon as an app has posted, and they fetch the feed right away. Only your feeds take part, not their archives or comment feeds, and no feed that only some can read.</p>
 <p>${count} now${o.total ? `, ${o.trusted.toLocaleString('en-US')} of them from trusted feed readers` : ''}.</p>
 <label><input type="checkbox" name="websub_enabled" value="1"${o.enabled ? ' checked' : ''}> Tell subscribed feed readers about new posts</label>
 <label>At most this many subscriptions
@@ -342,19 +342,24 @@ The domain can't be faked: a subscription only counts once the feed reader has c
 </section>`
 }
 
-/** A kept feed on the feeds page: its public URL, and its WebSub subscriptions that haven't expired. */
+/** A kept feed on the feeds page: its public URL, the domains that may read it if it is restricted (RFC-18), and its WebSub subscriptions that haven't expired. */
 export interface FeedView {
   url: string
+  readers?: string[]
   subscribers: number
 }
 
-/** The list of the kept feeds; the same as pups-php's feedsSection(). */
+/** Who can read a feed: everyone, or the owner and the members. */
+const readersCell = (readers?: string[]) => !readers ? 'Everyone' : !readers.length ? 'Only you'
+  : `Only you and:<ul>${[...new Set(readers)].map(d => `<li><a href="https://${h(d)}/">${h(d)}</a></li>`).join('')}</ul>`
+
+/** The list of the kept feeds, with their members; the same as pups-php's feedsSection(). */
 export function feedsSection(feeds: FeedView[]): string {
-  const rows = feeds.map(f => `<tr><td><a href="${h(f.url)}"><code>${h(f.url)}</code></a></td><td>${f.subscribers.toLocaleString('en-US')}</td></tr>`)
+  const rows = feeds.map(f => `<tr><td><a href="${h(f.url)}"><code>${h(f.url)}</code></a></td><td>${readersCell(f.readers)}</td><td>${f.subscribers.toLocaleString('en-US')}</td></tr>`)
   return `<section aria-labelledby="feeds-heading">
 <h2 id="feeds-heading">Your feeds</h2>
 ${feeds.length ? `<table>
-<thead><tr><th scope="col">Feed</th><th scope="col">WebSub subscribers</th></tr></thead>
+<thead><tr><th scope="col">Feed</th><th scope="col">Who can read it</th><th scope="col">WebSub subscribers</th></tr></thead>
 <tbody>
 ${rows.join('\n')}
 </tbody>

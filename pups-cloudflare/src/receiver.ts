@@ -1,9 +1,8 @@
 import { commentFeeds, shareCounter } from 'pups-feeds'
 import { INBOX_PATH, inboxKey, isOwnEndpoint, type Job, processQueue, type Receiver, type Status } from 'pups-inbox'
 import { MENTION_SENDERS_PATH, parseSenders } from 'pups-ui'
-import { keyOf } from './files'
 import { serverFeedOptions } from './feeds'
-import { isPrivate, parsePath, pathFromPublicUrl } from './paths'
+import { keyOf, isPrivate, parsePath, pathFromPublicUrl } from './paths'
 import { type Env, type Settings, store } from './settings'
 
 /**

@@ -125,7 +125,8 @@ describe('texts', () => {
 describe('feeds page', () => {
   const site = { ownerHost: 'tim.example', ownerOrigin: 'https://tim.example', subdomainMode: false }
   const websub = { enabled: true, max: 1000, domains: 'feedly.com\n<b>.example', total: 3, trusted: 1, maxLimit: 10000, maxPerHost: 5 }
-  const feeds = [{ url: 'https://tim.example/feed.json', subscribers: 1200 }, { url: 'https://tim.example/feed/a&b.json', subscribers: 0 }]
+  const feeds = [{ url: 'https://tim.example/feed.json', subscribers: 1200 }, { url: 'https://tim.example/feed/a&b.json', readers: ['alice.example.com', 'bob.example.net', 'alice.example.com'], subscribers: 0 },
+    { url: 'https://tim.example/feed/diary.json', readers: [], subscribers: 0 }]
 
   it('shows the WebSub settings and the subscriptions, escaped', async () => {
     const html = await feedsPage(site, { feeds, websub, confirm: { hasPassword: true } }).text()
@@ -144,8 +145,11 @@ describe('feeds page', () => {
 
   it('lists the kept feeds with their subscribers', async () => {
     const html = await feedsPage(site, { feeds, websub, confirm: { hasPassword: true } }).text()
-    expect(html).toContain('<tr><td><a href="https://tim.example/feed.json"><code>https://tim.example/feed.json</code></a></td><td>1,200</td></tr>')
+    expect(html).toContain('<tr><td><a href="https://tim.example/feed.json"><code>https://tim.example/feed.json</code></a></td><td>Everyone</td><td>1,200</td></tr>')
     expect(html).toContain('<a href="https://tim.example/feed/a&amp;b.json">')
+    // The members of restricted feeds (RFC-18).
+    expect(html).toContain('<td>Only you and:<ul><li><a href="https://alice.example.com/">alice.example.com</a></li><li><a href="https://bob.example.net/">bob.example.net</a></li></ul></td>')
+    expect(html).toContain('/feed/diary.json</code></a></td><td>Only you</td>')
     expect(html.indexOf('Your feeds')).toBeLessThan(html.indexOf('<form'))
   })
 

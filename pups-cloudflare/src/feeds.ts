@@ -1,14 +1,15 @@
 import {
-  archiveOwner, type CommentFeedOptions, type Committed, FeedError, type FeedHost, isFeedPath, isKeptText, keptFileOwner, postItem, putKeptFeed,
-  readItem,
+  type AccessSync, archiveOwner, type CommentFeedOptions, type Committed, FeedError, feedFiles, type FeedHost, isFeedPath, isKeptText, keptFileOwner, postItem, putKeptFeed,
+  readItem, syncAccess,
 } from 'pups-feeds'
 import { commentUrl, mentionUrl } from 'pups-inbox'
 import { POST_URL_TEMPLATE_PROP } from 'pups-ui'
-import { authenticate, keyOf, requirePath, requireScope } from './files'
+import { announceAccess, restrictedFeed } from './access'
+import { authenticate, listFiles, requirePath, requireScope } from './files'
 import { fileType, servedType } from 'pups-core'
 import { readHostMeta } from './hostmeta'
 import { HttpError, json, readLimited } from './http'
-import { pathFromPublicUrl, publicUrl } from './paths'
+import { keyOf, pathFromPublicUrl, publicUrl } from './paths'
 import { type Env, type Settings, store } from './settings'
 import type { Grant } from './store'
 import { feedHostWithHub, websubChanged } from './websub'
@@ -69,8 +70,9 @@ export async function withFeedLock<T>(env: Env, feedPath: string, fn: () => Prom
 /** Refuses writes of a kept feed's archives and comment feeds (RFC-7 "Only the server writes archives", "Publishing comments"). */
 export async function refuseKeptFileWrite(path: string, s: Settings, env: Env) {
   const owner = keptFileOwner(path, s.wellKnown)
-  if (owner && isKeptText(await feedHost(s, env).read(owner)))
-    throw new HttpError(403, 'forbidden', `This server writes the archives and comment feeds of ${owner} (RFC-7). Change its items with PUT or POST of ${owner}.`)
+  const feed = await restrictedFeed(path, s, env)
+  if (feed && feed.feedPath != path || owner && isKeptText(await feedHost(s, env).read(owner)))
+    throw new HttpError(403, 'forbidden', `This server writes the archives and comment feeds of ${owner ?? feed!.feedPath} (RFC-7). Change its items with PUT or POST of ${owner ?? feed!.feedPath}.`)
 }
 
 /**
@@ -83,6 +85,16 @@ export async function writeCommitted(c: Committed, grant: Grant | undefined, s: 
   const sizes = await Promise.all(encoded.map(async f => (await env.FILES.head(keyOf(f.path)))?.size ?? 0))
   const growth = encoded.reduce((sum, f, i) => sum + f.bytes.byteLength - sizes[i]!, 0)
   if (!await db.reserveStorage(growth, s.maxStorageBytes)) throw new HttpError(507, 'insufficient_storage', 'The storage quota is reached')
+  // Stored before the feed file changes, so that an interrupted request is made up for.
+  const path = c.files.at(-1)!.path
+  const waiting = await db.setting(`access-sync${path}`) as AccessSync | undefined
+  // One that goes the same way continues: the newest archive is marked last, so c.sync stays true until then.
+  const job = waiting?.restricted == c.restricted ? waiting : c.sync || waiting ? { restricted: c.restricted, after: '' } : undefined
+  if (job != waiting) await db.setSetting(`access-sync${path}`, job)
+  // The quota doesn't count this version: the last one replaces it at once.
+  if (c.guard) await env.FILES.put(keyOf(c.files.at(-1)!.path), c.guard, {
+    httpMetadata: { contentType: servedType(fileType(c.files.at(-1)!.path)!) }, customMetadata: { ...grant && { grant: grant.id, client: grant.clientId }, kept: 'true' },
+  })
   let etag = ''
   for (const f of encoded) {
     const obj = await env.FILES.put(keyOf(f.path), f.bytes, {
@@ -91,13 +103,35 @@ export async function writeCommitted(c: Committed, grant: Grant | undefined, s: 
     })
     etag = obj.httpEtag
   }
-  for (const path of c.deletes) {
-    const old = await env.FILES.head(keyOf(path))
+  for (const p of c.deletes) {
+    const old = await env.FILES.head(keyOf(p))
     if (!old) continue
-    await env.FILES.delete(keyOf(path))
+    await env.FILES.delete(keyOf(p))
     await db.reserveStorage(-old.size, 0)
   }
+  if (job) await syncMarks(path, job, s, env)
   return etag
+}
+
+/** Archives and comment feeds marked per request after a feed was restricted or opened, within the time that the feed's lock is held. */
+const SYNC_BATCH = 200
+
+/**
+ * After a write of a kept feed, under its lock: lets the marks of its archives and comment feeds follow, if it was
+ * restricted or opened (RFC-18). What is left after SYNC_BATCH files, or after an error, waits for the next writes of
+ * the feed: it is stored already, and the marks matter only if the feed file is lost.
+ */
+async function syncMarks(path: string, job: AccessSync, s: Settings, env: Env) {
+  const db = store(env)
+  try {
+    const left = await syncAccess(job, await feedFiles(path, listFiles(env)), SYNC_BATCH, feedHost(s, env).read, async (p, text, old) => {
+      await db.reserveStorage(text.length - old.length, 0)
+      await env.FILES.put(keyOf(p), text, { httpMetadata: { contentType: servedType(fileType(p)!) }, customMetadata: { kept: 'true' } })
+    })
+    await db.setSetting(`access-sync${path}`, left)
+  } catch (e) {
+    console.error('access.sync_failed', path, e)
+  }
 }
 
 /** Is `body` a feed file with the marker, written to a feed path? Then the server keeps it instead of storing it. */
@@ -121,7 +155,8 @@ export async function putKept(path: string, rawPath: string, text: string, exist
   const host = await feedHostWithHub(s, env)
   const c = await feedErrors(async () => putKeptFeed(host, path, text, exists ? await host.read(path) : undefined))
   const etag = await writeCommitted(c, grant, s, env)
-  await websubChanged(path, s, env)
+  if (!c.restricted) await websubChanged(path, s, env)
+  await announceAccess(path, c.restricted, s, env)
   const url = s.storageBase + rawPath.slice(1)
   return new Response(c.text, {
     status: exists ? 200 : 201,
@@ -150,7 +185,7 @@ export async function postItemEndpoint(req: Request, rawPath: string, s: Setting
     const r = await feedErrors(async () => postItem(host, path, item, await host.read(path)))
     if (r.committed) {
       await writeCommitted(r.committed, grant, s, env)
-      await websubChanged(path, s, env)
+      if (!r.committed.restricted) await websubChanged(path, s, env)
     }
     console.log(r.event, JSON.stringify({ client: grant.clientId, path, id: r.id }))
     return json(r.body, r.status, r.headers)

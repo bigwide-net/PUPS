@@ -1,5 +1,6 @@
 // A feed's page: its newest posts (the feed file) or one of its archives (RFC-13), each post a card
-// of postviewer, with Older/Newer links between the archive pages.
+// of postviewer, with Older/Newer links between the archive pages. The posts of a card feed (RFC-14) show
+// their media as a gallery to swipe through (gallery.ts), and below it their text, reduced to a caption.
 import type { EmbedConsentApi } from '@lib/postviewer/src/embed-consent';
 import { addHtml, newHtml } from '@lib/postviewer/src/dom';
 import { loadExternalScripts } from '@lib/postviewer/src/external-scripts';
@@ -9,9 +10,12 @@ import { parseReactions, reactionPolicy } from '@lib/postviewer/src/reactions';
 import type { EmbedService } from '@lib/postviewer/src/types';
 import { icon } from '@lib/socialspec/src/icons';
 import type { ContactEntry } from '@lib/socialspec/src/vcard';
+import { cardText, titleIntoBody } from './cardtext';
 import { postComments } from './comments';
 import { findItem, loadArchive, type Config, type Site, type SiteFeed } from './data';
+import { createGallery } from './gallery';
 import { attachmentDetails, embedScripts, fileName, itemAttachments, itemComments, itemId, itemIndex, itemTags, toPost, type JsonFeed, type JsonFeedItem } from './jsonfeed';
+import { cardsOf, isMedia, mediaOf } from './media';
 import { reactionsView } from './reactions';
 import { sharesView } from './shares';
 import { href, isSitePath, type Route } from './router';
@@ -96,9 +100,10 @@ function replyHref(email: ContactEntry, title: string | undefined, url: string):
 const downloadLink = (url: string, text: string) => newHtml('a', {href: url, download: '', target: '_blank', rel: 'noopener'}, text);
 
 /** Under the player: the enclosure's duration, format and size, and a download link. Then the
- *  other attachments (not the played file nor the lead image) as download links. */
-function addAttachments(parts: HTMLElement[], item: JsonFeedItem, imageUrl: string | undefined): void {
-    const all = itemAttachments(item);
+ *  other attachments (not the played file nor the lead image) as download links. A card's gallery
+ *  shows all its media, so only other files are listed. */
+function addAttachments(parts: HTMLElement[], item: JsonFeedItem, imageUrl: string | undefined, isCard: boolean): void {
+    const all = itemAttachments(item).filter(a => !isCard || !isMedia(a));
     const player = parts.findIndex(p => p.classList.contains('postMedia'));
     const played = player >= 0 ? all.find(a => a.url == parts[player].querySelector('audio, video')?.getAttribute('src')) : undefined;
     if (played)
@@ -125,8 +130,16 @@ const offeredReactions = (feed: SiteFeed) => reactionPolicy(feed.json._submissio
 function postCard(item: JsonFeedItem, feed: SiteFeed, page: Route, ctx: PostContext): HTMLElement {
     const post = toPost(item, ctx.site.origin + '/');
     const id = itemId(item);
-    const parts = createPostParts(post, {feedName: feedTitle(feed), feedHref: href(feedRoute(feed)), consent: ctx.consent});
-    addAttachments(parts, item, post.imageUrl);
+    // The hint is in the feed file only; it applies to the archives too.
+    const cards = cardsOf(feed.json);
+    const media = cards ? mediaOf(item, ctx.site.origin + '/') : [];
+    if (cards)
+        post.description = cardText(post.description ?? '', !!media.length);
+    const parts = createPostParts(post, {feedName: feedTitle(feed), feedHref: href(feedRoute(feed)), consent: ctx.consent,
+        ...media.length && {mediaPlayer: () => createGallery(media, cards!.orientation)}});
+    if (cards)
+        titleIntoBody(parts);
+    addAttachments(parts, item, post.imageUrl, !!cards);
     const tags = itemTags(item);
     if (tags.length)
         parts.push(newHtml('ul', {class: 'wp-tags', 'aria-label': 'Tags'}, tags.map(t => newHtml('li', {}, t))));
@@ -159,7 +172,7 @@ function postCard(item: JsonFeedItem, feed: SiteFeed, page: Route, ctx: PostCont
     if (comments)
         parts.push(comments.section);
 
-    const card = newHtml('article', {class: 'postCard', id}, parts);
+    const card = newHtml('article', {class: cards ? 'postCard wp-card' : 'postCard', id}, parts);
     markImageBlocks(card);
     if (ctx.site.config.embeds == 'off')
         stripEmbeds(card);

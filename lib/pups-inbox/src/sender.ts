@@ -58,6 +58,8 @@ export interface CommentChange {
  */
 export async function queueMentions(r: Receiver, changes: CommentChange[]) {
   for (const { address, before, after, answered } of changes) {
+    // Those mentioned couldn't read a comment in a restricted feed, and would learn who writes there (RFC-18).
+    if (await r.commentFeeds?.restricted(address)) continue
     const all = new Map([...before ? notified(r, before, answered) : [], ...after ? notified(r, after, answered) : []].map(([host, target]) => [`${host} ${target}`, { host, target }]))
     for (const { host, target } of all.values()) {
       const key = SEND_PREFIX + await refId('send', address, target)

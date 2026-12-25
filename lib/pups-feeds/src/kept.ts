@@ -18,8 +18,8 @@
  */
 
 import { isSingleLine, itemProblem } from './chars'
-import { reactionsPath, setReactions } from './reactions'
-import { type ShareCount, sharesPath, setShares } from './shares'
+import { REACTIONS_DIR, reactionsPath, setReactions } from './reactions'
+import { type ShareCount, SHARES_DIR, sharesPath, setShares } from './shares'
 
 export const FEED_REL = 'https://bigwide.net/ns/feed'
 export const FEED_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-7-Feed-Publishing-with-PUPS.md'
@@ -41,6 +41,7 @@ const MANAGED_FIELDS = ['version', 'home_page_url', 'feed_url', 'user_comment', 
 /** Names in `/feed/` that belong to the main feed, so no named feed can have them (RFC-7 "Named feeds"). */
 export const RESERVED_FEED_NAMES = ['images', 'media', 'comments']
 
+import { checkAccess, checkRemains, markAccess, readersOf, readersOfText } from './access'
 import { feedHubs } from './websub'
 
 export type Json = null | boolean | number | string | Json[] | JsonObject
@@ -263,6 +264,15 @@ export interface Committed {
   deletes: string[]
   /** The feed file as written. */
   text: string
+  /**
+   * A feed file to write before everything else, if this change restricts the feed (RFC-18): the old one with the new
+   * `_access`, so that no new item is readable for everybody, also if the server stops halfway.
+   */
+  guard?: string
+  /** Whether the feed is restricted now. */
+  restricted: boolean
+  /** Whether the marks of the other archives and comment feeds must follow (syncAccess()). */
+  sync: boolean
 }
 
 /**
@@ -289,6 +299,10 @@ export class KeptFeed {
   private refresh = false
   /** Indexes of deleted posts, whose comment feeds go on commit(). */
   private dropped: number[] = []
+  /** Whether the archives were marked as restricted when the feed was opened, as far as the newest one tells. */
+  private marked = false
+  /** Committed.guard, while a change that restricts the feed isn't written. */
+  private guard: string | undefined
 
   private constructor(private host: FeedHost, public path: string, stored: JsonObject | undefined) {
     this.doc = stored ?? { version: JSON_FEED_VERSION, items: [] }
@@ -306,16 +320,18 @@ export class KeptFeed {
     const url = isObject(archive) ? archive.archive_url : undefined
     const prefix = this.path.slice(0, -5).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     const m = typeof url == 'string' ? new RegExp(`^${prefix}/feed\\.(\\d{6,})\\.json$`).exec(this.host.pathFromPublicUrl(url) ?? '') : null
+    let newest: JsonObject | undefined
     if (m && isObject(archive)) {
       this.newest = Number(m[1])
       const size = archive.archive_size
       this.size = Number.isInteger(size) && (size as number) > 0 ? size as number : ARCHIVE_SIZE
       this.window = [...this.items(this.doc)]
-      const newest = await this.archive(this.newest)
+      newest = await this.archive(this.newest)
       const counter = isObject(newest?._archive) ? newest._archive.next_index : undefined
       this.next = Number.isInteger(counter) && (counter as number) >= 0 ? counter as number
         : this.nextFree([...this.window, ...(newest?.items as Item[] ?? [])])
     } else await this.start()
+    this.marked = !!readersOf(newest ?? this.doc)
   }
 
   /**
@@ -376,7 +392,7 @@ export class KeptFeed {
    */
   private async create(n: number, items: Item[]): Promise<JsonObject> {
     const a: JsonObject = { version: JSON_FEED_VERSION }
-    const skip = [...MANAGED_FIELDS, 'author', '_pups', '_submissions']
+    const skip = [...MANAGED_FIELDS, 'author', '_pups', '_submissions', '_access']
     for (const [k, v] of Object.entries(this.doc))
       if (!skip.includes(k)) a[k] = deepCopy(v)
     if (isObject(a._podcast)) delete a._podcast.liveItems
@@ -651,6 +667,8 @@ export class KeptFeed {
     }
     const comments = () => `${this.ownsComments()} ${this.commentsOpen()}`
     const was = comments()
+    if (readersOf(body) && !readersOf(this.doc))
+      this.guard = JSON.stringify({ ...this.doc, _pups: this.doc._pups ?? body._pups, _access: body._access }, null, 4)
     this.setFields(body)
     if (comments() != was) this.refresh = true
     // Items the app removed from the feed file are deleted.
@@ -666,7 +684,8 @@ export class KeptFeed {
     for (const [k, v] of Object.entries(this.doc))
       if (!['version', 'items', 'author', 'next_url', '_archive', 'hubs', '_mentions'].includes(k)) d[k] = v
     if (isObject(this.doc.author) && d.authors == undefined) d.authors = [this.doc.author]
-    if (this.host.hub) d.hubs = feedHubs(this.host.hub)
+    // A restricted feed is no topic of the hub (RFC-18 "WebSub").
+    if (this.host.hub && !readersOf(this.doc)) d.hubs = feedHubs(this.host.hub)
     if (this.host.mentionEndpoint) d._mentions = { about: MENTIONS_SPEC, url: this.host.mentionEndpoint }
     d.home_page_url = this.host.me
     d.feed_url = this.host.publicUrl(this.path)
@@ -697,12 +716,29 @@ export class KeptFeed {
     return d
   }
 
+  /**
+   * An archive on this server that the feed, or what an app sent for it, links to, but that isn't one of the feed's own:
+   * the server couldn't restrict it (RFC-18). Undefined if there is none.
+   */
+  async foreignArchive(body: JsonObject): Promise<string | undefined> {
+    const own = this.host.publicUrl(this.path), dir = `${this.path.slice(0, -5)}/`
+    for (const doc of [body, this.doc, await this.archive(0)])
+      for (const link of [doc?.next_url, isObject(doc?._archive) ? doc._archive.archive_url : undefined]) {
+        if (typeof link != 'string' || !URL.canParse(link, own)) continue
+        const url = new URL(link, own)
+        url.hash = ''
+        const path = this.host.pathFromPublicUrl(url.href)
+        if (path == undefined ? url.host == new URL(own).host : !(path.startsWith(dir) && /^feed\.\d{6,}\.json$/.test(path.slice(dir.length))) && await this.host.read(path) != undefined)
+          return url.href
+      }
+  }
+
   /** The changed archives, from the oldest to the newest, and then the feed file: the server writes them in this order. */
   async commit(): Promise<Committed> {
     if (this.refresh) await this.refreshComments()
     this.refresh = false
     const files: { path: string; text: string }[] = []
-    const updates = this.host.publicUrl(this.path)
+    const updates = this.host.publicUrl(this.path), restricted = !!readersOf(this.doc)
     for (const n of [...this.changed].sort((a, b) => a - b)) {
       const a = this.archives.get(n)!
       const fields: JsonObject = isObject(a._archive) ? { ...a._archive } : {}
@@ -711,6 +747,7 @@ export class KeptFeed {
       for (const [k, v] of Object.entries(fields)) if (!(k in archive)) archive[k] = v
       if (n == this.newest) archive.next_index = this.next
       a._archive = archive
+      markAccess(a, restricted)
       files.push({ path: archivePath(this.path, n), text: JSON.stringify(a, null, 4) })
     }
     const text = JSON.stringify(await this.feedFile(), null, 4)
@@ -726,7 +763,10 @@ export class KeptFeed {
         if (await this.host.read(path) != undefined) deletes.push(path)
     }
     this.dropped = []
-    return { files, deletes, text }
+    const guard = files.length > 1 ? this.guard : undefined, sync = this.marked != restricted
+    this.marked = restricted
+    this.guard = undefined
+    return { files, deletes, text, restricted, sync, ...guard && { guard } }
   }
 }
 
@@ -746,7 +786,14 @@ function withAbout(about: string, fields: JsonObject): JsonObject {
 export async function putKeptFeed(host: FeedHost, path: string, text: string, storedText: string | undefined): Promise<Committed> {
   const body = parseJsonFeed(text)
   if (!body) throw new FeedError(400, 'invalid_request', 'A feed file with the _pups marker must be a JSON Feed (RFC-7)')
+  checkAccess(body, true, storedText)
+  if (readersOf(body) && !host.publicUrl(path).startsWith(host.me))
+    throw new FeedError(409, 'access_unsupported', `This server can't restrict ${path}: its public URL is not on ${host.me} (RFC-18)`)
+  await checkRemains(path, body, true, storedText, host.read)
   const feed = await KeptFeed.open(host, path, parseJsonFeed(storedText))
+  const foreign = readersOf(body) && !readersOfText(storedText) && await feed.foreignArchive(body)
+  if (foreign)
+    throw new FeedError(409, 'access_unsupported', `The feed links to ${foreign}, an archive that this server didn't make and can't restrict. Move its items to the feed and delete it first (RFC-18).`)
   await feed.apply(body)
   return feed.commit()
 }
@@ -760,6 +807,34 @@ export async function rewriteKeptFeed(host: FeedHost, path: string, storedText: 
   if (!stored || !isKept(stored)) return
   const c = await (await KeptFeed.open(host, path, stored)).commit()
   return c.text == storedText ? undefined : c
+}
+
+/**
+ * The files directly in a directory (a path with a trailing `/`), with `deep` also those below. Directories below that
+ * a server didn't list, to limit its requests, are in the result with a trailing `/`.
+ */
+export type ListFiles = (dir: string, deep?: boolean) => Promise<string[]>
+
+/** The files in `dir` that belong to one feed. The directories of the main feed also hold those of the named feeds. */
+const ownFiles = async (list: ListFiles, dir: string, name: RegExp) => (await list(dir)).filter(p => p.startsWith(dir) && name.test(p.slice(dir.length)))
+
+/** The archives and comment feeds of a feed file. */
+export const feedFiles = async (path: string, list: ListFiles) => {
+  const dir = `${path.slice(0, -5)}/`
+  return (await Promise.all([ownFiles(list, dir, /^feed\.\d{6,}\.json$/), list(`${dir}comments/`, true)])).flat()
+}
+
+/**
+ * What a restricted feed file takes along when it is deleted (RFC-18): its archives, its comment feeds, and what the
+ * server stored about reactions and shares. Without the feed file, nobody but the owner could read them. Undefined if
+ * the feed isn't restricted.
+ */
+export async function restrictedFeedFiles(path: string, storedText: string | undefined, list: ListFiles): Promise<string[] | undefined> {
+  if (!readersOfText(storedText)) return
+  const dir = `${path.slice(0, -5)}/`
+  return (await Promise.all([
+    feedFiles(path, list), ownFiles(list, REACTIONS_DIR + dir, /^\d+\.json$/), ownFiles(list, SHARES_DIR + dir, /^\d+\.json$/),
+  ])).flat()
 }
 
 /** Checks the body of a POST to a feed file (RFC-7 "Posting items") and returns the item. Throws 415 and 400. */

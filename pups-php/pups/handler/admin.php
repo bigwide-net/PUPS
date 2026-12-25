@@ -379,7 +379,7 @@ function feedsPage(Ctx $ctx, ?string $message = null, ?string $error = null, ?ar
     $stats = subscriptionStats($ctx);
     $paths = keptFeedPaths($ctx);
     sort($paths, SORT_STRING);
-    $feeds = array_map(fn($p) => ['url' => $u = publicUrl($p, $c), 'subscribers' => $stats['topics'][$u] ?? 0], $paths);
+    $feeds = array_map(fn($p) => ['url' => $u = publicUrl($p, $c), 'readers' => readersOfText($ctx->files->read($p)), 'subscribers' => $stats['topics'][$u] ?? 0], $paths);
     return page($c, 'Feeds', '<h1>Feeds</h1>
 ' . status($message) . '
 ' . alert($error) . '
@@ -391,14 +391,22 @@ function feedsPage(Ctx $ctx, ?string $message = null, ?string $error = null, ?ar
 </form>', ['nav' => nav($c, '/pups/feed-settings'), 'status' => $error ? 400 : 200]);
 }
 
-/** The list of the kept feeds, with their subscribers; the same as pups-ui's feedsSection(). */
+/** Who can read a feed: everyone (null), or the owner and the members (RFC-18). */
+function readersCell(?array $readers): string
+{
+    if (!$readers)
+        return $readers === null ? 'Everyone' : 'Only you';
+    return 'Only you and:<ul>' . implode('', array_map(fn($d) => '<li><a href="https://' . h($d) . '/">' . h($d) . '</a></li>', array_unique($readers))) . '</ul>';
+}
+
+/** The list of the kept feeds, with their members and subscribers; the same as pups-ui's feedsSection(). */
 function feedsSection(array $feeds): string
 {
-    $rows = array_map(fn($f) => '<tr><td><a href="' . h($f['url']) . '"><code>' . h($f['url']) . '</code></a></td><td>' . number_format($f['subscribers']) . '</td></tr>', $feeds);
+    $rows = array_map(fn($f) => '<tr><td><a href="' . h($f['url']) . '"><code>' . h($f['url']) . '</code></a></td><td>' . readersCell($f['readers']) . '</td><td>' . number_format($f['subscribers']) . '</td></tr>', $feeds);
     return '<section aria-labelledby="feeds-heading">
 <h2 id="feeds-heading">Your feeds</h2>
 ' . ($feeds ? '<table>
-<thead><tr><th scope="col">Feed</th><th scope="col">WebSub subscribers</th></tr></thead>
+<thead><tr><th scope="col">Feed</th><th scope="col">Who can read it</th><th scope="col">WebSub subscribers</th></tr></thead>
 <tbody>
 ' . implode("\n", $rows) . '
 </tbody>
@@ -413,7 +421,7 @@ function websubSection(array $o): string
     return '<section aria-labelledby="websub-heading">
 <h2 id="websub-heading">Real-time updates (WebSub)</h2>
 <p>Feed readers usually check your feeds every hour or so. With WebSub, they can subscribe to your feeds instead: this server tells them
-as soon as an app has posted, and they fetch the feed right away. Only your feeds take part, not their archives or comment feeds.</p>
+as soon as an app has posted, and they fetch the feed right away. Only your feeds take part, not their archives or comment feeds, and no feed that only some can read.</p>
 <p>' . $count . ' now' . ($o['total'] ? ', ' . number_format($o['trusted']) . ' of them from trusted feed readers' : '') . '.</p>
 <label><input type="checkbox" name="websub_enabled" value="1"' . ($o['enabled'] ? ' checked' : '') . '> Tell subscribed feed readers about new posts</label>
 <label>At most this many subscriptions

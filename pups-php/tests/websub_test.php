@@ -175,7 +175,7 @@ test('websub: the owner turns the hub off and on on the feeds page; off, feeds l
     ok(!isset(stored($t, '/feed.json')['hubs']), 'still none');
     $page = saveFeeds($t, ['websub_enabled' => '1', 'websub_max' => '1000', 'websub_trusted' => 'feedly.com']);
     contains($page->text, '1 subscription now');
-    contains($page->text, '<tr><td><a href="' . FEED . '"><code>' . FEED . '</code></a></td><td>1</td></tr>');
+    contains($page->text, '<tr><td><a href="' . FEED . '"><code>' . FEED . '</code></a></td><td>Everyone</td><td>1</td></tr>');
     notContains($page->text, 'feed.000000.json');
     eq(stored($t, '/feed.json')['hubs'], [['type' => 'WebSub', 'url' => HUB]]);
     eq(itemIds(stored($t, '/feed.json')), ['a']);

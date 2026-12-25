@@ -1,6 +1,9 @@
 import { hasUnsafeChars, IDENTITY_SCOPE, isPrivate } from 'pups-ui'
 import type { Settings, WellKnownEntry } from './settings'
 
+/** Storage key of a path: the path without its leading slash. */
+export const keyOf = (path: string) => path.slice(1)
+
 export const MAX_PATH_BYTES = 512
 /** File systems allow at most 255 bytes per name. */
 const MAX_SEGMENT_BYTES = 255

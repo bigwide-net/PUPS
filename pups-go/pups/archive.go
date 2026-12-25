@@ -401,11 +401,53 @@ type KeptFeed struct {
 	refresh bool
 	// dropped are the indexes of deleted posts, whose comment feeds go on Commit().
 	dropped []int64
+	// guard is a feed file to write before everything else, if a change restricts the feed (RFC-18): the old one with
+	// the new `_access`, so that no new item is readable for everybody, also if the server stops halfway.
+	guard obj
+	// marked: whether the archives were marked as restricted when the feed was opened, as far as the newest one tells.
+	marked bool
+}
+
+// foreignArchive is an archive on this server that the feed, or what an app sent for it, links to, but that isn't one of
+// the feed's own: the server couldn't restrict it (RFC-18). "" if there is none.
+func (k *KeptFeed) foreignArchive(body obj) string {
+	c := k.ctx.Config
+	own := publicUrl(k.Path, c)
+	for _, doc := range []obj{body, k.Doc, k.archive(0)} {
+		for _, link := range []string{str(doc["next_url"]), str(asObj(doc["_archive"])["archive_url"])} {
+			if link == "" {
+				continue
+			}
+			url, _, _ := strings.Cut(resolveUrl(own, link), "#")
+			path := ownerStoragePath(url, c)
+			if path == nil && urlHost(url) == urlHost(own) || path != nil && archiveOwner(*path, c) != k.Path && k.ctx.Files.Stat(*path) != nil {
+				return url
+			}
+		}
+	}
+	return ""
+}
+
+// Restricted: whether the feed is restricted to some domains (RFC-18).
+func (k *KeptFeed) Restricted() bool {
+	_, restricted := readersOf(k.Doc)
+	return restricted
 }
 
 // NewKeptFeed is `new KeptFeed($ctx, $path, $stored)`: stored is the stored feed file, or nil for a new feed. A feed
 // without archives gets them now.
 func NewKeptFeed(ctx *Ctx, path string, stored obj) *KeptFeed {
+	k := openKeptFeed(ctx, path, stored)
+	k.marked = k.Restricted()
+	if len(k.changed) == 0 && k.newest != nil {
+		if a := k.archive(*k.newest); a != nil {
+			_, k.marked = readersOf(a)
+		}
+	}
+	return k
+}
+
+func openKeptFeed(ctx *Ctx, path string, stored obj) *KeptFeed {
 	k := &KeptFeed{ctx: ctx, Path: path, Doc: stored, size: ARCHIVE_SIZE, archives: map[int]obj{}, changed: map[int]bool{}}
 	if k.Doc == nil {
 		k.Doc = obj{"version": JSON_FEED_VERSION, "items": []any{}}
@@ -532,7 +574,7 @@ func (k *KeptFeed) newestArchive() obj {
 func (k *KeptFeed) create(n int, items []any) obj {
 	c := k.ctx.Config
 	a := obj{"version": JSON_FEED_VERSION}
-	skip := append(append([]string{}, MANAGED_FIELDS...), "author", "_pups", "_submissions")
+	skip := append(append([]string{}, MANAGED_FIELDS...), "author", "_pups", "_submissions", "_access")
 	for key, v := range k.Doc {
 		if !contains(skip, key) {
 			a[key] = deepCopy(v)
@@ -977,6 +1019,13 @@ func (k *KeptFeed) Apply(body obj) {
 		}
 	}
 	owns, open := k.ownsComments(), k.commentsOpen()
+	if _, restricted := readersOf(body); restricted && !k.Restricted() {
+		k.guard = copyObj(k.Doc)
+		k.guard["_access"] = body["_access"]
+		if k.guard["_pups"] == nil {
+			k.guard["_pups"] = body["_pups"]
+		}
+	}
 	k.SetFields(body)
 	if owns != k.ownsComments() || open != k.commentsOpen() {
 		k.refresh = true
@@ -1005,8 +1054,8 @@ func (k *KeptFeed) feedFile() obj {
 	if author := asObj(k.Doc["author"]); author != nil && d["authors"] == nil {
 		d["authors"] = []any{author}
 	}
-	// While the WebSub hub is on (websub.go).
-	if websubOn(k.ctx) {
+	// While the WebSub hub is on (websub.go). A restricted feed is no topic (RFC-18).
+	if websubOn(k.ctx) && !k.Restricted() {
 		d["hubs"] = []any{obj{"type": "WebSub", "url": hubUrl(c)}}
 	}
 	// While the built-in receiver takes mentions (RFC-11 "In the feed").
@@ -1084,6 +1133,7 @@ func (k *KeptFeed) Commit() CommitResult {
 			fields["next_index"] = k.next
 		}
 		a["_archive"] = fields
+		markAccess(a, k.Restricted())
 		p := archivePath(k.Path, n)
 		paths = append(paths, p)
 		files[p] = jsonPretty(a)
@@ -1092,6 +1142,14 @@ func (k *KeptFeed) Commit() CommitResult {
 	paths = append(paths, k.Path)
 	files[k.Path] = text
 	checkQuota(k.ctx, files)
+	if k.guard != nil && len(files) > 1 {
+		k.ctx.Files.Write(k.Path, jsonPretty(k.guard))
+	}
+	k.guard = nil
+	if k.marked != k.Restricted() {
+		k.marked = k.Restricted()
+		syncAccess(k.ctx, k.Path, k.marked)
+	}
 	var etag string
 	for _, p := range paths {
 		etag = k.ctx.Files.Write(p, files[p])
@@ -1120,14 +1178,24 @@ func putKeptFeed(ctx *Ctx, path, rawPath, text string, existing *FileInfo, grant
 	if body == nil {
 		fail(400, "invalid_request", "A feed file with the _pups marker must be a JSON Feed (RFC-7)")
 	}
-	var stored obj
-	if existing != nil {
-		stored = parseJsonFeed(ctx.Files.Read(path))
+	old := ctx.Files.Read(path)
+	checkAccess(body, true, old)
+	if _, restricted := readersOf(body); restricted && !canRestrict(path, ctx.Config) {
+		fail(409, "access_unsupported", "This server can't restrict "+path+": the feed's public URL isn't on "+ctx.Config.Me+" (RFC-18)")
 	}
-	feed := NewKeptFeed(ctx, path, stored)
+	checkRemains(ctx, path, body, true, old)
+	feed := NewKeptFeed(ctx, path, parseJsonFeed(old))
+	if _, was := readersOfText(old); !was {
+		if _, restricted := readersOf(body); restricted {
+			if foreign := feed.foreignArchive(body); foreign != "" {
+				fail(409, "access_unsupported", "The feed links to "+foreign+", an archive that this server didn't make and can't restrict. Move its items to the feed and delete it first (RFC-18).")
+			}
+		}
+	}
 	feed.Apply(body)
 	result := feed.Commit()
 	websubChanged(ctx, path)
+	announceAccess(ctx, path, feed.Restricted())
 	event := "file.created"
 	if existing != nil {
 		event = "file.replaced"

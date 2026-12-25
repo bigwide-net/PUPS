@@ -259,6 +259,11 @@ function isPublicFeed(link: HostMetaLink): boolean {
     return access == undefined || access == 'public' || access == 'optional';
 }
 
+/** Whether everybody may read a feed, by its own `_access` (RFC-18). As the RFC demands, every doubt counts as
+ *  restricted: an unknown level, or an `_access` that isn't valid. */
+export const isPublicFile = (json: JsonFeed) =>
+    !('_access' in json) || (json._access as {level?: unknown} | null)?.level == 'public';
+
 /** The domain of a profile link's href: an https origin, without path (but '/'), port, query or fragment. */
 function profileLinkDomain(href: string): string | undefined {
     if (!/^https:\/\//i.test(href))
@@ -432,19 +437,19 @@ export async function loadSite(origin = location.origin): Promise<Site> {
     const footerLoading = props.footer ? getMarkdown(props.footer) : Promise.resolve(undefined);
 
     // The main feed is at /feed.json, registered or not (RFC-7, Reading); the named feeds come
-    // from host-meta.json, with the titles of their links. Feeds that need an identity token
-    // (RFC-10) are left out.
+    // from host-meta.json, with the titles of their links. Feeds that not everybody may read are
+    // left out: by a link's property (RFC-10; one of several links is enough), or by the feed's own
+    // `_access` (RFC-18), which counts even if the server gave us the file.
     const names = new Set<string>();
+    const restricted = new Set<string>();
     const titles = new Map<string, string>();
-    let mainPublic = true;
     for (const link of Array.isArray(hostMeta?.links) ? hostMeta!.links : [])
         if (link?.rel == FEED_REL && typeof link.href == 'string') {
             const name = feedNameOf(link.href, origin);
             if (name == undefined)
                 continue;
             if (!isPublicFeed(link)) {
-                if (name == '')
-                    mainPublic = false;
+                restricted.add(name);
                 continue;
             }
             if (name)
@@ -453,7 +458,7 @@ export async function loadSite(origin = location.origin): Promise<Site> {
             if (title && !titles.has(name))
                 titles.set(name, title);
         }
-    const named = await Promise.all([...names].map(async name => {
+    const named = await Promise.all([...names].filter(n => !restricted.has(n)).map(async name => {
         const url = `${origin}/feed/${name}.json`;
         const text = await getText(url, FEED_ACCEPT);
         const json = text ? parseJsonFeed(text) : undefined;
@@ -461,9 +466,9 @@ export async function loadSite(origin = location.origin): Promise<Site> {
             console.warn(`webpup: ${url} is not a JSON Feed`);
         return json && {name, url, json};
     }));
-    const main = mainText && mainPublic ? parseJsonFeed(mainText) : undefined;
+    const main = mainText && !restricted.has('') ? parseJsonFeed(mainText) : undefined;
     const feeds = [main && {url: `${origin}/feed.json`, json: main}, ...named]
-        .filter((f): f is Omit<SiteFeed, 'archives'> => !!f)
+        .filter((f): f is Omit<SiteFeed, 'archives'> => !!f && isPublicFile(f.json))
         .map(f => ({...f, ...titles.has(f.name ?? '') && {title: titles.get(f.name ?? '')}, archives: archivesOf(f.json, origin)}));
 
     const about = aboutText != undefined ? parseAbout(aboutText) : undefined;

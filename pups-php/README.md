@@ -123,7 +123,7 @@ The default host name is `alice-php.pups.test`, so that it doesn't collide with 
 | `/pups/homepage` | **Homepage.** Install webpup, choose its theme, whether visitors see the theme browser and the “Running on PUPS” badge, or remove it. |
 | `/pups/setup` | First-run setup with the setup secret: checks, then a passkey and/or a password. Gone after setup. |
 | `/pups/apps` | **Your apps.** Every grant: the app's domain, its self-declared name, the permissions, when it was approved and last used. **Remove** ends an app's access at once; **Remove and delete its files** also deletes its `/appdata/<app>/` folder. For apps with `identity-tokens`, the sites where they acted as you in the last 30 days. Also lists the links and properties in `host-meta.json`, each removable. With mentions on, it shows how many are in your inbox. The key that signs identity tokens, with a button that replaces it. |
-| `/pups/feed-settings` | **Feeds.** The kept feeds with their WebSub subscribers, and real-time updates (WebSub): on or off, how many subscriptions, and the trusted feed readers. |
+| `/pups/feed-settings` | **Feeds.** The kept feeds with who can read them (the members of restricted feeds) and their WebSub subscribers, and real-time updates (WebSub): on or off, how many subscriptions, and the trusted feed readers. |
 | `/pups/comment-settings` | **Comments**, with comments on. How many comments wait in your inbox, and the settings of auto-moderation. |
 | `/pups/sign-in` | Add and remove passkeys; change or set the password. |
 | `/pups/server` | Environment checks, and the last 300 lines of the log. |
@@ -157,6 +157,7 @@ data/
   state.json                      your credentials, grants, hashed tokens and codes, rate limits
   identity-key.json               the private key that signs identity tokens (mode 0600, never served)
   identity-log.json               the identity tokens issued in the last 30 days: when, which app, for which site
+  identity-cache.json             the public keys of other domains, for checking who reads a restricted feed
   clients.json                    cached client metadata documents
   detected.json                   what the checks found (POST fallback needed or not)
   websub/                         the WebSub hub: settings.json, subscriptions/<feed>/<callback>.json, pending/<feed>.json
@@ -362,6 +363,8 @@ A feed you made by hand or with another tool stays untouched until you add the `
 
 **Real-time updates.** PUPS is a minimal [WebSub](https://www.w3.org/TR/websub/) hub for your kept feeds, on by default (RFC-7 "Real-time updates"). Feed files name it in `hubs` and in a `Link` header; archives and comment feeds don't take part. Feed readers subscribe at `/pups/websub`; PUPS verifies each subscription at the reader's callback, and after an app changed a feed, it sends every subscriber an empty `POST`, so that they fetch the feed right away. The pings go out after the response, 10 at a time with curl (one after the other without it); what doesn't fit into a minute continues with the next request. On the page *Feeds* you turn the hub off (PUPS then removes `hubs` from your feed files at once), set how many subscriptions it takes (1000 by default, at most 10,000; further readers get `403` and poll as before), and list the trusted feed readers, whose subscriptions are always accepted: by default Downread, Feedly, Inoreader, Feedbin, NewsBlur, The Old Reader and BazQux, by domain. The callback's domain is what the hub goes by: a `User-Agent` or an IP address can be faked or change, but a subscription only counts once its callback has echoed the hub's random challenge, so nobody can subscribe in the name of another domain. Each callback host gets at most 5 subscriptions per feed, so that not even a trusted domain can fill the hub. The log names the callback host of every subscription (`websub.subscribed`), which shows the domains your readers really use.
 
+**Restricted feeds** ([RFC-18](https://github.com/bigwide-net/RFCs/blob/main/RFC-18-Restricted-Feeds.md)) are for small groups, such as a family or friends: the feed file names the domains that may read it, in `"_access": { "level": "restricted", "domains": ["alice.example.com"] }` (at most 100). PUPS then serves the feed, its archives and its comment feeds only to you and these domains, which prove who they are with identity tokens (RFC-10), and to the apps that may write the feed. It marks the feed as `restricted` in `host-meta.json`, leaves it out of WebSub, and takes comments and reactions only from its members. A feed file without `_access` can't replace a restricted one (`409`), so an old app doesn't open it by accident; `"level": "public"` does, with everything ever posted. Deleting the feed file deletes its archives and comments too. Archives and comment feeds carry `"_access": { "level": "restricted" }`, without the domains: if the feed file gets lost or damaged, they are only for you, and a new feed file there must say with `_access` what they shall be. Restore the feed file from a backup if you can: a new one starts new archives and replaces the old. PUPS refuses to restrict a feed that links to other archives on this server, e.g. those an app made before (`409`), because it can't protect them. **Images and other media stay public** for everybody who has their URL. The page *Feeds* lists your feeds with their members. Restricting feeds needs PHP's openssl extension.
+
 ### Inbox
 
 PUPS has a small built-in receiver. It puts what other sites send you into your **inbox**, a private JSON Feed at `/pups/private/inbox.json` ([RFC-12](https://github.com/bigwide-net/RFCs/blob/main/RFC-12-Inbox-Feeds.md)). Your feed reader shows it, if it supports inboxes and you allow it to read non-public content (`read:/pups/private/inbox.json`). Nothing has to be set up, and both parts can be switched off in `config.php` (`mentions`, `comments`).
@@ -452,9 +455,11 @@ The server is in `pups/`; the paths below are relative to it. `tests/` and `scri
 | `lib/markdown.php` | Comment Markdown (RFC-5): CommonMark with tables and strikethrough, rendered like markdown-it. |
 | `lib/websub.php` | The WebSub hub: subscriptions, their verification, the pings after a change, the settings of the page *Feeds*. |
 | `lib/archive.php` | Kept feeds (RFC-7): `PUT` of a feed file and `POST` of items, the RFC-13 archives, indexes and post URLs. |
+| `lib/access.php` | Restricted feeds (RFC-18): the list in `_access`, who may read, the property in `host-meta.json`. |
 | `lib/content.php` | Visible text, handles and excerpts of incoming posts. |
 | `lib/config.php` | Configuration and well-known path rules. |
 | `lib/identity.php` | Identity tokens (RFC-10): the audience and request checks, the signing key, the JWT, the log. |
+| `lib/identitycheck.php` | Checking the identity tokens of others (RFC-10), with their keys in `data/identity-cache.json`. |
 | `lib/state.php` | `state.json`: owner, codes, grants, tokens, refresh rotation, rate limits, all under a lock. |
 | `lib/storage.php` | Files on disk: atomic writes, ETags, the storage lock, no symlinks out of the root. |
 | `lib/cimd.php` | Client metadata documents, and the HTTP client with SSRF protection. |
@@ -498,6 +503,7 @@ They cover:
 - shares, quotes and links: the card scanner, counting once per source, removal, the limit of 100, edits, replies that stay replies;
 - sending mentions for published comments: reply mentions and mentions by name, `notifyReplies`, edits and deletes, retries, remembered endpoints;
 - kept feeds: posting, editing and deleting items, archives of 20 and the newest 30 in the feed file, `PUT` of the feed file, handed-over feeds, post URLs, and archives that apps can't write;
+- restricted feeds: who reads them, the checks of identity tokens, what stays restricted, also without the feed file, archives, `host-meta.json`, comments, and deleting;
 - the inbox: mentions by name and replies (RSS, JSON Feed, HTML, archives, items republished by groups), comments and their rules, edits and deletes, the limits, Dismiss, and another system's inbox. A fake network serves the posts.
 
 `tests/server_test.php` also runs PUPS on PHP's built-in server. That covers the real request and response path: `.htaccess`-style routing, the `Authorization` header, streaming uploads, ranges, `HEAD`, the self-test checks and configuration errors.

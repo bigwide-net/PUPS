@@ -275,7 +275,7 @@ func newCommentFeed(ctx *Ctx, thread *CommentThreadResult) obj {
 	if thread.Depth == 1 {
 		what = "The comments on "
 	}
-	return obj{
+	doc := obj{
 		"version":       JSON_FEED_VERSION,
 		"title":         feedName,
 		"home_page_url": home,
@@ -285,6 +285,9 @@ func newCommentFeed(ctx *Ctx, thread *CommentThreadResult) obj {
 		"_pups": obj{"about": FEED_SPEC, "pupsControlled": true, "inReplyTo": thread.ParentAddress},
 		"items": []any{},
 	}
+	// As the archives of a restricted feed (RFC-18).
+	markAccess(doc, thread.Feed.Restricted())
+	return doc
 }
 
 // firstAuthorName is the name of an item's first author, or "".

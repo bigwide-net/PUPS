@@ -9,14 +9,13 @@ import {
   withPageSession,
 } from './auth'
 import { hashPassword, hashToken, randomToken, sign, timingSafeEqual, verify } from 'pups-core'
-import { keyOf } from './files'
 import { modifyHostMeta, onGrantRevoked, readHostMeta, setPostUrlTemplate } from './hostmeta'
 import { readForm } from './http'
 import { permissionList, signingKey } from './oauth'
 import { receiver } from './receiver'
 import { activeSubscriptions, feedViews, saveWebsub, websubView } from './websub'
 import { webSubSettingsFromForm } from 'pups-feeds'
-import { appdataPrefix } from './paths'
+import { keyOf, appdataPrefix } from './paths'
 import { type Env, type Settings, store } from './settings'
 import type { Passkey } from './state'
 

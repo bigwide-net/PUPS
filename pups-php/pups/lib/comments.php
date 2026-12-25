@@ -182,6 +182,8 @@ function newCommentFeed(Ctx $ctx, array $thread): \stdClass
         'user_comment' => ($thread['depth'] === 1 ? 'The comments on ' : 'The replies to ') . "{$thread['parentAddress']} that the owner approved, "
             . 'republished by a Personal Upload Server (PUPS) following ' . FEED_SPEC . ' and https://github.com/bigwide-net/RFCs/blob/main/RFC-4-Feed-Submissions.md.',
         '_pups' => (object) ['about' => FEED_SPEC, 'pupsControlled' => true, 'inReplyTo' => $thread['parentAddress']],
+        // As the archives of a restricted feed (RFC-18).
+        ...($thread['feed']->restricted() ? ['_access' => (object) ['level' => 'restricted']] : []),
         'items' => [],
     ];
 }

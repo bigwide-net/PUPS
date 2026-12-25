@@ -3,6 +3,7 @@ import {
   type FeedHost, type FeedPathEntry, isFeedPath, isKept, itemId, itemIndex, type JsonObject, keptFileOwner, KeptFeed, parseJsonFeed, replyFeeds,
   setComments,
 } from './kept'
+import { readersOf, restriction } from './access'
 import { countReactions, parseReactions, type Reactions, reactionsPath, reactionsText, setReactions } from './reactions'
 
 /**
@@ -141,6 +142,8 @@ function newCommentFeed(host: FeedHost, t: Thread): JsonObject {
     feed_url: host.publicUrl(last(t.levels).path),
     user_comment: `${t.depth == 1 ? 'The comments on' : 'The replies to'} ${t.parentAddress} that the owner approved, republished by a Personal Upload Server (PUPS) following ${FEED_SPEC} and ${RFC4_SPEC}.`,
     _pups: { about: FEED_SPEC, pupsControlled: true, inReplyTo: t.parentAddress },
+    // As the archives of a restricted feed (RFC-18).
+    ...readersOf(t.feed.doc) && { _access: { level: 'restricted' } },
     items: [],
   }
 }
@@ -348,6 +351,17 @@ export function commentFeeds(o: CommentFeedOptions) {
     async reply(target: string) {
       const t = await thread(target)
       return t && { depth: t.depth, submissions: isObject(t.feed.doc._submissions) ? t.feed.doc._submissions : undefined, open: allowsComments(t.post) }
+    },
+    /** Whether `host` may not read, and therefore not comment on, `target`: its feed is restricted (RFC-18) and doesn't list the host. */
+    async refuses(target: string, host: string) {
+      const path = o.ownerPath(splitRef(target)[0])
+      const r = path == undefined ? undefined : await restriction(path, o.wellKnown, o.host.read)
+      return !!r && `https://${host}/` != o.host.me && !r.domains.includes(host)
+    },
+    /** The feed file of the restricted feed (RFC-18) that `url` belongs to, if it does. */
+    async restricted(url: string) {
+      const path = o.ownerPath(splitRef(url)[0])
+      return path == undefined ? undefined : (await restriction(path, o.wellKnown, o.host.read))?.feedPath
     },
     /** The title and URL of the post that `target`, a post or a comment in its thread, belongs to. */
     async post(target: string) {

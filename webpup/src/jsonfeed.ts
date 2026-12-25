@@ -1,6 +1,6 @@
 // JSON Feed 1.1 (https://www.jsonfeed.org/version/1.1/) with the extensions PUPS clients write:
-// _archive (RFC-13), _source (RFC-1: inReplyTo, markdown, comments), _image (alt text), _reactions (RFC-16), _shares (RFC-17) and
-// _submissions.policies.reactions (RFC-16). Items become the Post
+// _archive (RFC-13), _source (RFC-1: inReplyTo, markdown, comments), _image (alt text), _reactions (RFC-16), _shares (RFC-17),
+// _submissions.policies.reactions (RFC-16), _cards and _media (RFC-14, read by media.ts) and _access (RFC-18). Items become the Post
 // objects that postviewer (bigwide-net/lib) renders.
 import { renderMarkdown } from '@lib/postviewer/src/markdown';
 import type {ExternalScript, Post, PostInReplyTo } from '@lib/postviewer/src/types';
@@ -17,6 +17,8 @@ export interface JsonFeedAttachment {
     title?: string;
     size_in_bytes?: number;
     duration_in_seconds?: number;
+    /** RFC-14; untrusted, read by media.ts. */
+    _media?: {width?: unknown, height?: unknown, description?: unknown, medium?: unknown, silent?: unknown, captions?: unknown};
 }
 
 export interface JsonFeedItem {
@@ -64,6 +66,10 @@ export interface JsonFeed {
     _pups?: {pupsControlled?: boolean, archive_url?: string, updates_url?: string};
     /** RFC-4; of it, webpup reads only the reactions the feed takes (RFC-16). */
     _submissions?: {policies?: {reactions?: unknown}};
+    /** RFC-14: whether the feed is meant to be shown as cards; read with cardsOf. */
+    _cards?: {layout?: unknown, orientation?: unknown};
+    /** RFC-18: who may read the feed; read with isPublicFile. */
+    _access?: unknown;
 }
 
 const str = (v: unknown): string | undefined => typeof v == 'string' && v.trim() ? v.trim() : undefined;

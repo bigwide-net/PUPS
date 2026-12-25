@@ -235,37 +235,40 @@ func currentHostMeta(ctx *Ctx) (out CurrentHostMetaResult) {
 // Just before writing, the file is checked once more, in case the owner edited it in between (an editor doesn't take
 // our lock). Without a stored file, createIfMissing starts from the generated one; else nothing happens.
 func modifyHostMeta(ctx *Ctx, fn func(doc obj) bool, createIfMissing bool) {
-	ctx.Files.Locked(func() {
-		for attempt := 0; attempt < 5; attempt++ {
-			stored := readHostMeta(ctx)
-			if stored == nil && !createIfMissing {
-				return
-			}
-			var doc obj
-			if stored == nil {
-				doc = defaultHostMeta(ctx.Config)
-			} else if e := try[*UnexpectedValueError](func() { doc = parseHostMeta(stored.Text) }); e != nil {
-				fail(409, "invalid_host_meta", "host-meta.json can't be changed: "+e.Message)
-			}
-			if !fn(doc) {
-				return
-			}
-			var etag, before string
-			if info := ctx.Files.Stat(HOST_META_PATH); info != nil {
-				etag = info.ETag
-			}
-			if stored != nil {
-				before = stored.ETag
-			}
-			if etag != before {
-				continue
-			}
-			ctx.Files.Write(HOST_META_PATH, jsonPretty(doc))
-			Log.Event("host-meta.written", "links", len(asList(doc["links"])), "properties", len(asObj(doc["properties"])))
+	ctx.Files.Locked(func() { changeHostMeta(ctx, fn, createIfMissing) })
+}
+
+// changeHostMeta is modifyHostMeta() for callers that hold the storage lock.
+func changeHostMeta(ctx *Ctx, fn func(doc obj) bool, createIfMissing bool) {
+	for attempt := 0; attempt < 5; attempt++ {
+		stored := readHostMeta(ctx)
+		if stored == nil && !createIfMissing {
 			return
 		}
-		fail(409, "conflict", "host-meta.json changed concurrently; try again")
-	})
+		var doc obj
+		if stored == nil {
+			doc = defaultHostMeta(ctx.Config)
+		} else if e := try[*UnexpectedValueError](func() { doc = parseHostMeta(stored.Text) }); e != nil {
+			fail(409, "invalid_host_meta", "host-meta.json can't be changed: "+e.Message)
+		}
+		if !fn(doc) {
+			return
+		}
+		var etag, before string
+		if info := ctx.Files.Stat(HOST_META_PATH); info != nil {
+			etag = info.ETag
+		}
+		if stored != nil {
+			before = stored.ETag
+		}
+		if etag != before {
+			continue
+		}
+		ctx.Files.Write(HOST_META_PATH, jsonPretty(doc))
+		Log.Event("host-meta.written", "links", len(asList(doc["links"])), "properties", len(asObj(doc["properties"])))
+		return
+	}
+	fail(409, "conflict", "host-meta.json changed concurrently; try again")
 }
 
 // linkOwner is the app that added a link (its ownership marker), or "".
@@ -407,7 +410,8 @@ func linkProperties(props any, allowed []string) obj {
 		fail(400, "invalid_request", "properties must be an object")
 	}
 	for k, v := range p {
-		if !contains(allowed, k) {
+		// The access of a feed is the server's to announce (RFC-18).
+		if !contains(allowed, k) || k == ACCESS_PROP {
 			fail(403, "property_not_allowed", "The link property "+visible(k[:min(len(k), 512)])+" is not allowed for this link")
 		}
 		if s, isStr := v.(string); !isStr || s == "" || len(s) > 2048 || hasUnsafeChars(s) {
@@ -441,7 +445,8 @@ func validRel(rel any) bool {
 	return isStr && s != "" && len(s) <= 512 && !hasUnsafeChars(s)
 }
 
-func addLink(doc obj, body obj, grant Grant, c *Config) bool {
+// restricted: the link is to a restricted feed, and gets the property that says so (RFC-18).
+func addLink(doc obj, body obj, grant Grant, c *Config, restricted bool) bool {
 	rel := body["rel"]
 	typ := body["type"]
 	href := canonicalHref(body["href"])
@@ -494,6 +499,10 @@ func addLink(doc obj, body obj, grant Grant, c *Config) bool {
 		allowed = entry.LinkProperties
 	}
 	props := linkProperties(body["properties"], allowed)
+	if restricted {
+		props = copyObj(props)
+		props[ACCESS_PROP] = "restricted"
+	}
 	var typPtr *string
 	if typ != nil {
 		typPtr = &ts
@@ -742,7 +751,13 @@ func hostMetaEndpoint(req *Request, ctx *Ctx) *Response {
 	}
 	switch action {
 	case "add":
-		modifyHostMeta(ctx, func(doc obj) bool { return addLink(doc, body, grant, ctx.Config) }, true)
+		var path *string
+		if body["rel"] == FEED_REL {
+			path = pathFromPublicUrl(str(body["href"]), ctx.Config)
+		}
+		modifyHostMeta(ctx, func(doc obj) bool {
+			return addLink(doc, body, grant, ctx.Config, path != nil && restrictedFeed(*path, ctx) != nil)
+		}, true)
 		return jsonResponse(obj{"ok": true}, 201)
 	case "remove":
 		modifyHostMeta(ctx, func(doc obj) bool { return removeLink(doc, body, grant) }, false)

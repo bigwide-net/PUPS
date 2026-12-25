@@ -1,3 +1,4 @@
+import { restrictsFeeds } from './access'
 import * as ui from 'pups-ui'
 import {
   errorPage, exchangeRequest, exchangeResponse, IDENTITY_SCOPE, JWKS_PATH, jwksResponse, newSigningKey, type SigningKey, signIdentityToken, TOKEN_EXCHANGE,
@@ -46,6 +47,8 @@ export const configDocument = (s: Settings) => ({
   ...s.comments && { comment_endpoint: commentUrl({ base: s.ownerOrigin }) },
   // Feed files with the RFC-7 marker are kept by this server: it writes their archives, and takes items by POST.
   kept_feeds: true,
+  // Feeds can be restricted to a list of domains (RFC-18).
+  ...restrictsFeeds(s) && { restricted_feeds: true },
   max_upload_bytes: s.maxUploadBytes,
   spec_version: SPEC_VERSION,
   // Which server this is, so that clients can recognize problems of one implementation or its hosting.

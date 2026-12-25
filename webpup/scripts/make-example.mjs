@@ -1,5 +1,5 @@
 // Writes the example site in example/: host-meta.json with the site's properties, the SocialSpec
-// files, a main feed with three archives (RFC-7) and a named feed without archives. Its URLs use
+// files, a main feed with three archives (RFC-7) and a named card feed (RFC-14) without archives. Its URLs use
 // https://tim.example, which scripts/serve.mjs replaces with its own origin.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -180,10 +180,28 @@ write('feed.json', { ...fields, feed_url: `${O}/feed.json`,
     _pups: { about: RFC7, pupsControlled: true, archive_url: `${O}/feed/feed.${String(archiveCount - 1).padStart(6, '0')}.json` },
     items: items.slice(0, 30) });
 
+// A card feed (RFC-14): several photos in one post, a photo in portrait and landscape, an audio clip with a cover, a post
+// with only an `image`, and one with only text.
+const CARDS = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-14-Card-Feeds.md';
+for (const [i, color] of ['#6d597a', '#355070'].entries())
+    write(`feed/photos/images/tall-${i}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350" width="1080" height="1350"><rect width="1080" height="1350" fill="${color}"/><circle cx="540" cy="${400 + i * 300}" r="240" fill="#fff" opacity="0.5"/></svg>\n`);
+const photo = (name, title, width, height, description) => ({ url: `${O}/feed/photos/images/${name}.svg`, mime_type: 'image/svg+xml', title,
+    _media: { width, height, ...description && { description } } });
+const fallback = media => `<div class="without-extension-multimedia">${media}</div>`;
+const fallbackImg = (name, alt) => `<img src="${O}/feed/photos/images/${name}.svg" alt="${alt}">`;
+const cardItems = [
+    { title: 'Three views', content_html: `${fallback(fallbackImg('photo-0', 'A pale sun') + fallbackImg('photo-1', 'The sun, higher') + fallbackImg('tall-0', 'A purple evening'))}<p>Morning, noon and evening. Swipe, or use the arrows.</p>`,
+        attachments: [photo('photo-0', '1', 1200, 800, 'A pale sun'), photo('photo-1', '2', 1200, 800, 'The sun, higher'), photo('tall-0', '3', 1080, 1350, 'A purple evening')] },
+    { content_html: `${fallback(fallbackImg('photo-2', 'A green field'))}<p>One photo, in portrait and landscape: the page picks the one that fits.</p>`,
+        attachments: [photo('photo-2', 'field', 1200, 800, 'A green field'), photo('tall-1', 'field', 1080, 1350)] },
+    { content_html: `${fallback(`<audio controls src="${O}/feed/media/episode-1.wav"></audio>`)}<p>What it sounded like.</p>`,
+        attachments: [{ url: `${O}/feed/media/episode-1.wav`, mime_type: 'audio/wav', title: 'chime', duration_in_seconds: SECONDS }, photo('tall-1', 'chime', 1080, 1350)] },
+    { image: `${O}/feed/photos/images/photo-3.svg`, content_html: '<p>A post with only an <code>image</code>.</p>' },
+    { content_html: '<p>No photos today. Too much rain.</p>' },
+];
 write('feed/photos.json', { version: 'https://jsonfeed.org/version/1.1', title: 'Photos', home_page_url: `${O}/`, feed_url: `${O}/feed/photos.json`,
-    description: 'Pictures from walks. No archives: only the newest photos.', _pups: { about: RFC7, pupsControlled: true },
-    items: [0, 1, 2, 3].map(i => ({ id: `ph-${i}-exampleAbcd1234`, title: `Photo ${4 - i}`, date_published: date(i * 3 + 1),
-        image: `${O}/feed/photos/images/photo-${i}.svg`, content_html: `<p>Photo ${4 - i} of the series.</p>` })) });
+    description: 'Pictures from walks. No archives: only the newest photos.', _pups: { about: RFC7, pupsControlled: true }, _cards: { about: CARDS, layout: 'cards' },
+    items: cardItems.map((c, i) => ({ id: `ph-${i}-exampleAbcd1234`, date_published: date(i * 3 + 1), ...c })) });
 
 // No webpup-config.json: like a new site, the example shows the theme selector.
 console.log('example/ written');

@@ -65,7 +65,7 @@ describe('the WebSub hub', () => {
     expect(bad.status).toBe(400)
     const html = await (await call('/pups/feed-settings', { method: 'POST', body: form({ password: PASSWORD, show: '1' }) })).text()
     expect(html).toContain('1 subscription now')
-    expect(html).toContain(`<tr><td><a href="${FEED}"><code>${FEED}</code></a></td><td>1</td></tr>`)
+    expect(html).toContain(`<tr><td><a href="${FEED}"><code>${FEED}</code></a></td><td>Everyone</td><td>1</td></tr>`)
     expect(html).not.toContain('feed.000000.json')
   })
 

@@ -330,7 +330,7 @@ func callbackHost(callback string, c *Config) string {
 // server; else "".
 func websubTopic(ctx *Ctx, url string) string {
 	path := ownerStoragePath(url, ctx.Config)
-	if path == nil || !isFeedPath(*path, ctx.Config) || !isKeptFile(ctx, *path) {
+	if path == nil || !isFeedPath(*path, ctx.Config) || !isKeptFile(ctx, *path) || restrictedFeed(*path, ctx) != nil {
 		return ""
 	}
 	return publicUrl(*path, ctx.Config)
@@ -502,7 +502,8 @@ func subscriptionStats(ctx *Ctx) SubscriptionStats {
 // websubChanged: after an app changed a kept feed, its subscribers are notified after the response (and the next
 // requests).
 func websubChanged(ctx *Ctx, path string) {
-	if !websubOn(ctx) {
+	// A restricted feed is no topic (RFC-18).
+	if !websubOn(ctx) || restrictedFeed(path, ctx) != nil {
 		return
 	}
 	topic := publicUrl(path, ctx.Config)

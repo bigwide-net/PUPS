@@ -648,6 +648,14 @@ function processComment(Ctx $ctx, array $job)
         return $fail('in-reply-to-missing', 'The comment has no inReplyTo.');
     if (!sameRef($post['inReplyTo'], $target['ref']))
         return $fail('in-reply-to-mismatch', 'The comment\'s inReplyTo is not the post it was submitted to.');
+    // Only those who may read a restricted feed may answer in it (RFC-18); checked after the source, so that an answer never tells who is a member.
+    $own = isOwnerUrl($ctx, $source) && isOwnerUrl($ctx, $found['feed']['url']);
+    if (!$own && refusesReader($ctx, $target['ref'], urlHost($found['feed']['url'])))
+        return $fail('restricted', 'Only the members of this feed can comment here.');
+    // What the owner writes in a restricted feed never gets into another one.
+    $secret = $own ? restrictedUrl($source, $ctx) : null;
+    if ($secret !== null && $secret !== restrictedUrl($target['ref'], $ctx))
+        return $fail('fetch-failed', 'The author feed is restricted.');
     if ($reactions && ($kind = submissionKind($post))['kind'] !== 'comment')
         return processReaction($ctx, $job, $reactions, $post, $found['feed'], $kind['text'] ?? null, (bool) $existing, $fail);
     if ($policy === null)

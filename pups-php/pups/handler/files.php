@@ -64,12 +64,13 @@ function writeFile(Request $req, string $method, string $rawPath, Ctx $ctx): Res
         throw new HttpError(403, 'forbidden', "This server writes the archives and comment feeds of $owner (RFC-7). Change its items with PUT or POST of $owner.");
 
     if ($method === 'DELETE')
-        return $files->locked(function () use ($files, $path, $ifMatch, $grant) {
+        return $files->locked(function () use ($files, $path, $ifMatch, $grant, $ctx) {
             $existing = $files->stat($path);
             if (!$existing)
                 throw new HttpError(404, 'not_found', 'The file does not exist');
             if ($ifMatch && !etagMatches($ifMatch, $existing['etag']))
                 throw new HttpError(412, 'precondition_failed', 'The file has changed');
+            deleteRestrictedFiles($ctx, $path);
             $files->delete($path);
             Log::event('file.deleted', ['client' => $grant['clientId'], 'grant' => $grant['id'], 'path' => $path, 'ifMatch' => $ifMatch, 'etag' => $existing['etag']]);
             return new Response(204);
@@ -109,6 +110,12 @@ function writeFile(Request $req, string $method, string $rawPath, Ctx $ctx): Res
                 throw new HttpError(412, 'precondition_failed', $existing ? 'The file has changed' : 'The file does not exist');
             if ($kept !== null)
                 return putKeptFeed($ctx, $path, $rawPath, $kept, $existing, $grant);
+            // An ordinary file can't be restricted, nor replace a restricted feed (RFC-18).
+            if (isFeedPath($path, $c)) {
+                $doc = json_decode(file_get_contents($tmp), false, 512);
+                checkAccess($doc, false, $files->read($path));
+                checkRemains($ctx, $path, $doc, false, $files->read($path));
+            }
             if ($c->maxStorageBytes && $files->used() - ($existing['size'] ?? 0) + $bytes > $c->maxStorageBytes)
                 throw new HttpError(507, 'insufficient_storage', 'The storage quota is reached');
             $etag = $files->commit($path, $tmp);
@@ -167,14 +174,20 @@ const PRIVATE_HEADERS = ['Cache-Control' => 'no-store', 'Vary' => 'Authorization
  * With a bearer token of any scope, it is a fresh read (RFC-6 "Fresh reads"): caches pass it
  * on, and an invalid token gets 401 instead of a public read. Files come from disk either way.
  * Private files (RFC-6 "Private areas") need a token whose scope covers them, which is checked
- * before looking for the file, so that the answer never tells whether it exists.
+ * before looking for the file, so that the answer never tells whether it exists. The same goes for
+ * the files of a restricted feed (RFC-18), which its members can read with identity tokens.
  */
 function serveFile(Request $req, string $rawPath, Ctx $ctx): Response
 {
     $path = tryParsePath($rawPath, $ctx->config);
     // Also for a path that is invalid, so that even its 404 is never cached.
     $private = isPrivate($path ?? rawurldecode($rawPath));
+    $feed = $path !== null && !$private ? restrictedFeed($path, $ctx) : null;
     try {
+        if ($feed) {
+            authorizeReader($req, $feed, $ctx);
+            return fileResponse($req, $path, true, $ctx);
+        }
         // Other schemes (Basic, from a password-protected site) are no fresh reads.
         $fresh = !strncasecmp($req->header('authorization') ?? '', 'Bearer', 6);
         if ($private && !$fresh)
@@ -186,7 +199,7 @@ function serveFile(Request $req, string $rawPath, Ctx $ctx): Response
         }
         return fileResponse($req, $path, $fresh, $ctx);
     } catch (HttpError $e) {
-        throw $private ? new HttpError($e->status, $e->error, $e->getMessage(), PRIVATE_HEADERS + $e->headers) : $e;
+        throw $private || $feed ? new HttpError($e->status, $e->error, $e->getMessage(), PRIVATE_HEADERS + $e->headers) : $e;
     }
 }
 
@@ -202,7 +215,7 @@ function fileResponse(Request $req, ?string $path, bool $fresh, Ctx $ctx): Respo
         throw new HttpError(404, 'not_found', 'Not found');
     $headers = fileHeaders(servedType($type), $fresh) + ['ETag' => $info['etag'], 'Last-Modified' => gmdate('D, d M Y H:i:s', $info['mtime']) . ' GMT'];
     // WebSub discovery for the feed files of kept feeds.
-    if (isFeedPath($path, $ctx->config) && websubOn($ctx) && isKeptFile($ctx, $path))
+    if (isFeedPath($path, $ctx->config) && websubOn($ctx) && isKeptFile($ctx, $path) && !restrictedFeed($path, $ctx))
         $headers['Link'] = hubLinks($ctx->config, publicUrl($path, $ctx->config));
     $inm = reqHeader($req, 'if-none-match');
     $ims = $inm === null ? reqHeader($req, 'if-modified-since') : null;

@@ -103,7 +103,7 @@ describe('the WebSub hub', () => {
     expect(await ownerStore().wsGet(FEED, 'https://push.trusted.reader.test/cb')).toBeDefined()
     const html = await (await call('/pups/feed-settings', { method: 'POST', body: form({ password: PASSWORD, show: '1' }) })).text()
     expect(html).toContain('92 subscriptions now, 1 of them from trusted feed readers.')
-    expect(html).toContain(`<tr><td><a href="${FEED}"><code>${FEED}</code></a></td><td>92</td></tr>`)
+    expect(html).toContain(`<tr><td><a href="${FEED}"><code>${FEED}</code></a></td><td>Everyone</td><td>92</td></tr>`)
     expect(html).not.toContain('feed.000000.json')
   })
 

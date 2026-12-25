@@ -1,30 +1,33 @@
-import { isFeedPath } from 'pups-feeds'
+import { checkAccess, checkRemains, isFeedPath, type ListFiles, restrictedFeedFiles } from 'pups-feeds'
+import { authorizeReader, restrictedFeed } from './access'
 import { feedLinks } from './websub'
-import { feedOf, isKeptPut, postItemEndpoint, putKept, refuseKeptFileWrite, withFeedLock } from './feeds'
+import { feedErrors, feedHost, feedOf, isKeptPut, postItemEndpoint, putKept, refuseKeptFileWrite, withFeedLock } from './feeds'
 import { checkUploadType, checkUtf8, dataHeaders, fileType, servedType } from 'pups-core'
 import { isSenderHost } from 'pups-inbox'
 import { MENTION_SENDERS_PATH, sendersError } from 'pups-ui'
 import { header, HttpError, LIMITS, methodNotAllowed, readLimited, readQuery } from './http'
-import { canReadPrivate, covers, isPrivate, parsePath, servable, writePrefixes } from './paths'
+import { canReadPrivate, covers, isPrivate, keyOf, parsePath, servable, writePrefixes } from './paths'
 import { type Env, type Settings, store } from './settings'
 import type { Grant } from './state'
 import type { FileInfo, StoredFile } from './storage'
 
-/** Storage key of a path: the path without its leading slash. */
-export const keyOf = (path: string) => path.slice(1)
-
-const invalidToken = (message: string) =>
+export const invalidToken = (message: string) =>
   new HttpError(401, 'invalid_token', message, { 'WWW-Authenticate': 'Bearer error="invalid_token"' })
+
+/** The bearer token in the Authorization header, if there is one and it is well-formed. */
+export function bearerToken(req: Request): string | undefined {
+  const auth = req.headers.get('authorization') ?? ''
+  return auth.length <= LIMITS.header ? /^Bearer\s+([A-Za-z0-9\-._~+/]+=*)$/i.exec(auth)?.[1] : undefined
+}
 
 /**
  * Authenticates a bearer token from the Authorization header (never from the URL or the
  * body). With `write`, also counts the request against the per-grant write rate limit.
  */
 export async function authenticate(req: Request, s: Settings, env: Env, write = false): Promise<Grant> {
-  const auth = req.headers.get('authorization') ?? ''
-  const m = auth.length <= LIMITS.header ? /^Bearer\s+([A-Za-z0-9\-._~+/]+=*)$/i.exec(auth) : null
-  if (!m) throw invalidToken('A bearer token is required')
-  const r = await store(env).authenticate(m[1], write ? s.writesPerMinute : undefined)
+  const token = bearerToken(req)
+  if (!token) throw invalidToken('A bearer token is required')
+  const r = await store(env).authenticate(token, write ? s.writesPerMinute : undefined)
   if (!r) throw invalidToken('The access token is invalid, expired or revoked')
   if (r.rateLimited) throw new HttpError(429, 'rate_limited', 'Too many writes; slow down', { 'Retry-After': '60' })
   return r.grant
@@ -76,6 +79,7 @@ export async function write(req: Request, method: string, rawPath: string, s: Se
     const existing = await current()
     if (!existing) throw new HttpError(404, 'not_found', 'The file does not exist')
     if (ifMatch && !etagMatches(ifMatch, etag(existing))) throw new HttpError(412, 'precondition_failed', 'The file has changed')
+    if (feed == path) await deleteRestricted(path, s, env)
     await files.delete(key)
     await db.reserveStorage(-existing.size, 0)
     return new Response(null, { status: 204 })
@@ -100,6 +104,12 @@ export async function write(req: Request, method: string, rawPath: string, s: Se
       throw new HttpError(412, 'precondition_failed', existing ? 'The file has changed' : 'The file does not exist')
     if (kept != undefined) return putKept(path, rawPath, kept, !!existing, s, env)
 
+    // An ordinary file can't be restricted, nor replace a restricted feed (RFC-18).
+    if (feed == path) await feedErrors(async () => {
+      const { read } = feedHost(s, env), doc = parseDoc(body), stored = existing ? await read(path) : undefined
+      checkAccess(doc, false, stored)
+      await checkRemains(path, doc, false, stored, read)
+    })
     const delta = body.byteLength - (existing?.size ?? 0)
     if (!await db.reserveStorage(delta, s.maxStorageBytes)) throw new HttpError(507, 'insufficient_storage', 'The storage quota is reached')
     let newEtag: string
@@ -117,8 +127,59 @@ export async function write(req: Request, method: string, rawPath: string, s: Se
   })
 }
 
+/** Directories with replies to comments that are listed per request: each takes a subrequest. */
+const LIST_DIRS = 8
+
+/**
+ * Lists the files in a directory, for pups-feeds. Of the directories below, only the first LIST_DIRS that can have files
+ * after the path `after`; the others are in the result with a trailing `/`. `sizes` gets the files' sizes, `empty` the
+ * directories without files.
+ */
+export const listFiles = (env: Env, { after = '', sizes = new Map<string, number>(), empty = [] as string[] } = {}): ListFiles => {
+  let left = LIST_DIRS
+  const list = async (dir: string, deep = false): Promise<string[]> => {
+    const out: string[] = [], dirs: string[] = []
+    for (const e of await env.files!.list(keyOf(dir)))
+      if (e.isDirectory) dirs.push(`${dir}${e.name}/`)
+      else sizes.set(dir + e.name, e.size), out.push(dir + e.name)
+    if (deep)
+      for (const d of dirs.sort())
+        if (d > after || after.startsWith(d)) {
+          const below = left-- > 0 ? await list(d, true) : [d]
+          if (!below.length) empty.push(d)
+          out.push(...below)
+        }
+    return out
+  }
+  return list
+}
+
+/** Files deleted along with a restricted feed per request, within the 50 subrequests of a request. */
+const DELETE_BATCH = 15
+
+/** Before a restricted feed file is deleted: deletes its archives and comment feeds, which nobody else could read without it (RFC-18). */
+async function deleteRestricted(path: string, s: Settings, env: Env) {
+  const files = env.files!
+  const sizes = new Map<string, number>(), empty: string[] = []
+  const all = await restrictedFeedFiles(path, await feedHost(s, env).read(path), listFiles(env, { sizes, empty })) ?? []
+  const now = all.filter(p => !p.endsWith('/')).slice(0, DELETE_BATCH)
+  // Otherwise, the next DELETE would list the same directories again. deleteDir() is final, so only of empty ones.
+  for (const d of empty) await files.deleteDir(keyOf(d))
+  for (const p of now) await files.delete(keyOf(p))
+  if (now.length) await store(env).reserveStorage(-now.reduce((sum, p) => sum + (sizes.get(p) ?? 0), 0), 0)
+  if (now.length < all.length)
+    throw new HttpError(503, 'busy', 'The feed has many files, and some are left. Repeat the DELETE to go on.', { 'Retry-After': '1' })
+}
+
 /** A missing file. Never cached: the edge would keep answering 404, even to fresh reads, after the file is created. */
 const notFound = () => new HttpError(404, 'not_found', 'Not found', { 'Cache-Control': 'no-cache', Vary: 'Authorization' })
+/** An uploaded JSON document, or undefined. */
+function parseDoc(body: Uint8Array): unknown {
+  try {
+    return JSON.parse(new TextDecoder().decode(body))
+  } catch {}
+}
+
 /** The receiver reads the list of senders (RFC-6 "Built-in receiver"), so only a valid one is stored. */
 function checkSenders(body: Uint8Array) {
   let list: unknown
@@ -218,14 +279,16 @@ async function authorizePrivate(req: Request, path: string, s: Settings, env: En
  * Read of an uploaded file, at storage_base or any other URL that maps to a stored file.
  * `rawPath` is percent-encoded and starts with `/`. Always from storage. At storage_base
  * (`atStorageBase`), a bearer token makes it a fresh read. A private file is served only with
- * a token whose scope covers it, whatever the URL, and is never stored by any cache.
+ * a token whose scope covers it, whatever the URL, and is never stored by any cache. The same goes for the files of a
+ * restricted feed (RFC-18), which its members can read with identity tokens.
  */
 export async function serve(req: Request, rawPath: string, s: Settings, env: Env, atStorageBase = false): Promise<Response> {
   const p = parsePath(rawPath, s)
   const path = 'path' in p ? p.path : undefined
-  if (!path || !isPrivate(path)) return serveFile(req, path, s, env, atStorageBase && await freshRead(req, s, env))
+  const feed = path && !isPrivate(path) ? await restrictedFeed(path, s, env) : undefined
+  if (!path || !isPrivate(path) && !feed) return serveFile(req, path, s, env, atStorageBase && await freshRead(req, s, env))
   try {
-    await authorizePrivate(req, path, s, env)
+    await (feed ? authorizeReader(req, feed, s, env) : authorizePrivate(req, path, s, env))
     return await serveFile(req, path, s, env, true)
   } catch (e) {
     if (e instanceof HttpError) Object.assign(e.headers, PRIVATE_HEADERS)

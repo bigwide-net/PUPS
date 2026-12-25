@@ -91,6 +91,7 @@ func writeFile(req *Request, method, rawPath string, ctx *Ctx) *Response {
 			if ifMatch != nil && !etagMatches(*ifMatch, existing.ETag) {
 				fail(412, "precondition_failed", "The file has changed")
 			}
+			deleteRestrictedFiles(ctx, path)
 			files.Delete(path)
 			Log.Event("file.deleted", "client", grant.ClientID, "grant", grant.ID, "path", path, "ifMatch", ifMatch, "etag", existing.ETag)
 			return newResponse(204, nil, "")
@@ -151,6 +152,12 @@ func writeFile(req *Request, method, rawPath string, ctx *Ctx) *Response {
 		}
 		if kept != nil {
 			return putKeptFeed(ctx, path, rawPath, *kept, existing, grant)
+		}
+		// An ordinary file can't be restricted, nor replace a restricted feed (RFC-18).
+		if isFeedPath(path, c) {
+			doc, _ := jsonDecodeString(readFileOr(tmp, ""))
+			checkAccess(doc, false, files.Read(path))
+			checkRemains(ctx, path, doc, false, files.Read(path))
 		}
 		var oldSize int64
 		if existing != nil {
@@ -227,13 +234,22 @@ var PRIVATE_HEADERS = H{"Cache-Control": "no-store", "Vary": "Authorization"}
 // bearer token of any scope, it is a fresh read (RFC-6 "Fresh reads"): caches pass it on, and an invalid token gets
 // 401 instead of a public read. Files come from disk either way. Private files (RFC-6 "Private areas") need a token
 // whose scope covers them, which is checked before looking for the file, so that the answer never tells whether it
-// exists.
+// exists. The same goes for the files of a restricted feed (RFC-18), which its members can read with identity tokens.
 func serveFile(req *Request, rawPath string, ctx *Ctx) (res *Response) {
 	path := tryParsePath(rawPath, ctx.Config)
 	// Also for a path that is invalid, so that even its 404 is never cached.
 	checked := strOrDefault(path, rawurldecode(rawPath))
 	private := isPrivate(checked)
+	var feed *RestrictedFeed
+	if path != nil && !private {
+		feed = restrictedFeed(*path, ctx)
+	}
 	e := try[*HttpError](func() {
+		if feed != nil {
+			authorizeReader(req, feed, ctx)
+			res = fileResponse(req, path, true, ctx)
+			return
+		}
 		// Other schemes (Basic, from a password-protected site) are no fresh reads.
 		auth := req.HeaderValue("authorization")
 		fresh := len(auth) >= 6 && strings.EqualFold(auth[:6], "Bearer")
@@ -251,7 +267,7 @@ func serveFile(req *Request, rawPath string, ctx *Ctx) (res *Response) {
 	if e == nil {
 		return res
 	}
-	if !private {
+	if !private && feed == nil {
 		panic(e)
 	}
 	headers := H{}
@@ -294,7 +310,7 @@ func fileResponse(req *Request, path *string, fresh bool, ctx *Ctx) *Response {
 	headers["ETag"] = info.ETag
 	headers["Last-Modified"] = time.Unix(info.Mtime, 0).UTC().Format(http.TimeFormat)
 	// WebSub discovery for the feed files of kept feeds.
-	if isFeedPath(*path, ctx.Config) && websubOn(ctx) && isKeptFile(ctx, *path) {
+	if isFeedPath(*path, ctx.Config) && websubOn(ctx) && isKeptFile(ctx, *path) && restrictedFeed(*path, ctx) == nil {
 		headers["Link"] = hubLinks(ctx.Config, publicUrl(*path, ctx.Config))
 	}
 	inm := reqHeader(req, "if-none-match")

@@ -1,3 +1,5 @@
+import { ACCESS_PROP, FEED_REL } from 'pups-feeds'
+import { restrictedFeed } from './access'
 import { authenticate, requireScope } from './files'
 import { HttpError, json, methodNotAllowed, readLimited } from './http'
 import { appdataPrefix, covers, isPrivate, pathFromPublicUrl, writePrefixes } from './paths'
@@ -163,7 +165,8 @@ function linkProperties(props: unknown, allowed: string[]): Record<string, strin
   const entries = props && typeof props == 'object' && !Array.isArray(props) ? Object.entries(props) : undefined
   if (!entries) throw new HttpError(400, 'invalid_request', 'properties must be an object')
   for (const [k, v] of entries) {
-    if (!allowed.includes(k)) throw new HttpError(403, 'property_not_allowed', `The link property ${k.slice(0, 512)} is not allowed for this link`)
+    // The access of a feed is the server's to announce (RFC-18).
+    if (!allowed.includes(k) || k == ACCESS_PROP) throw new HttpError(403, 'property_not_allowed', `The link property ${k.slice(0, 512)} is not allowed for this link`)
     if (typeof v != 'string' || !v || v.length > 2048 || hasControl(v))
       throw new HttpError(400, 'invalid_request', 'Link property values must be non-empty strings of at most 2048 characters without control or invisible characters')
   }
@@ -172,7 +175,8 @@ function linkProperties(props: unknown, allowed: string[]): Record<string, strin
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) == JSON.stringify(b)
 
-function addLink(doc: HostMeta, body: any, grant: Grant, s: Settings): boolean {
+/** `restricted`: the link is to a restricted feed, and gets the property that says so (RFC-18). */
+function addLink(doc: HostMeta, body: any, grant: Grant, s: Settings, restricted: boolean): boolean {
   const { rel, type } = body
   if (typeof rel != 'string' || !rel || rel.length > 512 || hasControl(rel)) throw new HttpError(400, 'invalid_request', 'rel is required')
   const href = canonicalHref(body.href)
@@ -196,7 +200,7 @@ function addLink(doc: HostMeta, body: any, grant: Grant, s: Settings): boolean {
   }
   const titles = linkTitles(body.titles)
   const props = linkProperties(body.properties, entry?.linkProperties ?? [])
-  const link: Link = { rel, href, ...type && { type }, ...titles && { titles }, properties: { ...props, [PUPS_CLIENT_PROP]: grant.clientId } }
+  const link: Link = { rel, href, ...type && { type }, ...titles && { titles }, properties: { ...props, ...restricted && { [ACCESS_PROP]: 'restricted' }, [PUPS_CLIENT_PROP]: grant.clientId } }
   const existing = links.find(l => relOf(l) == rel && l.href == href)
   if (existing) {
     // The app's own link takes the request's type, titles and properties; anyone else's stays.
@@ -286,7 +290,9 @@ export async function hostMetaEndpoint(req: Request, s: Settings, env: Env): Pro
   if (body?.rel == LEGACY_PAGES_REL) body.rel = PAGES_REL
   switch (typeof body?.action == 'string' && body.action.length <= 256 ? body.action : undefined) {
     case 'add':
-      await modifyHostMeta(s, env, doc => addLink(doc, body, grant, s))
+      const path = body.rel == FEED_REL && typeof body.href == 'string' ? pathFromPublicUrl(body.href, s) : undefined
+      const restricted = !!path && !!await restrictedFeed(path, s, env)
+      await modifyHostMeta(s, env, doc => addLink(doc, body, grant, s, restricted))
       return json({ ok: true }, 201)
     case 'remove':
       await modifyHostMeta(s, env, doc => removeLink(doc, body, grant), false)

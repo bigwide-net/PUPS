@@ -269,7 +269,8 @@ function linkProperties(mixed $props, array $allowed): array
     if (!is_array($props) || ($props && array_is_list($props)))
         throw new HttpError(400, 'invalid_request', 'properties must be an object');
     foreach ($props as $k => $v) {
-        if (!in_array((string) $k, $allowed, true))
+        // The access of a feed is the server's to announce (RFC-18).
+        if (!in_array((string) $k, $allowed, true) || $k === ACCESS_PROP)
             throw new HttpError(403, 'property_not_allowed', 'The link property ' . substr((string) $k, 0, 512) . ' is not allowed for this link');
         if (!is_string($v) || $v === '' || strlen($v) > 2048 || hasUnsafeChars($v))
             throw new HttpError(400, 'invalid_request', 'Link property values must be non-empty strings of at most 2048 characters without control or invisible characters');
@@ -284,7 +285,8 @@ function newLink(string $rel, string $href, ?string $type, ?object $titles, arra
         'properties' => (object) [...$props, PUPS_CLIENT_PROP => $clientId]], fn($v) => $v !== null);
 }
 
-function addLink(object $doc, array $body, array $grant, Config $c): bool
+/** `restricted`: the link is to a restricted feed, and gets the property that says so (RFC-18). */
+function addLink(object $doc, array $body, array $grant, Config $c, bool $restricted): bool
 {
     $rel = $body['rel'] ?? null;
     $type = $body['type'] ?? null;
@@ -317,7 +319,7 @@ function addLink(object $doc, array $body, array $grant, Config $c): bool
                     throw new HttpError(409, 'conflict', 'This rel allows only one link, and one exists already');
     }
     $titles = linkTitles($body['titles'] ?? null);
-    $props = linkProperties($body['properties'] ?? null, $entry['linkProperties'] ?? []);
+    $props = linkProperties($body['properties'] ?? null, $entry['linkProperties'] ?? []) + ($restricted ? [ACCESS_PROP => 'restricted'] : []);
     foreach ($doc->links as $i => $l)
         if (linkRel($l) === $rel && ($l->href ?? null) === $href) {
             // The app's own link takes the request's type, titles and properties; anyone else's stays.
@@ -466,7 +468,8 @@ function hostMetaEndpoint(Request $req, Ctx $ctx): Response
         $body['rel'] = currentRel($body['rel']);
     switch (is_string($action) && strlen($action) <= Limits::SHORT ? $action : null) {
         case 'add':
-            modifyHostMeta($ctx, fn($doc) => addLink($doc, $body, $grant, $ctx->config));
+            $path = ($body['rel'] ?? null) === FEED_REL && is_string($body['href'] ?? null) ? pathFromPublicUrl($body['href'], $ctx->config) : null;
+            modifyHostMeta($ctx, fn($doc) => addLink($doc, $body, $grant, $ctx->config, $path !== null && restrictedFeed($path, $ctx) !== null));
             return json(['ok' => true], 201);
         case 'remove':
             modifyHostMeta($ctx, fn($doc) => removeLink($doc, $body, $grant), false);

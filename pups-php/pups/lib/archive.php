@@ -292,6 +292,41 @@ final class KeptFeed
     private array $dropped = [];
 
     /** `stored` is the stored feed file, or null for a new feed. A feed without archives gets them now. */
+    /**
+     * A feed file to write before everything else, if a change restricts the feed (RFC-18): the old one with the new
+     * `_access`, so that no new item is readable for everybody, also if the server stops halfway.
+     */
+    private ?string $guard = null;
+
+    /** Whether the archives were marked as restricted when the feed was opened, as far as the newest one tells. */
+    private bool $marked = false;
+
+    /**
+     * An archive on this server that the feed, or what an app sent for it, links to, but that isn't one of the feed's own:
+     * the server couldn't restrict it (RFC-18). Null if there is none.
+     */
+    public function foreignArchive(\stdClass $body): ?string
+    {
+        $c = $this->ctx->config;
+        $own = publicUrl($this->path, $c);
+        foreach ([$body, $this->doc, $this->archive(0)] as $doc)
+            foreach ([$doc?->next_url ?? null, ($doc?->_archive ?? null) instanceof \stdClass ? $doc->_archive->archive_url ?? null : null] as $link) {
+                if (!is_string($link) || $link === '')
+                    continue;
+                $url = explode('#', resolveUrl($own, $link), 2)[0];
+                $path = ownerStoragePath($url, $c);
+                if ($path === null ? urlHost($url) === urlHost($own) : archiveOwner($path, $c) !== $this->path && $this->ctx->files->stat($path))
+                    return $url;
+            }
+        return null;
+    }
+
+    /** Whether the feed is restricted to some domains (RFC-18). */
+    public function restricted(): bool
+    {
+        return readersOf($this->doc) !== null;
+    }
+
     public function __construct(private Ctx $ctx, public string $path, ?\stdClass $stored)
     {
         $this->doc = $stored ?? (object) ['version' => JSON_FEED_VERSION, 'items' => []];
@@ -307,6 +342,7 @@ final class KeptFeed
             $this->next = is_int($counter) && $counter >= 0 ? $counter : $this->nextFree([...$this->window, ...$this->archive($this->newest)?->items ?? []]);
         } else
             $this->start();
+        $this->marked = readersOf(($m ?? null) ? $this->archive($this->newest) ?? $this->doc : $this->doc) !== null;
     }
 
     /**
@@ -382,7 +418,7 @@ final class KeptFeed
     private function create(int $n, array $items): \stdClass
     {
         $a = (object) ['version' => JSON_FEED_VERSION];
-        $skip = [...MANAGED_FIELDS, 'author', '_pups', '_submissions'];
+        $skip = [...MANAGED_FIELDS, 'author', '_pups', '_submissions', '_access'];
         foreach ($this->doc as $k => $v)
             if (!in_array($k, $skip, true))
                 $a->$k = deepCopy($v);
@@ -717,6 +753,8 @@ final class KeptFeed
                 $put[] = $item;
         }
         $comments = [$this->ownsComments(), $this->commentsOpen()];
+        if (readersOf($body) !== null && !$this->restricted())
+            $this->guard = json_encode((object) (['_access' => $body->_access] + (array) $this->doc + ['_pups' => $body->_pups ?? null]), FEED_JSON | JSON_PRETTY_PRINT);
         $this->setFields($body);
         if ($comments !== [$this->ownsComments(), $this->commentsOpen()])
             $this->refresh = true;
@@ -739,8 +777,8 @@ final class KeptFeed
         $author = $this->doc->author ?? null;
         if ($author instanceof \stdClass && !isset($d->authors))
             $d->authors = [$author];
-        // While the WebSub hub is on (websub.php).
-        if (websubOn($this->ctx))
+        // While the WebSub hub is on (websub.php). A restricted feed is no topic (RFC-18).
+        if (websubOn($this->ctx) && !$this->restricted())
             $d->hubs = [(object) ['type' => 'WebSub', 'url' => hubUrl($c)]];
         // While the built-in receiver takes mentions (RFC-11 "In the feed").
         if ($c->mentions)
@@ -790,10 +828,16 @@ final class KeptFeed
             $fields = ($a->_archive ?? null) instanceof \stdClass ? (array) $a->_archive : [];
             unset($fields['next_index']);
             $a->_archive = (object) (['about' => ARCHIVE_SPEC, 'updates_url' => $updates, 'number' => $n] + $fields + ($n === $this->newest ? ['next_index' => $this->next] : []));
+            markAccess($a, $this->restricted());
             $files[archivePath($this->path, $n)] = json_encode($a, FEED_JSON | JSON_PRETTY_PRINT);
         }
         $text = $files[$this->path] = json_encode($this->feedFile(), FEED_JSON | JSON_PRETTY_PRINT);
         checkQuota($this->ctx, $files);
+        if ($this->guard !== null && count($files) > 1)
+            $this->ctx->files->write($this->path, $this->guard);
+        $this->guard = null;
+        if ($this->marked !== $this->restricted())
+            syncAccess($this->ctx, $this->path, $this->marked = $this->restricted());
         foreach ($files as $p => $t)
             $etag = $this->ctx->files->write($p, $t);
         // A deleted post's comments go with it, the reactions to all of them, and its shares.
@@ -821,10 +865,18 @@ function putKeptFeed(Ctx $ctx, string $path, string $rawPath, string $text, ?arr
     $body = parseJsonFeed($text);
     if ($body === null)
         throw new HttpError(400, 'invalid_request', 'A feed file with the _pups marker must be a JSON Feed (RFC-7)');
-    $feed = new KeptFeed($ctx, $path, $existing ? parseJsonFeed($ctx->files->read($path)) : null);
+    $old = $existing ? $ctx->files->read($path) : null;
+    checkAccess($body, true, $old);
+    if (readersOf($body) !== null && !canRestrict($path, $ctx->config))
+        throw new HttpError(409, 'access_unsupported', "This server can't restrict $path: it needs openssl, and the feed's public URL on {$ctx->config->me} (RFC-18)");
+    checkRemains($ctx, $path, $body, true, $old);
+    $feed = new KeptFeed($ctx, $path, parseJsonFeed($old));
+    if (readersOf($body) !== null && readersOfText($old) === null && ($foreign = $feed->foreignArchive($body)) !== null)
+        throw new HttpError(409, 'access_unsupported', "The feed links to $foreign, an archive that this server didn't make and can't restrict. Move its items to the feed and delete it first (RFC-18).");
     $feed->apply($body);
     $stored = $feed->commit();
     websubChanged($ctx, $path);
+    announceAccess($ctx, $path, $feed->restricted());
     Log::event($existing ? 'file.replaced' : 'file.created', ['client' => $grant['clientId'], 'grant' => $grant['id'], 'path' => $path, 'kept' => true, 'etag' => $stored['etag']]);
     $c = $ctx->config;
     return new Response($existing ? 200 : 201, [

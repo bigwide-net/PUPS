@@ -90,6 +90,10 @@ func configDocument(c *Config) obj {
 	if c.IdentityTokens {
 		doc["jwks_uri"] = c.Base + JWKS_PATH
 	}
+	// Feeds can be restricted to a list of domains (RFC-18).
+	if restrictsFeeds(c) {
+		doc["restricted_feeds"] = true
+	}
 	if c.PostFallback {
 		doc["post_endpoint"] = c.Base + "/pups/post"
 	}

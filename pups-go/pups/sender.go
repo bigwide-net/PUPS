@@ -107,6 +107,10 @@ type sendJob struct {
 func queueMentions(ctx *Ctx, changes []MentionChange) {
 	dir := mentionsDir(ctx.Config) + "/queue"
 	for _, ch := range changes {
+		// Those mentioned couldn't read a comment in a restricted feed, and would learn who writes there (RFC-18).
+		if restrictedUrl(ch.Address, ctx) != nil {
+			continue
+		}
 		all := []NotifiedAccount{}
 		for _, v := range []obj{ch.Before, ch.After} {
 			if v == nil {

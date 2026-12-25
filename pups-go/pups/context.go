@@ -43,6 +43,9 @@ type Ctx struct {
 	Clients *ClientLoader
 	// HTTP is the GET of webmention sources and targets.
 	HTTP func(url string) HTTPResult
+	// IdentityHTTP is the GET of the keys of other domains (identity_check.go), and Identities what is known of them.
+	IdentityHTTP func(url string) HTTPResult
+	Identities   *IdentityCache
 	// LLM is the POST to the auto-moderation model (moderation.go): url, headers, body.
 	LLM func(url string, headers H, body string) HTTPResult
 	// Send is the POST of the mentions the server sends (sender.go): url, headers, body.
@@ -64,8 +67,8 @@ type Ctx struct {
 }
 
 // NewCtx makes the context of an installation. fetch replaces the HTTPS fetch of client metadata documents, clock
-// gives milliseconds since the epoch, http replaces the fetch of webmention sources and targets; nil means the
-// real ones.
+// gives milliseconds since the epoch, http replaces the fetch of webmention sources and targets, and of identity
+// keys; nil means the real ones.
 func NewCtx(config *Config, fetch func(url string) ClientFetchResult, clock func() int64, http func(url string) HTTPResult) *Ctx {
 	prepareDataDir(config.DataDir)
 	if clock == nil {
@@ -75,9 +78,10 @@ func NewCtx(config *Config, fetch func(url string) ClientFetchResult, clock func
 	ctx.State = NewState(config.DataDir, clock)
 	ctx.Files = NewFileStore(config.DataDir + "/files")
 	ctx.Clients = NewClientLoader(config, ctx.State, fetch)
-	ctx.HTTP = http
+	ctx.HTTP, ctx.IdentityHTTP = http, http
+	ctx.Identities = &IdentityCache{hosts: map[string]*DomainIdentity{}}
 	if http == nil {
-		ctx.HTTP = httpFetch(config)
+		ctx.HTTP, ctx.IdentityHTTP = httpFetch(config), identityHttp(config)
 	}
 	ctx.LLM = moderationHttp(config)
 	ctx.Send = mentionHttp(config)

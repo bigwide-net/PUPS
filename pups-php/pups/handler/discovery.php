@@ -50,6 +50,8 @@ function configDocument(Config $c): array
         ...($c->comments ? ['comment_endpoint' => commentUrl($c)] : []),
         // Feed files with the RFC-7 marker are kept by this server: it writes their archives, and takes items by POST.
         'kept_feeds' => true,
+        // Feeds can be restricted to a list of domains (RFC-18).
+        ...(restrictsFeeds($c) ? ['restricted_feeds' => true] : []),
         'max_upload_bytes' => maxUploadBytes($c),
         'spec_version' => SPEC_VERSION,
         // Which server this is, so that clients can recognize problems of one implementation or its hosting.

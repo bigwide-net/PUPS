@@ -63,6 +63,9 @@ function queueMentions(Ctx $ctx, array $changes): void
 {
     $dir = mentionsDir($ctx->config) . '/queue';
     foreach ($changes as $ch) {
+        // Those mentioned couldn't read a comment in a restricted feed, and would learn who writes there (RFC-18).
+        if (restrictedUrl($ch['address'], $ctx) !== null)
+            continue;
         $all = [];
         foreach (['before', 'after'] as $v)
             if (($ch[$v] ?? null) instanceof \stdClass)

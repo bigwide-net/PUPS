@@ -209,7 +209,7 @@ function callbackHost(string $callback, Config $c): ?string
 function websubTopic(Ctx $ctx, string $url): ?string
 {
     $path = ownerStoragePath($url, $ctx->config);
-    return $path !== null && isFeedPath($path, $ctx->config) && isKeptFile($ctx, $path) ? publicUrl($path, $ctx->config) : null;
+    return $path !== null && isFeedPath($path, $ctx->config) && isKeptFile($ctx, $path) && !restrictedFeed($path, $ctx) ? publicUrl($path, $ctx->config) : null;
 }
 
 /**
@@ -323,7 +323,8 @@ function subscriptionStats(Ctx $ctx): array
 /** After an app changed a kept feed: its subscribers are notified after the response (and the next requests). */
 function websubChanged(Ctx $ctx, string $path): void
 {
-    if (!websubOn($ctx))
+    // A restricted feed is no topic (RFC-18).
+    if (!websubOn($ctx) || restrictedFeed($path, $ctx))
         return;
     $topic = publicUrl($path, $ctx->config);
     $dir = websubDir($ctx->config) . '/pending';

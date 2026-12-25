@@ -598,9 +598,12 @@ func feedsEndpoint(req *Request, ctx *Ctx) *Response {
 	})
 }
 
-// feedListEntry is a kept feed on the feeds page: its public URL and its number of WebSub subscribers.
+// feedListEntry is a kept feed on the feeds page: its public URL, whether and to which domains it is restricted
+// (RFC-18), and its number of WebSub subscribers.
 type feedListEntry struct {
 	URL         string
+	Restricted  bool
+	Readers     []string
 	Subscribers int
 }
 
@@ -625,7 +628,8 @@ func feedsPage(ctx *Ctx, message, errMsg string, form Params) *Response {
 	var feeds []feedListEntry
 	for _, p := range paths {
 		u := publicUrl(p, c)
-		feeds = append(feeds, feedListEntry{URL: u, Subscribers: stats.Topics[u]})
+		readers, restricted := readersOfText(ctx.Files.Read(p))
+		feeds = append(feeds, feedListEntry{URL: u, Restricted: restricted, Readers: readers, Subscribers: stats.Topics[u]})
 	}
 	st := 200
 	if errMsg != "" {
@@ -642,16 +646,33 @@ func feedsPage(ctx *Ctx, message, errMsg string, form Params) *Response {
 </form>`, PageOpts{Nav: nav(c, "/pups/feed-settings"), Status: st})
 }
 
-// feedsSection is the list of the kept feeds, with their subscribers; the same as pups-ui's feedsSection().
+// readersCell says who can read a feed: everyone, or the owner and the members (RFC-18).
+func readersCell(f feedListEntry) string {
+	if !f.Restricted {
+		return "Everyone"
+	}
+	if len(f.Readers) == 0 {
+		return "Only you"
+	}
+	out := "Only you and:<ul>"
+	for i, d := range f.Readers {
+		if !contains(f.Readers[:i], d) {
+			out += `<li><a href="https://` + h(d) + `/">` + h(d) + `</a></li>`
+		}
+	}
+	return out + "</ul>"
+}
+
+// feedsSection is the list of the kept feeds, with their members and subscribers; the same as pups-ui's feedsSection().
 func feedsSection(feeds []feedListEntry) string {
 	body := "<p>No app has written a feed yet.</p>"
 	if len(feeds) > 0 {
 		var rows []string
 		for _, f := range feeds {
-			rows = append(rows, `<tr><td><a href="`+h(f.URL)+`"><code>`+h(f.URL)+`</code></a></td><td>`+formatCount(int64(f.Subscribers))+`</td></tr>`)
+			rows = append(rows, `<tr><td><a href="`+h(f.URL)+`"><code>`+h(f.URL)+`</code></a></td><td>`+readersCell(f)+`</td><td>`+formatCount(int64(f.Subscribers))+`</td></tr>`)
 		}
 		body = `<table>
-<thead><tr><th scope="col">Feed</th><th scope="col">WebSub subscribers</th></tr></thead>
+<thead><tr><th scope="col">Feed</th><th scope="col">Who can read it</th><th scope="col">WebSub subscribers</th></tr></thead>
 <tbody>
 ` + strings.Join(rows, "\n") + `
 </tbody>
@@ -677,7 +698,7 @@ func websubSection(enabled bool, maxSubs, domains string, stats SubscriptionStat
 	return `<section aria-labelledby="websub-heading">
 <h2 id="websub-heading">Real-time updates (WebSub)</h2>
 <p>Feed readers usually check your feeds every hour or so. With WebSub, they can subscribe to your feeds instead: this server tells them
-as soon as an app has posted, and they fetch the feed right away. Only your feeds take part, not their archives or comment feeds.</p>
+as soon as an app has posted, and they fetch the feed right away. Only your feeds take part, not their archives or comment feeds, and no feed that only some can read.</p>
 <p>` + count + ` now` + trusted + `.</p>
 <label><input type="checkbox" name="websub_enabled" value="1"` + checked(enabled) + `> Tell subscribed feed readers about new posts</label>
 <label>At most this many subscriptions

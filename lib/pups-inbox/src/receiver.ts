@@ -760,6 +760,13 @@ async function processComment(r: Receiver, job: Job) {
   if (found!.feed.page) return fail('invalid-feed', 'The author feed must be an RSS 2.0 or JSON Feed.')
   if (post.inReplyTo == undefined) return fail('in-reply-to-missing', 'The comment has no inReplyTo.')
   if (!sameRef(post.inReplyTo, job.target)) return fail('in-reply-to-mismatch', "The comment's inReplyTo is not the post it was submitted to.")
+  // Only those who may read a restricted feed may answer in it (RFC-18); checked after the source, so that an answer never tells who is a member.
+  const own = isOwnerUrl(r, source) && isOwnerUrl(r, found!.feed.url)
+  if (!own && await r.commentFeeds?.refuses(job.target, urlHost(found!.feed.url)!))
+    return fail('restricted', 'Only the members of this feed can comment here.')
+  // What the owner writes in a restricted feed never gets into another one.
+  const secret = own ? await r.commentFeeds?.restricted(source) : undefined
+  if (secret && secret != await r.commentFeeds!.restricted(job.target)) return fail('fetch-failed', 'The author feed is restricted.')
   if (reactions) {
     const kind = submissionKind(post)
     if (kind.kind != 'comment') return processReaction(r, job, reactions, post, found!.feed, kind.kind == 'reaction' ? kind.text : undefined, !!existing, fail)
@@ -830,7 +837,7 @@ async function processComment(r: Receiver, job: Job) {
   if (published && isSameComment(item, published.item, true)) return void await publishNow('notify-replies')
   if (published && !policy.allowEdit) return editNotAllowed()
   // The owner's own comment needs no approval: it is published at once, and never goes into the inbox.
-  if (isOwnerUrl(r, source) && isOwnerUrl(r, found!.feed.url)) return void await publishNow('own')
+  if (own) return void await publishNow('own')
   const settings = approve && r.moderation ? moderationSettings(await r.moderation.load()) : undefined
   if (settings && moderationActive(settings)) {
     const parent = await r.commentFeeds?.post(job.target)

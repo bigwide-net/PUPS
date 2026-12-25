@@ -23,6 +23,10 @@ export interface CommentFeeds {
    * of the post's feed, and whether the post takes comments. Undefined if the comment isn't published.
    */
   reply(target: string): Promise<{ depth: number; submissions?: Record<string, any>; open: boolean } | undefined>
+  /** Whether `host` may not read, and therefore not comment on, `target`: its feed is restricted (RFC-18) and doesn't list the host. */
+  refuses(target: string, host: string): Promise<boolean>
+  /** The restricted feed (RFC-18) that a URL belongs to, if it does. */
+  restricted(url: string): Promise<string | undefined>
   /** The title and URL of the post that `target`, a post or a comment in its thread, belongs to. */
   post(target: string): Promise<{ title?: string; url?: string } | undefined>
   /** The comment `id` as published in answer to `target`, and its address. */

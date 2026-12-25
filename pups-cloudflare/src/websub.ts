@@ -1,12 +1,11 @@
 import {
   acceptedResponse, FEED_REL, type Hub, HubError, hubErrorResponse, hubLinks, hubRequest, hubUrl, isFeedPath, isKeptText, isTrustedHost, MAX_PER_HOST,
-  MAX_SUBSCRIBERS, rewriteKeptFeed, verifyIntent, type WebSubSettings, webSubSettings,
+  MAX_SUBSCRIBERS, readersOfText, rewriteKeptFeed, verifyIntent, type WebSubSettings, webSubSettings,
 } from 'pups-feeds'
 import type { FeedView, WebSubView } from 'pups-ui'
-import { keyOf } from './files'
 import { feedErrors, feedHost, withFeedLock, writeCommitted } from './feeds'
 import { readLimited } from './http'
-import { parsePath, pathFromPublicUrl, publicUrl } from './paths'
+import { keyOf, parsePath, pathFromPublicUrl, publicUrl } from './paths'
 import { type Env, type Settings, store } from './settings'
 
 /**
@@ -35,7 +34,9 @@ export function hub(s: Settings, env: Env, settings: WebSubSettings): Hub {
     url: hubOf(s), settings, ownHost: s.ownerHost,
     topic: async url => {
       const path = url.length <= 2048 ? feedPath(url, s) : undefined
-      return path && isKeptText(await feedHost(s, env).read(path)) ? publicUrl(path, s) : undefined
+      const text = path && await feedHost(s, env).read(path)
+      // A restricted feed is no topic (RFC-18).
+      return path && isKeptText(text) && !readersOfText(text) ? publicUrl(path, s) : undefined
     },
     store: {
       get: (topic, callback) => db.wsGet(topic, callback),
@@ -102,7 +103,11 @@ async function keptFeedPaths(s: Settings, env: Env): Promise<string[]> {
 /** The feeds page's list of the kept feeds, with their subscribers. */
 export async function feedViews(s: Settings, env: Env): Promise<FeedView[]> {
   const [paths, subs] = await Promise.all([keptFeedPaths(s, env), store(env).wsTopics(Date.now())])
-  return paths.sort().map(p => publicUrl(p, s)!).map(url => ({ url, subscribers: subs[url] ?? 0 }))
+  const { read } = feedHost(s, env)
+  return Promise.all(paths.sort().map(async p => {
+    const url = publicUrl(p, s)!
+    return { url, readers: readersOfText(await read(p)), subscribers: subs[url] ?? 0 }
+  }))
 }
 
 /** Writes the kept feed files again without changing their items, so that their `hubs` follow the setting. */

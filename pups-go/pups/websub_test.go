@@ -259,7 +259,7 @@ func TestWebsubOnOff(t *testing.T) {
 	ok(t, feedStored(a, "/feed.json")["hubs"] == nil, "still none")
 	page = hubSaveFeeds(a, F{"websub_enabled", "1", "websub_max", "1000", "websub_trusted", "feedly.com"})
 	includes(t, page.Text, "1 subscription now")
-	includes(t, page.Text, `<tr><td><a href="`+feedURL+`"><code>`+feedURL+`</code></a></td><td>1</td></tr>`)
+	includes(t, page.Text, `<tr><td><a href="`+feedURL+`"><code>`+feedURL+`</code></a></td><td>Everyone</td><td>1</td></tr>`)
 	notContains(t, page.Text, "feed.000000.json")
 	eq(t, feedStored(a, "/feed.json")["hubs"], []any{obj{"type": "WebSub", "url": hubURL}})
 	eq(t, feedItemIds(feedStored(a, "/feed.json")), []any{"a"})

@@ -166,6 +166,26 @@ describe('loadSite', () => {
         expect((await loadSite(O)).feeds.map(f => f.json.title)).toEqual(['Poll', 'Photos']);
     });
 
+    it('leaves out feeds whose file restricts them (RFC-18), whatever the links say', async () => {
+        const restricted = {level: 'restricted', domains: ['alice.example']};
+        const files: Record<string, unknown> = {family: restricted, broken: null, word: 'public', odd: {level: 'friends'}, nolevel: {}, open: {level: 'public'}};
+        mockFetch({
+            '/.well-known/host-meta.json': JSON.stringify({links: Object.keys(files).map(n => ({rel: 'https://bigwide.net/ns/feed', href: `${O}/feed/${n}.json`}))}),
+            '/feed.json': feed('Notes', {_access: restricted}),
+            ...Object.fromEntries(Object.entries(files).map(([n, _access]) => [`/feed/${n}.json`, feed(n, {_access})])),
+        });
+        expect((await loadSite(O)).feeds.map(f => f.name)).toEqual(['open']);
+    });
+
+    it('leaves out a feed if one of its links says that it is restricted', async () => {
+        const link = {rel: 'https://bigwide.net/ns/feed', href: `${O}/feed/family.json`};
+        const marked = {...link, properties: {'https://bigwide.net/ns/access': 'restricted'}};
+        for (const links of [[link, marked], [marked, link]]) {
+            mockFetch({'/.well-known/host-meta.json': JSON.stringify({links}), '/feed.json': feed('Notes'), '/feed/family.json': feed('Family')});
+            expect((await loadSite(O)).feeds.map(f => f.json.title)).toEqual(['Notes']);
+        }
+    });
+
     it('takes the feeds\' titles from their links, in the site\'s language, else the feed\'s own', async () => {
         const link = (href: string, titles?: Record<string, string>) => ({rel: 'https://bigwide.net/ns/feed', href, titles});
         mockFetch({

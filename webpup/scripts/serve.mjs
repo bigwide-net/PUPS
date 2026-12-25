@@ -25,7 +25,8 @@ const config = opt('--config');
 const WEBPUP = ['/index.html', '/webpups.js', '/webpup.css', '/theme.css'];
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.md': 'text/markdown', '.jpeg': 'image/jpeg', '.wav': 'audio/wav', '.txt': 'text/plain',
-    '.vcf': 'text/vcard', '.opml': 'text/x-opml', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
+    '.vcf': 'text/vcard', '.opml': 'text/x-opml', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp',
+    '.mp4': 'video/mp4', '.webm': 'video/webm', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.vtt': 'text/vtt' };
 const TEXT = new Set(['.json', '.md', '.vcf', '.opml', '.svg']);
 
 http.createServer((req, res) => {
@@ -55,7 +56,15 @@ http.createServer((req, res) => {
         if (TEXT.has(ext))
             body = body.toString('utf8').replaceAll('https://tim.example', origin);
     }
-    res.writeHead(200, headers);
+    // Browsers ask for parts of videos and audio files.
+    const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '') ?? [];
+    if (from && Number(from) < body.length) {
+        const end = Math.min(to ? Number(to) : Infinity, body.length - 1);
+        res.writeHead(206, { ...headers, 'Content-Range': `bytes ${from}-${end}/${body.length}` });
+        res.end(body.subarray(Number(from), end + 1));
+        return;
+    }
+    res.writeHead(200, { ...headers, 'Accept-Ranges': 'bytes' });
     res.end(body);
 }).listen(port, () => {
     console.log(`webpup dev server: http://localhost:${port}/  (data: ${path.relative(process.cwd(), data) || '.'})`);

@@ -79,7 +79,7 @@ Bunny created a pull zone for the script. Open it (**CDN**, or the script's **Ho
 4. Under **Caching**, set the cache expiration time to **Respect origin Cache-Control**. Don't add rules that cache your files: apps rely on reading the latest version.
 5. Under **Edge Rules**, add a rule that keeps your private files out of the cache (the pull zone may otherwise hand a cached private file, or a cached "not found", to the next request):
    - Action: **Override Cache Time**, `0` seconds.
-   - Conditions: **Request URL**, match any of `*/pups/private/*` and `*/appdata/*/private/*`.
+   - Conditions: **Request URL**, match any of `*/pups/private/*`, `*/appdata/*/private/*`, `*/feed.json` and `*/feed/*`. The last two are for [restricted feeds](README.md#feeds), which only their members can read.
 
    The `*` at the start makes the rule apply both under `/files/` and at the domain root.
 

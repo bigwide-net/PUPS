@@ -4,7 +4,7 @@ The pages of the **Personal Upload Server** ([RFC-6](https://github.com/bigwide-
 
 ## What it does
 
-- **Owner pages**: the consent screen apps send the owner to, setup, login, the apps page (with the mentions in the inbox), the feeds page (the kept feeds and WebSub), the comments page (the comments in the inbox, and auto-moderation), the mentions page (the sites that may forward mentions), the password page, the start page `/pups/` and the page *Homepage*.
+- **Owner pages**: the consent screen apps send the owner to, setup, login, the apps page (with the mentions in the inbox), the feeds page (the kept feeds with who can read them, and WebSub), the comments page (the comments in the inbox, and auto-moderation), the mentions page (the sites that may forward mentions), the password page, the start page `/pups/` and the page *Homepage*.
 - **The homepage**: [webpup](../../webpup), built and bundled as a module, served at `/` and `/p/…` while the owner has installed it, with its themes and `webpup-config.json`; or the owner's own `index.html`, which the servers read from their storage (`ownHomepageResponse`), and the page that explains both.
 - **Inbox pages**: the page that dismisses an inbox item, for readers without RFC-9 actions (used by [pups-inbox](../pups-inbox)).
 - **Shared rules**: the sanitizer for untrusted text (client metadata, scopes, paths, host-meta.json), `isPrivate()` and the wording of scopes, and `texts.json`.
@@ -25,6 +25,7 @@ The functions are pure: a server passes in plain data (its settings, the parsed 
 - `src/html.ts`: the page frame with its security headers, messages, and `confirmFields()`: how a form is confirmed. With a passkey, nothing visible (`owner.js` asks for it; the servers don't accept the password then); without one, `owner.js` asks for the password in a dialog, and only pages without script (`noscript`) or the login page have a password field.
 - `src/scopes.ts`: `isPrivate()`, the consent groups of the scopes and their wording.
 - `src/identity-tokens.ts`: identity tokens (RFC-10): the scope, the checks of a token exchange request, the signing key, the JWK Set, its link in `host-meta.json` and the signed token, with Web Crypto only; each server keeps the key and the log.
+- `src/identity-check.ts`: checking the identity tokens of others (RFC-10), for restricted feeds (RFC-18): finding a domain's keys through its `host-meta.json`, with a cache and limits, and verifying the token.
 - `src/consent.ts`: the consent screen.
 - `src/owner.ts`: setup, login, the apps page, the feeds page, the comments and mentions pages, and the password page.
 - `src/inbox.ts`: the inbox and auto-moderation sections of the apps and comments pages, the allowed senders of the mentions page (and the checks of `mention-senders.json`), and the pages that dismiss, publish or reject an inbox item.

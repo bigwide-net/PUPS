@@ -149,18 +149,25 @@ final class FileStore
         return $sum;
     }
 
+    /** Whether this request holds the storage lock. */
+    private bool $locked = false;
+
     /**
      * Runs `fn` while holding the storage lock, so that a precondition check and the write
-     * that follows can't be interleaved with another request.
+     * that follows can't be interleaved with another request. `fn` may call locked() again.
      */
     public function locked(callable $fn): mixed
     {
+        if ($this->locked)
+            return $fn();
         $lock = fopen("$this->root/.pups-lock", 'c');
         if (!$lock || !flock($lock, LOCK_EX))
             throw new \RuntimeException('Cannot lock the storage directory');
+        $this->locked = true;
         try {
             return $fn();
         } finally {
+            $this->locked = false;
             flock($lock, LOCK_UN);
             fclose($lock);
         }

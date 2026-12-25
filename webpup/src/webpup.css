@@ -233,6 +233,58 @@ body:not([data-state="loading"]) .wp-loading { display: none; }
 .wp-posts .postTitle { font-family: var(--wp-ui-font); letter-spacing: -0.01em; }
 .wp-posts .postBody a:hover { color: var(--wp-accent); }
 
+/* ---------- Card feeds (RFC-14; gallery.ts) ---------- */
+
+/* The byline is left out, and the title is the start of the text (cardtext.ts). */
+.wp-card .postByline, .wp-card .postBody:empty { display: none; }
+.wp-card-title a { color: inherit; text-decoration: none; }
+/* The frame has the shape of its tallest medium (aspect-ratio, set by the script); each medium is fitted into it. */
+.wp-gallery {
+    position: relative; width: 100%; max-height: 80vh; margin: 4px 0 16px; overflow: hidden; contain: layout paint;
+    border-radius: min(var(--wp-radius), 10px); background: #111; color: #fff; font: 14px/1.4 var(--wp-ui-font); user-select: none; -webkit-user-select: none;
+}
+.wp-gallery-viewport {
+    position: absolute; inset: 0; display: flex; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none;
+}
+.wp-gallery-viewport::-webkit-scrollbar { display: none; }
+.wp-gallery:has(.wp-gallery-viewport:focus-visible) { outline: 3px solid var(--wp-accent); outline-offset: 2px; }
+.wp-gallery-viewport:focus { outline: none; }
+.wp-gallery-slide { position: relative; flex: 0 0 100%; height: 100%; overflow: hidden; scroll-snap-align: center; scroll-snap-stop: always; }
+.wp-posts .wp-gallery .wp-gallery-media {
+    position: relative; display: block; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border-radius: 0; background: none; object-fit: contain;
+}
+.wp-posts .wp-gallery .wp-gallery-fill { object-fit: cover; }
+.wp-posts .wp-gallery audio { display: none; }
+/* A blurred copy behind a medium that doesn't fill the frame, instead of bars. */
+.wp-gallery-backdrop {
+    position: absolute; inset: -24px; width: calc(100% + 48px); height: calc(100% + 48px); max-width: none; object-fit: cover;
+    filter: blur(28px) brightness(0.7); pointer-events: none;
+}
+.wp-gallery-note { position: absolute; left: 50%; top: 22%; transform: translate(-50%, -50%); width: max-content; max-width: 80%; padding: 8px 14px; border-radius: 8px; background: rgba(0, 0, 0, 0.65); text-align: center; }
+.wp-gallery-progress { position: absolute; left: 16px; right: 16px; bottom: 28px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.35); }
+.wp-gallery-progress div { width: 0; height: 100%; border-radius: 2px; background: #fff; }
+/* No controls by default: the play icon shows where a medium waits for a tap, the others on hover, on focus or for a moment after a tap. */
+.wp-gallery-center, .wp-gallery-sound, .wp-gallery-arrow { position: absolute; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; color: #fff; opacity: 0; transition: opacity 0.2s; }
+.wp-gallery-center, .wp-gallery-sound, .wp-gallery-arrow span { border-radius: 50%; background: rgba(0, 0, 0, 0.5); }
+.wp-gallery-center { left: 50%; top: 50%; width: 60px; height: 60px; margin: -30px 0 0 -30px; pointer-events: none; }
+.wp-gallery-plays:is(.wp-gallery-waiting, .wp-gallery-controls) .wp-gallery-center { opacity: 1; }
+.wp-gallery-sound { right: 10px; top: 10px; z-index: 1; width: 38px; height: 38px; cursor: pointer; pointer-events: none; }
+.wp-gallery-sound[hidden] { display: none; }
+.wp-gallery-controls .wp-gallery-sound, .wp-gallery-sound:focus-visible, .wp-gallery-arrow:focus-visible { opacity: 1; pointer-events: auto; }
+/* Strips of the full height, so that a click beside the round button does it, too. */
+.wp-gallery-arrow { top: 0; bottom: 0; width: 64px; background: none; cursor: pointer; pointer-events: none; }
+.wp-gallery-arrow span { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; }
+.wp-gallery-previous { left: 0; padding-right: 22px; }
+.wp-gallery-next { right: 0; padding-left: 22px; }
+@media (hover: hover) {
+    .wp-gallery:hover :is(.wp-gallery-sound, .wp-gallery-arrow) { opacity: 0.85; pointer-events: auto; }
+    .wp-gallery :is(.wp-gallery-sound, .wp-gallery-arrow):hover { opacity: 1; }
+}
+.wp-gallery-dots { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; justify-content: center; gap: 6px; pointer-events: none; }
+.wp-gallery-dots span { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, 0.5); box-shadow: 0 0 2px rgba(0, 0, 0, 0.5); }
+.wp-gallery-dots .wp-current-dot { background: #fff; transform: scale(1.25); }
+.wp-gallery-counter { position: absolute; right: 10px; bottom: 10px; padding: 2px 8px; border-radius: 10px; background: rgba(0, 0, 0, 0.55); font-size: 12px; pointer-events: none; }
+
 /* Images are centered: those that are blocks themselves (the lead image, figures, a body's top-level
    images), and the inline ones in blocks that hold nothing but images (markImageBlocks, .imageBlock). */
 .postImage img, .postBody > img, .postBody figure img { margin-left: auto; margin-right: auto; }
@@ -240,8 +292,8 @@ body:not([data-state="loading"]) .wp-loading { display: none; }
 .wp-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 0; padding: 0; list-style: none; }
 .wp-tags li { padding: 2px 10px; border-radius: 999px; background: var(--wp-bg); color: var(--wp-text-2); font: 500 13px/1.6 var(--wp-ui-font); }
 .wp-tags li::before { content: '#'; color: var(--wp-muted); }
-.wp-post-actions { display: flex; gap: 6px; margin: 14px -8px 0; padding-top: 10px; border-top: 1px solid var(--wp-line-soft); }
-.wp-post-action { display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 6px; color: var(--wp-muted); font: 500 14px var(--wp-ui-font); text-decoration: none; }
+.wp-post-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px -8px 0; padding-top: 10px; border-top: 1px solid var(--wp-line-soft); }
+.wp-post-action { display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 6px; color: var(--wp-muted); font: 500 14px var(--wp-ui-font); text-decoration: none; white-space: nowrap; }
 .wp-post-action:hover { color: var(--wp-text); background: var(--wp-bg); }
 .wp-post-reply { margin-left: auto; }
 button.wp-post-action { border: 0; background: none; cursor: pointer; }
