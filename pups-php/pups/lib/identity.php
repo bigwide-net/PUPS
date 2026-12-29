@@ -3,7 +3,7 @@
 namespace Pups;
 
 /**
- * Identity tokens (RFC-10): an app with the scope `identity-tokens` exchanges its access token at the token endpoint
+ * Identity tokens: an app with the scope `identity-tokens` exchanges its access token at the token endpoint
  * (RFC 8693) for a token that says that the owner acts, through the app, at one other site: a JWT as in RFC 9068,
  * signed with RS256 and valid for a minute. The server makes its RSA key pair on first use and keeps it in
  * data/identity-key.json, outside the storage, where nothing serves it; the public key is the JWK Set at
@@ -16,24 +16,24 @@ const IDENTITY_SCOPE = 'identity-tokens';
 const TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
 const ACCESS_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token';
 const JWT_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:jwt';
-/** Seconds: RFC-10 recommends 60, and allows at most 300. */
+/** Seconds: Identity Tokens recommends 60, and allows at most 300. */
 const IDENTITY_TOKEN_TTL = 60;
-/** Seconds that a read token lives, for fetching personal feeds (RFC-10 "Read tokens": at most 86,400, recommended). */
+/** Seconds that a read token lives, for fetching personal feeds (Identity Tokens "Read tokens": at most 86,400, recommended). */
 const READ_TOKEN_TTL = 86_400;
 /** Identity tokens per grant and minute; more get 429. */
 const IDENTITY_TOKENS_PER_MINUTE = 60;
-/** How long the log of issued tokens is kept (RFC-10 "Log": at least 30 days). */
+/** How long the log of issued tokens is kept (Identity Tokens "Log": at least 30 days). */
 const IDENTITY_LOG_MS = 30 * 24 * 3600_000;
-/** Seconds that verifiers may cache the JWK Set (RFC-10: at most 3600). */
+/** Seconds that verifiers may cache the JWK Set (Identity Tokens: at most 3600). */
 const JWKS_MAX_AGE = 600;
 /** Where the JWK Set is, relative to the base. No app can write there: well-known paths can't be in /pups/ (config.php). */
 const JWKS_PATH = '/pups/jwks.json';
 
 /**
- * Whether `value` is an audience that RFC-10 allows: exactly one https origin as the URL parser writes it (lowercase
- * host in ASCII form, a port only if it isn't 443), without path, `/`, query, user info or fragment, and not a local
- * name or an IP address. Stricter than the URL parser in one way: the labels of the host are letters, digits and
- * inner hyphens only.
+ * Whether `value` is an audience that Identity Tokens allows: exactly one https origin as the URL parser writes it
+ * (lowercase host in ASCII form, a port only if it isn't 443), without path, `/`, query, user info or fragment, and not
+ * a local name or an IP address. Stricter than the URL parser in one way: the labels of the host are letters, digits
+ * and inner hyphens only.
  */
 function isAudience(string $value): bool
 {
@@ -46,7 +46,8 @@ function isAudience(string $value): bool
 }
 
 /**
- * Checks a token exchange request (RFC-10 "Token exchange"), apart from the subject token, which the caller looks up:
+ * Checks a token exchange request (Identity Tokens "Token exchange"), apart from the subject token, which the caller
+ * looks up:
  * an access token as subject, no `resource`, `actor_token` or other `requested_token_type` than a JWT, one audience, and
  * no `scope` but `read`, which asks for a read token. Returns ['subjectToken', 'audience', 'read'] or ['error', 'description'].
  */
@@ -84,8 +85,8 @@ function identityKeyFile(Config $c): string
 
 /**
  * The key that signs identity tokens: ['kid', 'createdAt', 'pem' (the private key), 'n', 'e' (the public key, base64url)],
- * made on first use; with `replace`, a new one in place of it, at once (RFC-10 "Compromise"). It is made under the
- * state lock, so that parallel requests don't make two, and stored with mode 0600.
+ * made on first use; with `replace`, a new one in place of it, at once (Identity Tokens "Compromise"). It is made under
+ * the state lock, so that parallel requests don't make two, and stored with mode 0600.
  */
 function signingKey(Ctx $ctx, bool $replace = false): array
 {
@@ -117,8 +118,8 @@ function jwkSet(array $key): array
 }
 
 /**
- * Signs an identity token (RFC-10 "The token"), valid for IDENTITY_TOKEN_TTL seconds; with `read`, a read token, with
- * `"scope": "read"`, valid for READ_TOKEN_TTL seconds. `claims`: iss, sub, aud, client_id.
+ * Signs an identity token (Identity Tokens "The token"), valid for IDENTITY_TOKEN_TTL seconds; with `read`, a read
+ * token, with `"scope": "read"`, valid for READ_TOKEN_TTL seconds. `claims`: iss, sub, aud, client_id.
  */
 function signIdentityToken(array $key, array $claims, int $now, bool $read = false): string
 {

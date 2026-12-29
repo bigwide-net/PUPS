@@ -3,28 +3,28 @@
 namespace Pups;
 
 /**
- * Comment feeds (RFC-7 "Publishing comments"): the comments on the owner's posts, and the replies to
- * them, that the owner approved in the inbox, republished by this server (RFC-4 `republish: "full"` or
+ * Comment feeds (PUPS Feeds "Publishing comments"): the comments on the owner's posts, and the replies to
+ * them, that the owner approved in the inbox, republished by this server (Feed Submissions `republish: "full"` or
  * `"summary"`). Every post or comment with replies has one comment feed of its direct replies, newest
  * first: a post's is `<feed dir>/comments/<index>.json`, a comment's `<feed dir>/comments/<index>/<comment
- * id>.json`, whatever its depth (see commentFeedPath()). The item's `_source.comments` (RFC-1) names it
+ * id>.json`, whatever its depth (see commentFeedPath()). The item's `_source.comments` (JSON Feed Source) names it
  * with the counts, and the comment feed names the item it answers in `_pups.inReplyTo`. Replies are
- * nested as deep as the feed's policy allows (RFC-4 `maxDepth`), and at most MAX_DEPTH_LIMIT levels.
+ * nested as deep as the feed's policy allows (Feed Submissions `maxDepth`), and at most MAX_DEPTH_LIMIT levels.
  */
 
-/** RFC-4's default `commentLimit`: the comments a post may have, on all levels. */
+/** Feed Submissions' default `commentLimit`: the comments a post may have, on all levels. */
 const COMMENT_POLICY_LIMIT = 1000;
-/** RFC-4's default `maxDepth`, and the deepest nesting this server publishes. */
+/** Feed Submissions' default `maxDepth`, and the deepest nesting this server publishes. */
 const MAX_DEPTH_DEFAULT = 5;
 const MAX_DEPTH_LIMIT = 10;
-/** The values of RFC-4 `republish` under which approved comments are published. */
+/** The values of Feed Submissions `republish` under which approved comments are published. */
 const PUBLISHING = ['full', 'summary'];
-/** RFC-4, whose `_commenting` carries `notifyReplies`. */
-const COMMENTING_ABOUT = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-4-Feed-Submissions.md';
+/** Feed Submissions, whose `_commenting` carries `notifyReplies`. */
+const COMMENTING_ABOUT = 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md';
 /** An abstract (`republish: "summary"`) has at most this many characters. */
 const SUMMARY_CHARS = 150;
 
-/** A policy's `maxDepth` as this server applies it: RFC-4's default if it is missing, and between 1 and MAX_DEPTH_LIMIT. */
+/** A policy's `maxDepth` as this server applies it: Feed Submissions' default if it is missing, and between 1 and MAX_DEPTH_LIMIT. */
 function maxDepthOf(mixed $v): int
 {
     return is_int($v) ? max(1, min(MAX_DEPTH_LIMIT, $v)) : MAX_DEPTH_DEFAULT;
@@ -180,20 +180,21 @@ function newCommentFeed(Ctx $ctx, array $thread): \stdClass
         'home_page_url' => is_string($url) && preg_match('#^https?://#i', $url) ? $url : $c->me,
         'feed_url' => publicUrl($path, $c),
         'user_comment' => ($thread['depth'] === 1 ? 'The comments on ' : 'The replies to ') . "{$thread['parentAddress']} that the owner approved, "
-            . 'republished by a Personal Upload Server (PUPS) following ' . FEED_SPEC . ' and https://github.com/bigwide-net/RFCs/blob/main/RFC-4-Feed-Submissions.md.',
+            . 'republished by a Personal Upload Server (PUPS) following ' . FEED_SPEC . ' and https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md.',
         '_pups' => (object) ['about' => FEED_SPEC, 'pupsControlled' => true, 'inReplyTo' => $thread['parentAddress']],
-        // As the archives of a restricted feed (RFC-18).
+        // As the archives of a restricted feed.
         ...($thread['feed']->restricted() ? ['_access' => (object) ['level' => 'restricted']] : []),
         'items' => [],
     ];
 }
 
 /**
- * The comment as republished (RFC-4 "What is republished"), from its inbox item: the title, the
- * content as the inbox keeps it (RFC-5 Comment HTML) and the Markdown it came from, the author's name, link and verified account, its date,
- * `_source.inReplyTo`, and `_commenting.notifyReplies` if its author opted out of reply mentions. Its id is the guid of the submission. With `republish: "summary"`
- * (`mode`, by default what the author agreed to), the content is an abstract: the plain text,
- * cut off after 150 characters, as `content_text`; `url` links to the full text.
+ * The comment as republished (Feed Submissions "What is republished"), from its inbox item: the title, the
+ * content as the inbox keeps it (Comment HTML) and the Markdown it came from, the author's name, link and verified
+ * account, its date, `_source.inReplyTo`, and `_commenting.notifyReplies` if its author opted out of reply mentions.
+ * Its id is the guid of the submission. With `republish: "summary"` (`mode`, by default what the author agreed to), the
+ * content is an abstract: the plain text, cut off after 150 characters, as `content_text`; `url` links to the full
+ * text.
  */
 function commentItem(array $inboxItem, ?string $mode = null): \stdClass
 {
@@ -218,7 +219,7 @@ function commentItem(array $inboxItem, ?string $mode = null): \stdClass
 }
 
 /**
- * Turns the target in a comment's `_source.inReplyTo` into RFC-1's object form, with the feed that
+ * Turns the target in a comment's `_source.inReplyTo` into JSON Feed Source's object form, with the feed that
  * holds what it answers (the target without its `#id`) and a title, which a reader shows as "In reply
  * to …": for a comment on a post, the title of the post's feed; for a reply, the title of the comment
  * it answers, if it has one, else none, so that the reader names it. The comment's content is left
@@ -235,7 +236,7 @@ function setInReplyTo(\stdClass $comment, array $thread): void
 }
 
 /**
- * The counts of a comment feed for `_source.comments` (RFC-1): its items, and with all replies to
+ * The counts of a comment feed for `_source.comments` (JSON Feed Source): its items, and with all replies to
  * them, as far as the items say.
  */
 function commentCounts(?\stdClass $doc): array
@@ -314,7 +315,8 @@ function publishComment(Ctx $ctx, array $inboxItem, ?\stdClass &$built = null): 
             setComments($comment, $open);
             array_unshift($doc->items, $comment);
         } else {
-            // An edit keeps the date of publication, the replies (RFC-4 "Edits and deletes") and the reactions (RFC-16).
+            // An edit keeps the date of publication, the replies (Feed Submissions "Edits and deletes") and the
+            // reactions.
             $old = $doc->items[$at];
             if (is_string($old->date_published ?? null))
                 $comment->date_published = $old->date_published;
@@ -332,7 +334,7 @@ function publishComment(Ctx $ctx, array $inboxItem, ?\stdClass &$built = null): 
 }
 
 /**
- * Removes a published comment, with all replies to it (RFC-4 "Edits and deletes"), from the comment
+ * Removes a published comment, with all replies to it (Feed Submissions "Edits and deletes"), from the comment
  * feed of what it answers, `target`, and updates the counts up to the post. Returns what was removed,
  * each ['item', 'address']: the comment first, and every reply after what it answers; [] if it wasn't there.
  */
@@ -360,7 +362,7 @@ function unpublishComment(Ctx $ctx, string $target, string $id): array
         $doc->items = array_values(array_filter($doc->items, fn($i) => itemId($i) !== $id));
         dropReplies($ctx, $thread['path'], $thread['index'], $id);
         writeThread($ctx, $thread);
-        // Their reactions go with them (RFC-16 "Notes for servers").
+        // Their reactions go with them (Reactions "Reactions on the server").
         dropCommentReactions($ctx, $thread['path'], $thread['index'], array_filter(array_map(fn($r) => itemId($r['item']), $removed), 'is_string'));
         return $removed;
     });

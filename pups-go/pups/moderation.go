@@ -68,7 +68,7 @@ func moderationFile(c *Config) string {
 // ModerationSettings are the settings with their defaults: Enabled, ApiKey ("" if none), Endpoint, Model, Threshold
 // (percent), Criteria, DailyTokens (thousands), Notify (whether comments that auto-moderation published go into the
 // inbox, so that the owner can reject them), Encrypted (whether the model may rate comments that were sent encrypted,
-// RFC-19).
+// Encrypted Submissions).
 type ModerationSettings struct {
 	Enabled     bool
 	ApiKey      string

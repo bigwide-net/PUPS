@@ -1,5 +1,5 @@
 <?php
-// Restricted feeds (RFC-18): who reads the feed file, its archives and its comment feeds, and what host-meta.json says.
+// Restricted feeds: who reads the feed file, its archives and its comment feeds, and what host-meta.json says.
 
 namespace Pups\Test;
 
@@ -120,7 +120,7 @@ test('restricted feeds: are read by the owner, the members and the apps that wri
     eq([$t->put('/feed/family/media/x9.json', $tok, '{}')->status, $t->get('/feed/family/media/x9.json')->status], [201, 200]);
 });
 
-test('restricted feeds: identity tokens are checked as RFC-10 says, with the keys kept', function () {
+test('restricted feeds: identity tokens are checked as Identity Tokens says, with the keys kept', function () {
     [$t] = familySetup();
     $s = intdiv($t->ctx->now(), 1000);
     $check = fn(array $claims, bool $read = true) => checkIdentityToken($t->ctx, tokenOf($t, 'bob.example.net', $claims, $read));

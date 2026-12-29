@@ -1,22 +1,22 @@
 # webpup
 
-A single-page website for a domain with a [Personal Upload Server](https://github.com/bigwide-net/RFCs/blob/main/RFC-6-Personal-Upload-Server.md)
+A single-page website for a domain with a [Personal Upload Server](https://github.com/bigwide-net/RFCs/blob/main/PUPS/PUPS.md)
 (PUPS). Apps write the owner's feeds, pages and profile through PUPS; webpup turns them into a website,
 in the visitor's browser, without any server code:
 
 - the profile header: banner, avatar, name, summary (from `host-meta.json`), a reader-independent
   **Follow** button and an email button (from `contact.vcf`);
 - **Posts**: every post of `/feed.json`, rendered like Downread's reader (images, audio and video,
-  embeds), with archive pages for feeds that have archives ([RFC-7](https://github.com/bigwide-net/RFCs/blob/main/RFC-7-Feed-Publishing-with-PUPS.md));
-- **comments** on posts that have a comment feed ([RFC-1](https://github.com/bigwide-net/RFCs/blob/main/RFC-1-Source-for-JSON-Feeds.md)
+  embeds), with archive pages for feeds that have archives ([PUPS Feeds](https://github.com/bigwide-net/RFCs/blob/main/PUPS/PUPS-Feeds.md));
+- **comments** on posts that have a comment feed ([JSON Feed Source](https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Source.md)
   `_source.comments`, which PUPS writes for the comments the owner approved): "3 comments" opens them
   below the post, and on the post's own page they are open; replies open under their comment;
-- **reactions** ([RFC-16](https://github.com/bigwide-net/RFCs/blob/main/RFC-16-Reactions.md) `_reactions`) on posts
+- **reactions** ([Reactions](https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md#reactions) `_reactions`) on posts
   and comments: in a feed that takes one or two reactions, each with its count; otherwise the total with the three
   most frequent, which opens the list of all reactions given, by count;
-- **share counts** ([RFC-17](https://github.com/bigwide-net/RFCs/blob/main/RFC-17-Sharing-and-Linking.md#share-counts)
+- **share counts** ([Sharing and Linking](https://github.com/bigwide-net/RFCs/blob/main/Interactions/Sharing-and-Linking.md#share-counts)
   `_shares`) on posts: a chip with a share icon and the count, after the reactions, also capped counts like `100+`;
-- **card feeds** ([RFC-14](https://github.com/bigwide-net/RFCs/blob/main/RFC-14-Card-Feeds.md) `_cards`): each post shows
+- **card feeds** ([Card Feeds](https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/Card-Feeds.md) `_cards`): each post shows
   its photos, videos and audio clips as a gallery to swipe through (see [Card feeds](#card-feeds));
 - one tab per further feed registered in `host-meta.json` (`/feed/<name>.json`), named by the link's
   `titles` (in the site's language, else `default`), else by the feed's own title;
@@ -107,12 +107,12 @@ keep it). The answer is kept in the browser's localStorage for 7 days.
   name, also `about` or `archive`.
 - Archive pages are numbered like the archive files: page 3 is `feed.000003.json`. The numbers
   never change, so links to an archive page, and to the posts on it (`#id`), stay valid forever
-  (RFC-7: "the archive's URL plus `#id` addresses an item forever"). Page 0 holds the oldest posts.
-- **Post pages** show one post. webpup finds it by its index ([RFC-7](https://github.com/bigwide-net/RFCs/blob/main/RFC-7-Feed-Publishing-with-PUPS.md#indexes)): in the
+  (PUPS Feeds: "the archive's URL plus `#id` addresses an item forever"). Page 0 holds the oldest posts.
+- **Post pages** show one post. webpup finds it by its index ([PUPS Feeds](https://github.com/bigwide-net/RFCs/blob/main/PUPS/PUPS-Feeds.md#indexes)): in the
   feed file, else in archive ⌊index / 20⌋ or one next to it, so it loads at most a few files. Each
   post's **Link** goes there. Apps that write the feeds give new posts this URL as their `url` when
   `host-meta.json` has the site property `https://bigwide.net/ns/post-url-template`
-  ([RFC-6](https://github.com/bigwide-net/RFCs/blob/main/RFC-6-Personal-Upload-Server.md#post-urls)), e.g.
+  ([PUPS](https://github.com/bigwide-net/RFCs/blob/main/PUPS/PUPS.md#post-urls)), e.g.
   `"https://tim.example/p/{feed}/post/{index}"` (or `…/index.html?show=post&feed={feed}&index={index}`
   without the rewrite). pups-php sets it when it installs webpup; by hand, add it yourself. An item
   whose `url` is such a page of the site gets no extra **Open** link.
@@ -121,7 +121,7 @@ keep it). The answer is kept in the browser's localStorage for 7 days.
 
 ## Card feeds
 
-A feed with `"_cards": { "layout": "cards" }` ([RFC-14](https://github.com/bigwide-net/RFCs/blob/main/RFC-14-Card-Feeds.md))
+A feed with `"_cards": { "layout": "cards" }` ([Card Feeds](https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/Card-Feeds.md))
 is shown as cards, like in Downread, as a list; there is no full-screen mode and no grid. All other feeds, also those
 with `"layout": "list"`, are shown as regular posts.
 
@@ -133,7 +133,7 @@ with `"layout": "list"`, are shown as regular posts.
   With reduced motion or data saving, nothing starts by itself.
 - **HLS** streams play in browsers that support them without a library, such as Safari. Others play the next version
   that they can (an MP4 file), else the sound-only version, else they show the thumbnail and a note. So add an MP4 version.
-- **Text.** The title in bold, then the body, reduced to RFC-5's formatting. The `multimedia` fallback HTML is removed.
+- **Text.** The title in bold, then the body, reduced to Comment HTML's formatting. The `multimedia` fallback HTML is removed.
 
 ## Keyboard
 
@@ -147,11 +147,11 @@ All from the site's own origin, in parallel:
 
 - `/.well-known/host-meta.json`: the feeds (links with `rel` `https://bigwide.net/ns/feed` to
   `/feed/<name>.json` on this site; others, like feeds on other domains or RSS feeds, are ignored,
-  and so are feeds that visitors can't read: links with the [RFC-10](https://github.com/bigwide-net/RFCs/blob/main/RFC-10-Identity-Tokens.md#announcing-a-feed)
+  and so are feeds that visitors can't read: links with the [Restricted Feeds](https://github.com/bigwide-net/RFCs/blob/main/Identity-and-Access/Restricted-Feeds.md#announcing-a-feed)
   property `https://bigwide.net/ns/access` set to `restricted`, `personal` or an unknown value, and feeds
-  whose file has an `_access` ([RFC-18](https://github.com/bigwide-net/RFCs/blob/main/RFC-18-Restricted-Feeds.md))
+  whose file has an `_access` ([Restricted Feeds](https://github.com/bigwide-net/RFCs/blob/main/Identity-and-Access/Restricted-Feeds.md))
   other than `public`, even if the server gives it to everybody)
-  and the [site properties](https://github.com/bigwide-net/RFCs/blob/main/RFC-6-Personal-Upload-Server.md#site-properties):
+  and the [site properties](https://github.com/bigwide-net/RFCs/blob/main/PUPS/PUPS.md#site-properties):
 
   | Property | Used for |
   | --- | --- |
@@ -169,7 +169,7 @@ All from the site's own origin, in parallel:
 - The **pages**: links with `rel` `https://bigwide.net/ns/pages` to Markdown files on this
   site. See [Pages and footer](#pages-and-footer). Links with the former `rel`
   `https://bigwide.net/ns/webpup-pages` count as well, until a later version.
-- The **links** ([RFC-15](https://github.com/bigwide-net/RFCs/blob/main/RFC-15-Site-Profiles.md#links)),
+- The **links** ([Site Profiles](https://github.com/bigwide-net/RFCs/blob/main/Identity-and-Access/Site-Profiles.md#links)),
   shown below the summary, at most 20: `https://bigwide.net/ns/web-link` links with their label as
   text, and `https://bigwide.net/ns/profile-link` links as `Label: domain`, linking `https://<domain>/`.
 - The **footer**: the Markdown file of the property `https://bigwide.net/ns/webpup-footer`.
@@ -180,7 +180,7 @@ All from the site's own origin, in parallel:
   again with `Accept: */*`, as bonBon does. An answer of type `text/html` is not used (e.g. a server
   that answers unknown paths with `index.html`); anything else is read as Markdown.
 - `/feed.json`, registered or not (unless it is restricted, see above), and the registered named feeds. Archives
-  ([RFC-13](https://github.com/bigwide-net/RFCs/blob/main/RFC-13-JSON-Feed-Archives.md):
+  ([JSON Feed Archives](https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Archives.md):
   `_archive.archive_url`, and `archive_template` if given) are loaded when an archive page is opened.
   Feeds without `archive_url` have no archive pages. Feeds of earlier drafts, with `archive_url` and
   `index` in `_pups`, work as well.
@@ -191,7 +191,7 @@ All from the site's own origin, in parallel:
 
 Markdown files of the site become pages when `host-meta.json` links them. Apps publish them through
 PUPS: the files go into the well-known directory `/pups/pages/`, and the host-meta endpoint adds the
-links (with `titles` and `webpup-hidden`), orders them and sets the footer (RFC-6, "Pages"). The
+links (with `titles` and `webpup-hidden`), orders them and sets the footer (PUPS, "Pages"). The
 owner can also edit `host-meta.json` by hand.
 
 ```json
@@ -244,7 +244,7 @@ the file:
 - `"homepage": "/index.md"` in `webpup-config.json`: the path of any Markdown file on the site. If it
   is also a registered page, it gets the page's title.
 - In `host-meta.json`, the page link with the property `https://bigwide.net/ns/webpup-homepage` set
-  to `"true"` ([RFC-6, Pages](https://github.com/bigwide-net/RFCs/blob/main/RFC-6-Personal-Upload-Server.md#pages)).
+  to `"true"` ([PUPS, Pages](https://github.com/bigwide-net/RFCs/blob/main/PUPS/PUPS.md#pages)).
   Apps that publish pages can set it. If several links have it, the first one counts.
 
 The config wins over `host-meta.json`. The home page is neither a tab of its own nor on the Pages
@@ -300,7 +300,7 @@ The follow dialog of rssdirectory.org and sodir.org (`follow` in bigwide-net/lib
 (Downread first, then Feedbin, Feedly, Inoreader, NetNewsWire, NewsBlur, HyperTexting on iOS, or a
 custom subscribe URL), webpup opens the feed there; "Remember" makes the next Follow go straight to
 it. The feed URL can also be copied. The list is `READERS` in `src/follow.ts`. **TODO:** check that
-every listed reader subscribes to JSON Feeds (RFC-7 feeds are JSON only), and drop those that don't.
+every listed reader subscribes to JSON Feeds (PUPS feeds are JSON only), and drop those that don't.
 
 ## Development
 

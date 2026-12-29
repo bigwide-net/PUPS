@@ -14,11 +14,11 @@
 // Pages are the Markdown files registered in host-meta.json (rel https://bigwide.net/ns/pages),
 // named by their file name. Other Markdown files of the site that pages link to are shown by their path ("md").
 // The home page (/) is the main feed, or a Markdown page (webpup-config.json's homepage, or the page
-// marked in host-meta.json); then the main feed is /p/blog. The main feed (/feed.json) is "blog"; named feeds (/feed/<name>.json, RFC-7) are under "feed", so
-// a feed can have any name, also "about" or "archive". Archive pages are numbered like the archive
-// files (feed.000003.json is page 3), so their URLs never change. A post has a page of its own,
-// addressed by its feed's path (feed, feed/photos) and its index (_archive.index, RFC-13): the URL of
-// the site property https://bigwide.net/ns/post-url-template (RFC-6), {feed} and {index} filled in.
+// marked in host-meta.json); then the main feed is /p/blog. The main feed (/feed.json) is "blog"; named feeds
+// (/feed/<name>.json, PUPS Feeds) are under "feed", so a feed can have any name, also "about" or "archive". Archive
+// pages are numbered like the archive files (feed.000003.json is page 3), so their URLs never change. A post has a page
+// of its own, addressed by its feed's path (feed, feed/photos) and its index (_archive.index, JSON Feed Archives): the
+// URL of the site property https://bigwide.net/ns/post-url-template (PUPS), {feed} and {index} filled in.
 // Without an index, a post is its page + #<item id>.
 // Both styles are always understood; links use the style the server supports (detectUrlStyle).
 //
@@ -48,7 +48,7 @@ export interface UrlStyle {
 
 const INFO_PAGES: InfoPage[] = ['about', 'following', 'contact'];
 
-/** RFC-7 feed names: 1 to 40 lowercase letters, digits and '-', not at the start or end. */
+/** PUPS feed names: 1 to 40 lowercase letters, digits and '-', not at the start or end. */
 export const isFeedName = (s: string | null | undefined): s is string =>
     !!s && /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(s) && s != 'images' && s != 'media';
 

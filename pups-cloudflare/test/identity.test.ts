@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { HOST_META_KEY } from '../src/hostmeta'
 import { bearer, call, connect, form, mockClientFetch, ORIGIN, PASSWORD, put, registerClient, setupOwner, useEnv } from './helpers'
 
-// Identity tokens (RFC-10): the scope, the token exchange, the JWK Set and the log on the apps page.
+// Identity tokens: the scope, the token exchange, the JWK Set and the log on the apps page.
 
 const app = registerClient('reader.example')
 const writer = registerClient('writer.example')

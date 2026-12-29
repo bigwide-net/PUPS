@@ -13,7 +13,7 @@ export const FEED_REL = 'https://bigwide.net/ns/feed';
  *  property HIDDEN_PROP "true" is a page that is only linked (e.g. an imprint, from the footer): it
  *  is neither a tab nor on the Pages tab. */
 export const PAGES_REL = 'https://bigwide.net/ns/pages';
-/** The former name of PAGES_REL (RFC-15): its links count as pages too, in one list with the others.
+/** The former name of PAGES_REL (Site Profiles): its links count as pages too, in one list with the others.
  *  Accepted until a later version. */
 export const LEGACY_PAGES_REL = 'https://bigwide.net/ns/webpup-pages';
 const isPageLink = (l: HostMetaLink | undefined) => l?.rel == PAGES_REL || l?.rel == LEGACY_PAGES_REL;
@@ -21,29 +21,29 @@ export const HIDDEN_PROP = 'https://bigwide.net/ns/webpup-hidden';
 /** A page link with this property "true" is the site's home page: shown at / instead of the main
  *  feed. The first such link counts. webpup-config.json's "homepage" overrides it. */
 export const HOMEPAGE_PROP = 'https://bigwide.net/ns/webpup-homepage';
-/** The link property of RFC-10 that marks a feed that needs an identity token: "restricted",
+/** The link property of Restricted Feeds that marks a feed that needs an identity token: "restricted",
  *  "personal" or "optional". Visitors can read only public and optional feeds. */
 export const ACCESS_PROP = 'https://bigwide.net/ns/access';
 const NS = 'https://bigwide.net/ns/';
-/** The named links of RFC-15 ("Links"), shown below the summary: a web page, or another domain's profile. */
+/** The named links of Site Profiles ("Links"), shown below the summary: a web page, or another domain's profile. */
 export const WEB_LINK_REL = 'https://bigwide.net/ns/web-link';
 export const PROFILE_LINK_REL = 'https://bigwide.net/ns/profile-link';
 /** At most this many links are shown. */
 export const MAX_LINKS = 20;
 
-/** A named link (RFC-15): a web page (`url`), or the profile of another domain (`domain`). */
+/** A named link (Site Profiles): a web page (`url`), or the profile of another domain (`domain`). */
 export type ProfileLink =
     | {kind: 'web', url: string, label?: string}
     | {kind: 'profile', domain: string, label?: string};
 
-/** The host-meta.json properties webpup uses (RFC-6, The list of well-known paths). */
+/** The host-meta.json properties webpup uses (PUPS, The list of well-known paths). */
 export interface SiteProps {
     name?: string;
     title?: string;
     summary?: string;
     /** URLs of images in /pups/images/. */
     avatar?: string;
-    /** How the avatar is shown (RFC-15, Avatar shape): undefined is `rounded`, the default. */
+    /** How the avatar is shown (Site Profiles, Avatar shape): undefined is `rounded`, the default. */
     avatarShape?: 'circle' | 'square';
     banner?: string;
     themeColor?: string;
@@ -89,9 +89,9 @@ export interface SiteFeed {
     name?: string;
     url: string;
     json: JsonFeed;
-    /** The title of its link in host-meta.json (RFC-7, Registering feeds), if it has one. */
+    /** The title of its link in host-meta.json (PUPS Feeds, Registering feeds), if it has one. */
     title?: string;
-    /** From _archive (RFC-13): the archive URL template with `{number}`, the newest's number, and the archive size. */
+    /** From _archive (JSON Feed Archives): the archive URL template with `{number}`, the newest's number, and the archive size. */
     archives?: {template: string, newest: number, size: number};
 }
 
@@ -107,7 +107,7 @@ export interface Site {
     contact?: Contact;
     /** In the order of host-meta.json. */
     pages: SitePage[];
-    /** The named links below the summary (RFC-15), in the order of host-meta.json; undefined without any. */
+    /** The named links below the summary (Site Profiles), in the order of host-meta.json; undefined without any. */
     links?: ProfileLink[];
     /** The Markdown home page, shown at / instead of the main feed: webpup-config.json's homepage,
      *  else the page marked with HOMEPAGE_PROP. One of `pages` if it is registered. */
@@ -161,7 +161,7 @@ export function loadMarkdown(url: string): Promise<string | undefined> {
 
 /** The feed name of a feed URL of this site: '' for /feed.json, the name for /feed/<name>.json.
  *  Undefined for anything else, also for feeds on other hosts: webpup shows only the site's own
- *  feeds, as RFC-7 lays them out. */
+ *  feeds, as PUPS Feeds lays them out. */
 export function feedNameOf(url: string, origin: string): string | undefined {
     let u: URL;
     try {
@@ -181,9 +181,9 @@ const ARCHIVE = /^(.*\/feed\.)(\d{6})\.json$/;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * The archives of a feed with _archive.archive_url (RFC-13), on this site: their URLs from _archive.archive_template,
- * or, without one, feed.000000.json... next to the newest (RFC-7 names; also feeds of earlier drafts, which kept
- * archive_url in _pups).
+ * The archives of a feed with _archive.archive_url (JSON Feed Archives), on this site: their URLs from
+ * _archive.archive_template, or, without one, feed.000000.json... next to the newest (PUPS Feeds names; also feeds of
+ * earlier drafts, which kept archive_url in _pups).
  */
 export function archivesOf(json: JsonFeed, origin: string): SiteFeed['archives'] {
     const url = httpUrl(json._archive?.archive_url ?? json._pups?.archive_url, origin);
@@ -214,7 +214,7 @@ export function loadArchive(feed: SiteFeed, n: number): Promise<JsonFeed | undef
     return p;
 }
 
-/** The item with index `index` (RFC-13, "Finding an item by index"): in the feed file, else in archive
+/** The item with index `index` (JSON Feed Archives, "Finding an item by index"): in the feed file, else in archive
  *  min(newest, ⌊index / archive size⌋), going down or up from there. Undefined if no file has it. */
 export async function findItem(feed: SiteFeed, index: number): Promise<JsonFeedItem | undefined> {
     const has = (items: JsonFeedItem[]) => items.find(i => itemIndex(i) == index);
@@ -252,14 +252,14 @@ interface HostMeta {
     properties?: Record<string, unknown>;
 }
 
-/** Whether a visitor's browser can read the feed of a link: not for RFC-10's restricted and
+/** Whether a visitor's browser can read the feed of a link: not for Restricted Feeds' restricted and
  *  personal feeds, nor for access levels webpup doesn't know. */
 function isPublicFeed(link: HostMetaLink): boolean {
     const access = link.properties && typeof link.properties == 'object' ? link.properties[ACCESS_PROP] : undefined;
     return access == undefined || access == 'public' || access == 'optional';
 }
 
-/** Whether everybody may read a feed, by its own `_access` (RFC-18). As the RFC demands, every doubt counts as
+/** Whether everybody may read a feed, by its own `_access` (Restricted Feeds). As the RFC demands, every doubt counts as
  *  restricted: an unknown level, or an `_access` that isn't valid. */
 export const isPublicFile = (json: JsonFeed) =>
     !('_access' in json) || (json._access as {level?: unknown} | null)?.level == 'public';
@@ -276,7 +276,7 @@ function profileLinkDomain(href: string): string | undefined {
     }
 }
 
-/** The named links of host-meta.json (RFC-15 "Links"): web links with an http(s) URL and profile links with an
+/** The named links of host-meta.json (Site Profiles "Links"): web links with an http(s) URL and profile links with an
  *  https origin, in one list in their order, each once, at most MAX_LINKS. */
 export function profileLinksOf(hostMeta: HostMeta | undefined, language?: string): ProfileLink[] {
     const seen = new Set<string>();
@@ -436,10 +436,10 @@ export async function loadSite(origin = location.origin): Promise<Site> {
     const configured = homeUrl ? {url: homeUrl, ...!registered && {text: getMarkdown(homeUrl)}} : undefined;
     const footerLoading = props.footer ? getMarkdown(props.footer) : Promise.resolve(undefined);
 
-    // The main feed is at /feed.json, registered or not (RFC-7, Reading); the named feeds come
+    // The main feed is at /feed.json, registered or not (PUPS Feeds, Reading); the named feeds come
     // from host-meta.json, with the titles of their links. Feeds that not everybody may read are
-    // left out: by a link's property (RFC-10; one of several links is enough), or by the feed's own
-    // `_access` (RFC-18), which counts even if the server gave us the file.
+    // left out: by a link's property (Restricted Feeds; one of several links is enough), or by the feed's own
+    // `_access` (Restricted Feeds), which counts even if the server gave us the file.
     const names = new Set<string>();
     const restricted = new Set<string>();
     const titles = new Map<string, string>();

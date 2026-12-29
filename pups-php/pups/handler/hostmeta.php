@@ -3,7 +3,7 @@
 namespace Pups;
 
 /**
- * host-meta.json is the domain's index and the source of truth (RFC-6 "Editing
+ * host-meta.json is the domain's index and the source of truth (PUPS "Editing
  * host-meta.json"): PUPS keeps no separate registry, never touches the owner's links, and
  * changes the file only under the storage lock, checking that it is unchanged before writing.
  * It lives in the storage directory at .well-known/host-meta.json, so the owner can edit it.
@@ -19,7 +19,7 @@ const MAX_HOST_META_BYTES = 1024 * 1024;
 
 /**
  * Rels nobody may register through PUPS: discovery and identity relations. The link with IDENTITY_KEYS_REL names the
- * keys that sign the owner's identity tokens (RFC-10): an app that could add one could sign in as the owner anywhere.
+ * keys that sign the owner's identity tokens: an app that could add one could sign in as the owner anywhere.
  */
 const RESERVED_RELS = [
     PUPS_REL, IDENTITY_KEYS_REL, 'http://webfinger.net/rel/profile-page', 'http://webfinger.net/rel/avatar', 'me', 'self', 'lrdd',
@@ -27,7 +27,7 @@ const RESERVED_RELS = [
     'http://openid.net/specs/connect/1.0/issuer',
 ];
 
-/** The link to the JWK Set, through which servers that check an identity token find the keys (RFC-10 "Announcing the keys"). */
+/** The link to the JWK Set, through which servers that check an identity token find the keys (Identity Tokens "Announcing the keys"). */
 function identityLink(Config $c): object
 {
     return (object) ['rel' => IDENTITY_KEYS_REL, 'type' => 'application/jwk-set+json', 'href' => $c->base . JWKS_PATH,
@@ -35,8 +35,8 @@ function identityLink(Config $c): object
 }
 
 /**
- * The generated host-meta.json: the profile type, the PUPS link, the link to the keys of the identity tokens (RFC-10),
- * and the mention link of the built-in receiver (RFC-11).
+ * The generated host-meta.json: the profile type, the PUPS link, the link to the keys of the identity tokens,
+ * and the mention link of the built-in receiver (Mentions).
  */
 function defaultHostMeta(Config $c): object
 {
@@ -269,7 +269,7 @@ function linkProperties(mixed $props, array $allowed): array
     if (!is_array($props) || ($props && array_is_list($props)))
         throw new HttpError(400, 'invalid_request', 'properties must be an object');
     foreach ($props as $k => $v) {
-        // The access of a feed is the server's to announce (RFC-18).
+        // The access of a feed is the server's to announce (Restricted Feeds).
         if (!in_array((string) $k, $allowed, true) || $k === ACCESS_PROP)
             throw new HttpError(403, 'property_not_allowed', 'The link property ' . substr((string) $k, 0, 512) . ' is not allowed for this link');
         if (!is_string($v) || $v === '' || strlen($v) > 2048 || hasUnsafeChars($v))
@@ -285,7 +285,7 @@ function newLink(string $rel, string $href, ?string $type, ?object $titles, arra
         'properties' => (object) [...$props, PUPS_CLIENT_PROP => $clientId]], fn($v) => $v !== null);
 }
 
-/** `restricted`: the link is to a restricted feed, and gets the property that says so (RFC-18). */
+/** `restricted`: the link is to a restricted feed, and gets the property that says so (Restricted Feeds). */
 function addLink(object $doc, array $body, array $grant, Config $c, bool $restricted): bool
 {
     $rel = $body['rel'] ?? null;
@@ -358,7 +358,8 @@ function orderLinks(object $doc, array $body, array $grant, Config $c): bool
         throw new HttpError(400, 'invalid_request', 'rel is required');
     if (!is_array($hrefs) || !array_is_list($hrefs) || count($hrefs) > MAX_LINKS)
         throw new HttpError(400, 'invalid_request', 'hrefs must be an array of URLs');
-    // Also if a well-known path declares it: the first link to the identity keys is the one that counts (RFC-10).
+    // Also if a well-known path declares it: the first link to the identity keys is the one that counts (Identity
+    // Tokens).
     if (in_array($rel, RESERVED_RELS, true))
         throw new HttpError(403, 'rel_not_allowed', 'This link relation is reserved');
     $prefixes = writePrefixes($grant['scope']);

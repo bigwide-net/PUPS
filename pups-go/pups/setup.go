@@ -25,7 +25,7 @@ func notFoundPage(c *Config) *Response {
 
 func setupEndpoint(req *Request, ctx *Ctx) *Response { return setup(req, ctx, "") }
 
-// setup is /pups/setup. authorize is the request of the app that started the setup (RFC-6 "First-run setup"); the
+// setup is /pups/setup. authorize is the request of the app that started the setup (PUPS "First-run setup"); the
 // forms carry it.
 func setup(req *Request, ctx *Ctx, authorize string) *Response {
 	c := ctx.Config
@@ -94,7 +94,7 @@ func setup(req *Request, ctx *Ctx, authorize string) *Response {
 			return notFoundPage(c)
 		}
 		Log.Event("setup.complete", "passkey", passkey != nil, "password", password != nil)
-		// The key that signs identity tokens (RFC-10) is made during setup, before any app can ask for one.
+		// The key that signs identity tokens is made during setup, before any app can ask for one.
 		if c.IdentityTokens {
 			signingKey(ctx, false)
 		}
@@ -349,7 +349,7 @@ func serverEndpoint(req *Request, ctx *Ctx) *Response {
 		}
 		return page(c, "Server", `<h1>Server</h1>
 
-<p>PUPS `+VERSION+` (RFC-6 `+SPEC_VERSION+`), `+IMPLEMENTATION+` on Go `+strings.TrimPrefix(runtime.Version(), "go")+`. Data: <code>`+h(realPath(c.DataDir))+`</code></p>
+<p>PUPS `+VERSION+` (spec version `+SPEC_VERSION+`), `+IMPLEMENTATION+` on Go `+strings.TrimPrefix(runtime.Version(), "go")+`. Data: <code>`+h(realPath(c.DataDir))+`</code></p>
 <h2>Checks</h2>
 `+checksHtml(environmentChecks(ctx))+`
 <h2>Log</h2>

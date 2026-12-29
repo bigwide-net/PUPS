@@ -1,6 +1,6 @@
 package pups
 
-// Sending mentions (RFC-11) for published comments (sender.go): reply mentions, mentions by name, notifyReplies, edits,
+// Sending mentions for published comments (sender.go): reply mentions, mentions by name, notifyReplies, edits,
 // deletes, retries. Ported from pups-php's tests/sender_test.php.
 
 import (

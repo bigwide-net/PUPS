@@ -11,7 +11,7 @@ const MIN_PASSWORD_LENGTH = 12
 // PAGE_HEADER is the header in which owner.js sends its page session, or `new`, and gets the renewed one.
 const PAGE_HEADER = "PUPS-Session"
 
-// A page session ends after PAGE_IDLE_MS without use, and PAGE_MAX_MS after the confirmation (RFC-6 "Deployment
+// A page session ends after PAGE_IDLE_MS without use, and PAGE_MAX_MS after the confirmation (PUPS "Deployment
 // modes").
 const PAGE_IDLE_MS = 15 * 60_000
 const PAGE_MAX_MS = 3600_000
@@ -54,7 +54,7 @@ func pageSessionToken(ctx *Ctx, start int64) string {
 // verifyCredential verifies a fresh owner credential from a form: a passkey assertion (field `passkey`) or the
 // password (field `password`), which is not accepted while the owner has a passkey. The server runs in same-domain
 // mode only, so it never sets a cookie: a page session (above) is enough for viewing, every change carries a
-// credential (RFC-6 "Deployment modes"). Failed attempts are rate-limited: 5 per 15 minutes, then growing delays.
+// credential (PUPS "Deployment modes"). Failed attempts are rate-limited: 5 per 15 minutes, then growing delays.
 // Every attempt is logged. details are more key-value pairs for the log. Returns "" on success, otherwise an error
 // message.
 func verifyCredential(form Params, ctx *Ctx, action string, details ...any) string {
@@ -80,7 +80,7 @@ func verifyCredential(form Params, ctx *Ctx, action string, details ...any) stri
 			reason = e.Message
 		}
 	case password != nil && len(owner.Passkeys) > 0:
-		// The password is kept for the day the passkeys are lost and removed (RFC-6 "Owner authentication").
+		// The password is kept for the day the passkeys are lost and removed (PUPS "Owner authentication").
 		ev("login.failed", "reason", "password while a passkey exists")
 		return "Confirm with your passkey. The password works only while you have no passkey."
 	case password != nil:

@@ -14,10 +14,11 @@ import type { Grant } from './state'
 import { feedHostWithHub, websubChanged } from './websub'
 
 /**
- * Kept feeds (RFC-7, pups-feeds): feed files with the `_pups` marker, whose archives (RFC-13) the server writes.
+ * Kept feeds (PUPS Feeds, pups-feeds): feed files with the `_pups` marker, whose archives (JSON Feed Archives) the
+ * server writes.
  *
- * RFC-7 asks for a lock, so that concurrent posts never lose an item or give out an index twice. Bunny Storage has no
- * conditional writes, so the lock here is per script instance: requests to one instance take their turn, but two
+ * PUPS Feeds asks for a lock, so that concurrent posts never lose an item or give out an index twice. Bunny Storage has
+ * no conditional writes, so the lock here is per script instance: requests to one instance take their turn, but two
  * instances can still write the same feed in the same instant (README, "Consistency").
  */
 
@@ -66,12 +67,12 @@ export async function withFeedLock<T>(feedPath: string, fn: () => Promise<T>): P
   }
 }
 
-/** Refuses writes of a kept feed's archives and comment feeds (RFC-7 "Only the server writes archives", "Publishing comments"). */
+/** Refuses writes of a kept feed's archives and comment feeds (PUPS Feeds "Only the server writes archives", "Publishing comments"). */
 export async function refuseKeptFileWrite(path: string, s: Settings, env: Env) {
   const owner = keptFileOwner(path, s.wellKnown)
   const feed = await restrictedFeed(path, s, env)
   if (feed && feed.feedPath != path || owner && isKeptText(await feedHost(s, env).read(owner)))
-    throw new HttpError(403, 'forbidden', `This server writes the archives and comment feeds of ${owner ?? feed!.feedPath} (RFC-7). Change its items with PUT or POST of ${owner ?? feed!.feedPath}.`)
+    throw new HttpError(403, 'forbidden', `This server writes the archives and comment feeds of ${owner ?? feed!.feedPath} (PUPS Feeds). Change its items with PUT or POST of ${owner ?? feed!.feedPath}.`)
 }
 
 /**
@@ -109,8 +110,8 @@ const SYNC_BATCH = 6
 
 /**
  * After a write of a kept feed, under its lock: lets the marks of its archives and comment feeds follow, if it was
- * restricted or opened (RFC-18). What is left after SYNC_BATCH files, or after an error, waits for the next writes of
- * the feed: it is stored already, and the marks matter only if the feed file is lost.
+ * restricted or opened (Restricted Feeds). What is left after SYNC_BATCH files, or after an error, waits for the next
+ * writes of the feed: it is stored already, and the marks matter only if the feed file is lost.
  */
 async function syncMarks(path: string, job: AccessSync, s: Settings, env: Env) {
   const db = store(env)
@@ -143,8 +144,8 @@ export function isKeptPut(path: string, body: Uint8Array, s: Settings): string |
 }
 
 /**
- * PUT of a kept feed file (RFC-7 "Writing the feed file"), under the lock and after the preconditions. The response
- * holds the feed file as stored; it has an ETag only if that is the body that was sent.
+ * PUT of a kept feed file (PUPS Feeds "Writing the feed file"), under the lock and after the preconditions. The
+ * response holds the feed file as stored; it has an ETag only if that is the body that was sent.
  */
 export async function putKept(path: string, rawPath: string, text: string, exists: boolean, s: Settings, env: Env): Promise<Response> {
   const host = await feedHostWithHub(s, env)
@@ -163,15 +164,15 @@ export async function putKept(path: string, rawPath: string, text: string, exist
 }
 
 /**
- * POST of an item to a kept feed file (RFC-7 "Posting items"): adds, replaces or deletes an item, and answers with it
- * and its address. `rawPath` is percent-encoded and relative to storage_base.
+ * POST of an item to a kept feed file (PUPS Feeds "Posting items"): adds, replaces or deletes an item, and answers with
+ * it and its address. `rawPath` is percent-encoded and relative to storage_base.
  */
 export async function postItemEndpoint(req: Request, rawPath: string, s: Settings, env: Env): Promise<Response> {
   const grant: Grant = await authenticate(req, s, env, true)
   const path = requirePath(rawPath, s)
   requireScope(grant, path)
   if (!isFeedPath(path, s.wellKnown))
-    throw new HttpError(405, 'method_not_allowed', 'POST is accepted only on feed files (RFC-7)', { Allow: 'GET, HEAD, PUT, DELETE, OPTIONS' })
+    throw new HttpError(405, 'method_not_allowed', 'POST is accepted only on feed files (PUPS Feeds)', { Allow: 'GET, HEAD, PUT, DELETE, OPTIONS' })
   const body = await readLimited(req.body, s.maxUploadBytes)
   if (!body) throw new HttpError(413, 'too_large', `Items may be at most ${s.maxUploadBytes} bytes`)
   const item = await feedErrors(async () => readItem(req.headers.get('content-type'), new TextDecoder().decode(body)))
@@ -189,8 +190,9 @@ export async function postItemEndpoint(req: Request, rawPath: string, s: Setting
 
 /**
  * The owner's kept feeds (pups-feeds) for the built-in receiver: approved comments are published in their comment feeds
- * (RFC-7 "Publishing comments", commentFeeds()), and shares are counted in their posts' `_shares` (RFC-17,
- * shareCounter()), each under the lock of the post's feed. `ownerPath` maps the URLs of posts to storage paths.
+ * (PUPS Feeds "Publishing comments", commentFeeds()), and shares are counted in their posts' `_shares` (Sharing and
+ * Linking, shareCounter()), each under the lock of the post's feed. `ownerPath` maps the URLs of posts to storage
+ * paths.
  */
 export const serverFeedOptions = async (s: Settings, env: Env, ownerPath: (url: string) => string | undefined): Promise<CommentFeedOptions> => ({
   host: await feedHostWithHub(s, env), wellKnown: s.wellKnown, ownerPath,

@@ -5,7 +5,7 @@ import { store } from '../src/settings'
 import { storage, web } from './fakes'
 import { bearer, call, connect, env, form, mockClientFetch, ORIGIN, PASSWORD, put, registerClient, settle, setupOwner, testEnv, useEnv } from './helpers'
 
-/** Restricted feeds (RFC-18): who reads the feed file, its archives and its comment feeds, and what host-meta.json says. */
+/** Restricted feeds: who reads the feed file, its archives and its comment feeds, and what host-meta.json says. */
 const app = registerClient('feed-app.example')
 const FEED_REL = 'https://bigwide.net/ns/feed'
 const ACCESS = 'https://bigwide.net/ns/access'
@@ -149,7 +149,7 @@ describe('restricted feeds', () => {
       return await (await call(res.headers.get('location')!, { headers: { accept: 'application/json' } })).json() as any
     }
     expect(await comment('carol.example.org')).toMatchObject({ status: 'failure', code: 'restricted' })
-    // A member's comment needs no approval (RFC-18 `autoApprove`).
+    // A member's comment needs no approval (Restricted Feeds `autoApprove`).
     expect((await comment('alice.example.com')).status).toBe('success')
     // The owner's own comment is published at once.
     expect((await post({ id: 'mine', content_html: '<p>Thanks!</p>', _source: { accounts: { socialspec: '@tim.example.com' }, inReplyTo: `${FEED}#first` } })).status).toBe(201)
@@ -161,7 +161,7 @@ describe('restricted feeds', () => {
     expect([doc.items.length, doc._access]).toEqual([2, { level: 'restricted' }])
   })
 
-  it('take encrypted comments, and say so, whatever an app writes (RFC-19)', async () => {
+  it('take encrypted comments, and say so, whatever an app writes (Encrypted Submissions)', async () => {
     const doc = await feed()
     expect(doc._submissions.encryption).toEqual(['A256GCM'])
     const { encryption: _, ...submissions } = doc._submissions

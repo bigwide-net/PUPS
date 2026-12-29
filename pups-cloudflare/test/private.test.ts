@@ -4,7 +4,7 @@ import {
   approve, authorizeUrl, bearer, call, cimdFetches, connect, mockClientFetch, ORIGIN, pkce, put, registerClient, setupOwner, useEnv,
 } from './helpers'
 
-/** RFC-6 "Private areas", with a declared private directory and a declared private file. */
+/** PUPS "Private areas", with a declared private directory and a declared private file. */
 const INBOX = '/pups/private/inbox/'
 const WELL_KNOWN = [
   { path: '/.well-known/about.md', url: `${ORIGIN}/.well-known/about.md`, properties: ['https://bigwide.net/ns/name'] },

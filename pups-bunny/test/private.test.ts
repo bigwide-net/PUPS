@@ -7,7 +7,7 @@ import {
   approve, authorizeUrl, bearer, call, connect, env, mockClientFetch, ORIGIN, pkce, put, registerClient, setupOwner, testEnv,
 } from './helpers'
 
-/** Private areas (RFC-6): /appdata/<client-host>/private/ and declared paths in /pups/private/. */
+/** Private areas (PUPS): /appdata/<client-host>/private/ and declared paths in /pups/private/. */
 
 const WELL_KNOWN = JSON.stringify([
   { path: '/.well-known/about.md', url: `${ORIGIN}/.well-known/about.md`, description: 'your profile' },

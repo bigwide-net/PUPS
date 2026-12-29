@@ -3,16 +3,16 @@
 namespace Pups;
 
 /*
- * Restricted feeds (RFC-18): a feed file whose `_access` names the domains that may read it. The restriction covers the
+ * Restricted feeds: a feed file whose `_access` names the domains that may read it. The restriction covers the
  * feed file, its archives and its comment feeds. Every doubt counts as restricted: an unknown level, or an `_access` that
  * isn't valid. The feed file decides, for all of them. Archives and comment feeds only say `{"level": "restricted"}`,
  * without the domains: that keeps them closed if the feed file is lost, e.g. because it was deleted outside PUPS. The
  * servers in TypeScript share the same rules in pups-feeds' access.ts.
  */
 
-/** The link property that announces a restricted feed in host-meta.json (RFC-15). */
+/** The link property that announces a restricted feed in host-meta.json (Site Profiles). */
 const ACCESS_PROP = 'https://bigwide.net/ns/access';
-/** A list has at most this many domains: restricted feeds are for small groups, such as families or friends (RFC-18). */
+/** A list has at most this many domains: restricted feeds are for small groups, such as families or friends (Restricted Feeds). */
 const MAX_DOMAINS = 100;
 /** Characters that some file systems treat as one or two ASCII letters, besides upper and lower case. */
 const CASE_FOLDS = ['ſ' => 's', 'ß' => 'ss', 'ẞ' => 'ss', 'ﬀ' => 'ff', 'ﬁ' => 'fi', 'ﬂ' => 'fl', 'ﬃ' => 'ffi', 'ﬄ' => 'ffl', 'ﬅ' => 'st', 'ﬆ' => 'st'];
@@ -51,10 +51,10 @@ function checkAccess(mixed $body, bool $kept, ?string $storedText): void
 {
     $has = $body instanceof \stdClass && property_exists($body, '_access');
     if (readersOfText($storedText) !== null && !($has && $kept))
-        throw new HttpError(409, 'access_missing', 'This feed is restricted. Send its _access and _pups along, or open it with "level": "public" in _access first (RFC-18).');
+        throw new HttpError(409, 'access_missing', 'This feed is restricted. Send its _access and _pups along, or open it with "level": "public" in _access first (Restricted Feeds).');
     if (!$has)
         return;
-    $bad = fn(string $message) => new HttpError(400, 'invalid_access', "_access: $message (RFC-18)");
+    $bad = fn(string $message) => new HttpError(400, 'invalid_access', "_access: $message (Restricted Feeds)");
     $a = $body->_access;
     if (!$a instanceof \stdClass)
         throw $bad('must be an object');
@@ -132,7 +132,7 @@ function checkRemains(Ctx $ctx, string $path, mixed $body, bool $kept, ?string $
     if (saysWhoReads($stored) || ($kept && $body instanceof \stdClass && property_exists($body, '_access')))
         return;
     if (readersOfText($ctx->files->read(archivePath($path, 0))) !== null)
-        throw new HttpError(409, 'access_missing', "There are archives of a restricted feed at $path. Send _access and _pups along, with \"level\": \"public\" to open them (RFC-18).");
+        throw new HttpError(409, 'access_missing', "There are archives of a restricted feed at $path. Send _access and _pups along, with \"level\": \"public\" to open them (Restricted Feeds).");
 }
 
 /** Marks an archive or a comment feed as restricted, or removes the mark. Returns whether it changed. */
@@ -193,7 +193,7 @@ function refusesReader(Ctx $ctx, string $target, ?string $host): bool
 
 /**
  * Whether the comments of the members on `target` are published without review: in a restricted feed, unless its
- * `_access` says `"autoApprove": false` (RFC-18). refusesReader() decides who is a member.
+ * `_access` says `"autoApprove": false` (Restricted Feeds). refusesReader() decides who is a member.
  */
 function autoApproves(Ctx $ctx, string $target): bool
 {
@@ -205,13 +205,13 @@ function autoApproves(Ctx $ctx, string $target): bool
 
 /**
  * May the request read files of a restricted feed? Decided before anything tells whether the file exists: with an
- * identity token (RFC-10) of the owner or a listed domain, or an access token that may write the feed file.
+ * identity token of the owner or a listed domain, or an access token that may write the feed file.
  */
 function authorizeReader(Request $req, array $feed, Ctx $ctx): void
 {
     $auth = $req->header('authorization') ?? '';
     if (strncasecmp($auth, 'Bearer', 6))
-        throw new HttpError(401, 'identity_required', 'Only the members of this feed can read it. Subscribe with a reader that supports identity tokens (RFC-10).',
+        throw new HttpError(401, 'identity_required', 'Only the members of this feed can read it. Subscribe with a reader that supports identity tokens.',
             ['WWW-Authenticate' => 'Bearer identity="required"']);
     // Our own access tokens have no dots.
     if (!preg_match('#^Bearer\s+([\w-]+\.[\w-]+\.[\w-]+)$#Di', $auth, $m)) {
@@ -242,8 +242,9 @@ function setLinkAccess(object $link, bool $restricted): bool
 }
 
 /**
- * Brings the access of a feed's links in host-meta.json up to date (RFC-18 "In host-meta.json"), whoever added them. The
- * links don't protect the feed, so a host-meta.json that can't be changed doesn't make the write of the feed fail.
+ * Brings the access of a feed's links in host-meta.json up to date (Restricted Feeds "In host-meta.json"), whoever
+ * added them. The links don't protect the feed, so a host-meta.json that can't be changed doesn't make the write of the
+ * feed fail.
  */
 function announceAccess(Ctx $ctx, string $path, bool $restricted): void
 {

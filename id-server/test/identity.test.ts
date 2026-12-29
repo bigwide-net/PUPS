@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { api, call, mockFetch, register, sql, useVars } from './helpers'
 
-// Identity tokens (RFC-10): the link in host-meta.json, the JWK Set, the tokens from the API and their log.
+// Identity tokens: the link in host-meta.json, the JWK Set, the tokens from the API and their log.
 
 const HOST = 'voter.downread.test'
 const ORIGIN = `https://${HOST}`

@@ -1,14 +1,14 @@
 package pups
 
-// Shares, quotes and links (RFC-17): the links to feed items in a post's HTML (`data-feed-href`), with the kind of
-// the card they are in, and the count of the verified sharing posts of each post of the owner's kept feeds, which the
-// items carry in `_shares`. The mention endpoint (mentions.go) verifies them.
+// Shares, quotes and links (Sharing and Linking): the links to feed items in a post's HTML (`data-feed-href`), with the
+// kind of the card they are in, and the count of the verified sharing posts of each post of the owner's kept feeds,
+// which the items carry in `_shares`. The mention endpoint (mentions.go) verifies them.
 //
 // Every post that was shared has one record, a JSON file in the owner's private area, like the reactions':
 // `/pups/private/shares/<feed path without .json>/<index>.json`, e.g. /pups/private/shares/feed/47.json. It holds the
 // sources that link to the post (`sources`), and `capped: true` once SHARE_LIMIT of them were counted: from then on
-// the post takes no more shares, and its count stays "100+" (RFC-4 "Capped counts"). The feeds publish only the
-// counts.
+// the post takes no more shares, and its count stays "100+" (Feed Submissions "Capped counts"). The feeds publish only
+// the counts.
 
 import (
 	"fmt"
@@ -23,7 +23,7 @@ const SHARES_DIR = "/pups/private/shares"
 const SHARE_LIMIT = 100
 
 // CARD_ELEMENTS are the elements that can be cards: `blockquote`, and `div` and `aside`, which readers accept too
-// (RFC-17 "The patterns").
+// (Sharing and Linking "The patterns").
 var CARD_ELEMENTS = []string{"blockquote", "div", "aside"}
 
 var shareTagRe = regexp.MustCompile(`(?s)<!--.*?-->|<(/?)([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>`)
@@ -38,7 +38,7 @@ func tagAttribute(attrs, name string) string {
 	return html.UnescapeString(m[1] + m[2] + m[3])
 }
 
-// cardKind is the kind of a card element by its classes (RFC-17 "The marker class"); "" if it is no card.
+// cardKind is the kind of a card element by its classes (Sharing and Linking "The marker class"); "" if it is no card.
 func cardKind(class string) string {
 	c := strings.Fields(class)
 	switch {
@@ -58,10 +58,10 @@ type ShareLink struct {
 	Kind string `json:"kind"`
 }
 
-// shareLinks are every `a` with `data-feed-href` in a post's HTML (RFC-17 "Links to feeds and feed items"), in
-// document order, with the kind of the nearest card that encloses it: `share` for `u-repost-of`, `quote` for
-// `u-quotation-of`, `link` for a link card, a plain link, or one in an `h-cite` without the marker `sharing-card`.
-// A small tag scanner, enough for the patterns of RFC-17.
+// shareLinks are every `a` with `data-feed-href` in a post's HTML (Sharing and Linking "Links to feeds and feed
+// items"), in document order, with the kind of the nearest card that encloses it: `share` for `u-repost-of`, `quote`
+// for `u-quotation-of`, `link` for a link card, a plain link, or one in an `h-cite` without the marker `sharing-card`.
+// A small tag scanner, enough for the patterns of Sharing and Linking.
 func shareLinks(s string) []ShareLink {
 	out := []ShareLink{}
 	type open struct{ name, kind string }
@@ -97,8 +97,8 @@ func shareLinks(s string) []ShareLink {
 	return out
 }
 
-// shareKind is the kind of a post's links (shareLinks()) to target: a share or quote wins over a link (RFC-17
-// "Receiving"). "" without one.
+// shareKind is the kind of a post's links (shareLinks()) to target: a share or quote wins over a link (Sharing and
+// Linking "Receiving"). "" without one.
 func shareKind(links []ShareLink, target string) string {
 	kinds := []string{}
 	for _, l := range links {

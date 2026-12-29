@@ -1,5 +1,5 @@
 <?php
-// Identity tokens (RFC-10): the scope, the token exchange, the JWK Set and the log on the apps page.
+// Identity tokens: the scope, the token exchange, the JWK Set and the log on the apps page.
 
 namespace Pups\Test;
 

@@ -4,21 +4,21 @@ import { FEED_TIMEOUT_MS, fetchDoc, FetchError, replyRef, splitRef, urlHost } fr
 import { type Job, MENTION_REL, type Receiver, refId } from './receiver'
 
 /**
- * Sending mentions (RFC-11 "Sending") for the comments that the server publishes: a reply mention to the author of the
- * item a comment answers, unless that item opted out with RFC-4 `notifyReplies: false`, and a mention by name to every
- * handle in the comment. They wait in the receiver's queue as jobs of the kind `send`, and are sent when it is worked
- * through; a delivery that fails for a reason that may pass is tried again later.
+ * Sending mentions (Mentions "Sending") for the comments that the server publishes: a reply mention to the author of
+ * the item a comment answers, unless that item opted out with Feed Submissions `notifyReplies: false`, and a mention by
+ * name to every handle in the comment. They wait in the receiver's queue as jobs of the kind `send`, and are sent when
+ * it is worked through; a delivery that fails for a reason that may pass is tried again later.
  */
 
-/** At most this many accounts are notified per comment (RFC-11 "Both"). */
+/** At most this many accounts are notified per comment (Mentions "Both"). */
 const MAX_ACCOUNTS = 20
 /** At most this many mentions wait to be sent. */
 export const MAX_SENDS = 200
 /** The keys of send jobs start with this; those of incoming webmentions with a base64url hash, which has no dot. */
 export const SEND_PREFIX = 'out.'
-/** How long a domain's mention endpoint, or that it has none, is remembered (RFC-11 "Discovery"). */
+/** How long a domain's mention endpoint, or that it has none, is remembered (Mentions "Discovery"). */
 const DISCOVERY_KEEP_MS = 3600_000
-/** The waits before the retries of a delivery that failed with a network error, a 5xx or a 429: about a day (RFC-11 "When"). */
+/** The waits before the retries of a delivery that failed with a network error, a 5xx or a 429: about a day (Mentions "When"). */
 export const RETRY_MS = [2, 15, 60, 240, 720].map(m => m * 60_000)
 const URL_LIMIT = 2048
 
@@ -28,9 +28,9 @@ type Item = Record<string, any>
 const str = (v: unknown) => typeof v == 'string' ? v : undefined
 
 /**
- * Whom a published comment notifies, as [host, target] (RFC-11 "Who is mentioned"): the author of the item it answers,
- * with that item as the target, unless the item opted out; and the handles in its title and text, with the domain's
- * root. Never the comment's own author nor the owner, every host once, at most 20.
+ * Whom a published comment notifies, as [host, target] (Mentions "Who is mentioned"): the author of the item it
+ * answers, with that item as the target, unless the item opted out; and the handles in its title and text, with the
+ * domain's root. Never the comment's own author nor the owner, every host once, at most 20.
  */
 export function notified(r: Receiver, comment: Item, answered: Item | undefined): [string, string][] {
   const skip = new Set([r.ownerHost, accountHost(comment._source?.accounts?.socialspec)])
@@ -54,11 +54,12 @@ export interface CommentChange {
 
 /**
  * Queues the mentions of comments that were published, changed or deleted: to every account that the version before
- * or after notifies, so that the receivers add, update or remove them (RFC-11 "Edits and deletes").
+ * or after notifies, so that the receivers add, update or remove them (Mentions "Edits and deletes").
  */
 export async function queueMentions(r: Receiver, changes: CommentChange[]) {
   for (const { address, before, after, answered } of changes) {
-    // Those mentioned couldn't read a comment in a restricted feed, and would learn who writes there (RFC-18).
+    // Those mentioned couldn't read a comment in a restricted feed, and would learn who writes there (Restricted
+    // Feeds).
     if (await r.commentFeeds?.restricted(address)) continue
     const all = new Map([...before ? notified(r, before, answered) : [], ...after ? notified(r, after, answered) : []].map(([host, target]) => [`${host} ${target}`, { host, target }]))
     for (const { host, target } of all.values()) {
@@ -73,8 +74,8 @@ export async function queueMentions(r: Receiver, changes: CommentChange[]) {
 }
 
 /**
- * A domain's mention endpoint (RFC-11 "Discovery"): the first link with the relation in its host-meta.json, fetched over
- * HTTPS and from the domain itself. Remembered for an hour, as is a domain without one, in the status store.
+ * A domain's mention endpoint (Mentions "Discovery"): the first link with the relation in its host-meta.json, fetched
+ * over HTTPS and from the domain itself. Remembered for an hour, as is a domain without one, in the status store.
  */
 export async function mentionEndpointOf(r: Pick<Receiver, 'feeds' | 'statuses' | 'now'>, host: string): Promise<string | undefined> {
   const key = `d-${await refId(host)}`
@@ -95,7 +96,7 @@ export async function mentionEndpointOf(r: Pick<Receiver, 'feeds' | 'statuses' |
   return endpoint
 }
 
-/** Sends a queued mention (RFC-11 "Request"). Returns whether to try again later: after a network error, a 5xx or a 429. */
+/** Sends a queued mention (Mentions "Request"). Returns whether to try again later: after a network error, a 5xx or a 429. */
 export async function processSend(r: Receiver, { source, target, host }: Job): Promise<boolean> {
   const log = (result: string, extra: Record<string, unknown> = {}) => r.log(`send.${result}`, { source, target, host, ...extra })
   const endpoint = await mentionEndpointOf(r, host!)

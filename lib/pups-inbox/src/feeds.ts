@@ -7,14 +7,14 @@ import { type ShareLink, shareLinks } from './shares'
 
 /**
  * Reading the posts that mentions and comments point to: fetching them with limits, parsing JSON Feed, RSS 2.0 and
- * HTML pages (h-entry) into one shape, and finding an item by its id, also in archive pages (RFC-4 "Archived items",
- * RFC-11 "Fetching the source"). The owner's own feeds are read from storage, not over HTTP.
+ * HTML pages (h-entry) into one shape, and finding an item by its id, also in archive pages (Feed Submissions "Archived
+ * items", Mentions "Fetching the source"). The owner's own feeds are read from storage, not over HTTP.
  */
 
 export const FEED_MAX_BYTES = 1024 * 1024
 export const FEED_TIMEOUT_MS = 10_000
 export const MAX_REDIRECTS = 3
-/** Pages of a feed searched for an item, the feed itself included (RFC-4 asks for at least 10). */
+/** Pages of a feed searched for an item, the feed itself included (Feed Submissions asks for at least 10). */
 export const MAX_PAGES = 11
 const NS_SOURCE = 'http://source.scripting.com/'
 const NS_RM = ['https://rssmention.bigwide.net/', 'http://rssmention.bigwide.net/']
@@ -36,11 +36,11 @@ export interface Post {
   /** ISO 8601 in UTC. */
   date?: string
   allowComments: boolean
-  /** RFC-4 `commenting`: false if the author wants no reply mentions (RFC-11 "Opting out"). */
+  /** Feed Submissions `commenting`: false if the author wants no reply mentions (Mentions "Opting out"). */
   notifyReplies?: false
   /** HTML pages: the reply links first, then every other link of the post. */
   links: string[]
-  /** The links to feed items in the HTML (`data-feed-href`, RFC-17), with the kind of card they are in. */
+  /** The links to feed items in the HTML (`data-feed-href`, Sharing and Linking), with the kind of card they are in. */
   feedLinks: ShareLink[]
 }
 
@@ -51,9 +51,9 @@ export interface Feed {
   account?: string
   submissions?: Record<string, any>
   next?: string
-  /** The feed file of an RFC-13 archive. */
+  /** The feed file of a JSON Feed archive. */
   updates?: string
-  /** The item an RFC-7 comment feed answers (`_pups.inReplyTo`): a post, or a comment one level up. */
+  /** The item a PUPS Feeds comment feed answers (`_pups.inReplyTo`): a post, or a comment one level up. */
   parent?: string
   /** An HTML page with one post. */
   page: boolean
@@ -62,14 +62,14 @@ export interface Feed {
 
 /**
  * A document that can't be read. `status`: the HTTP status it answered, 404 for a missing file of the owner. `failure`:
- * the failure code of a submission, if it isn't `fetch-failed` (RFC-19).
+ * the failure code of a submission, if it isn't `fetch-failed` (Encrypted Submissions).
  */
 export class FetchError extends Error {
   constructor(message: string, public status?: number, public failure?: string) {
     super(message)
   }
 
-  /** It answered 404 or 410: enough to withdraw a mention (RFC-11), but only 410 deletes a comment (RFC-4). */
+  /** It answered 404 or 410: enough to withdraw a mention, but only 410 deletes a comment (Feed Submissions). */
   get gone() {
     return this.status == 404 || this.status == 410
   }
@@ -100,7 +100,7 @@ export function splitRef(ref: string): [string, string | undefined] {
   return [ref.slice(0, i), id]
 }
 
-/** Do two references name the same item? The fragments are compared decoded (RFC-4). */
+/** Do two references name the same item? The fragments are compared decoded (Feed Submissions). */
 export function sameRef(a: string | undefined, b: string | undefined): boolean {
   if (a == undefined || b == undefined) return false
   const [x, y] = [splitRef(a), splitRef(b)]
@@ -187,7 +187,7 @@ export async function fetchDoc(src: FeedSource, url: string): Promise<{ url: str
 
 /**
  * A feed or HTML page by URL: read from storage if this server serves it, else fetched. With `key`, it must be an
- * encrypted feed (RFC-19), which has at most one item and no further pages. Throws FetchError.
+ * encrypted feed (Encrypted Submissions), which has at most one item and no further pages. Throws FetchError.
  */
 export async function loadFeed(src: FeedSource, url: string, key?: string): Promise<Feed> {
   const path = src.ownerPath(url)
@@ -225,7 +225,8 @@ export interface Found {
 
 /**
  * Finds the item that a reference (`feed URL#id`) names. Without a fragment, it is the only item of the feed, or the
- * post of an HTML page. `key` is that of an encrypted feed (RFC-19). Throws FetchError if the feed itself can't be read.
+ * post of an HTML page. `key` is that of an encrypted feed (Encrypted Submissions). Throws FetchError if the feed
+ * itself can't be read.
  */
 export async function findItem(src: FeedSource, ref: string, { key, maxPages = MAX_PAGES }: { key?: string; maxPages?: number } = {}): Promise<Found> {
   const [url, id] = splitRef(ref)
@@ -275,7 +276,7 @@ export function parseFeed(body: string): Omit<Feed, 'url'> | undefined {
 const str = (v: unknown) => typeof v == 'string' ? v : undefined
 const obj = (v: unknown): Record<string, any> | undefined => v && typeof v == 'object' && !Array.isArray(v) ? v as Record<string, any> : undefined
 
-/** What an RFC-1 `_source.inReplyTo` answers: the string, or the `value` of the object form (with `feedUrl` and `feedTitle`). */
+/** What a JSON Feed Source `_source.inReplyTo` answers: the string, or the `value` of the object form (with `feedUrl` and `feedTitle`). */
 export const replyRef = (v: unknown) => str(v) ?? str(obj(v)?.value)
 
 function jsonFeed(j: Record<string, any>): Omit<Feed, 'url'> {
@@ -294,7 +295,7 @@ function jsonFeed(j: Record<string, any>): Omit<Feed, 'url'> {
       feedLinks: shareLinks(str(it.content_html) ?? ''),
     })
   }
-  // RFC-13 archive fields.
+  // JSON Feed archive fields.
   const archive = (k: string) => str(obj(j._archive)?.[k])
   return {
     title: str(j.title), account: str(obj(obj(j._source)?.accounts)?.socialspec), submissions: obj(j._submissions),
@@ -378,7 +379,7 @@ const firstWithClass = (root: Element | Document, cls: string): Element | undefi
 
 /**
  * An HTML page as a feed with one post: the first h-entry, with its text in e-content and its title in p-name;
- * without one, the body and the page title (RFC-11). `links` holds the reply links (u-in-reply-to, rel=in-reply-to)
+ * without one, the body and the page title (Mentions). `links` holds the reply links (u-in-reply-to, rel=in-reply-to)
  * first, then every other link of the post; `feedLinks` the links to feed items in the h-entry's content, or the body.
  */
 export function parseHtmlPage(html: string): Omit<Feed, 'url'> {

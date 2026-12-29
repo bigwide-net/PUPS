@@ -3,12 +3,12 @@
 namespace Pups;
 
 /*
- * Encrypted submissions (RFC-19): the author publishes a comment encrypted, and sends the key in the webmention as
+ * Encrypted submissions: the author publishes a comment encrypted, and sends the key in the webmention as
  * `source_key`. The author feed is a JWE (RFC 7516) in the flattened JSON serialization, with the key used directly
  * (`alg: dir`) and AES-256-GCM. Kept feeds whose comments come to this server announce it in `_submissions.encryption`.
  */
 
-/** The one content encryption algorithm of RFC-19, by its JWE name. */
+/** The one content encryption algorithm of Encrypted Submissions, by its JWE name. */
 const FEED_ENCRYPTION = 'A256GCM';
 
 /** Whether this server can decrypt submissions: it needs openssl with AES-GCM, and HTTPS, since the key is in the webmention. */
@@ -32,7 +32,7 @@ function parseJwe(string $body): ?array
 
 /**
  * The feed in the document at `url`: `body` as it is, or decrypted with `key`. Throws FetchError with a failure code of
- * RFC-19 if it can't be decrypted, or if there is a key without encryption or encryption without a key.
+ * Encrypted Submissions if it can't be decrypted, or if there is a key without encryption or encryption without a key.
  */
 function decryptedBody(string $url, string $body, ?string $key): string
 {

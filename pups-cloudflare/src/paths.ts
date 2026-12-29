@@ -16,7 +16,7 @@ const isDeclaredWellKnownFile = (path: string, s: Settings) =>
   path.startsWith('/.well-known/') && s.wellKnown.some(e => e.path == path)
 
 /**
- * Validates a storage path (RFC-6 "Paths"). `raw` is percent-encoded and starts with `/`.
+ * Validates a storage path (PUPS "Paths"). `raw` is percent-encoded and starts with `/`.
  * Returns the decoded, normalized path, or an error message.
  */
 export function parsePath(raw: string, s: Settings): { path: string } | { error: string } {
@@ -61,8 +61,8 @@ export const appdataPrefix = (clientHost: string) => `/appdata/${clientHost}/`
 
 /**
  * Parses one scope string for a client. Returns undefined if the scope is invalid: only
- * `identify`, `identity-tokens` (RFC-10), the app's own directory and declared well-known paths exist, and `read:` only
- * for declared well-known paths in `/pups/private/`.
+ * `identify`, `identity-tokens` (Identity Tokens), the app's own directory and declared well-known paths exist, and
+ * `read:` only for declared well-known paths in `/pups/private/`.
  */
 export function parseScope(scope: string, clientHost: string, s: Settings): Scope | undefined {
   if (scope == 'identify') return { kind: 'identify' }

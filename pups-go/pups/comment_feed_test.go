@@ -1,7 +1,7 @@
 package pups
 
-// Comment feeds (RFC-7 "Publishing comments"): posts' `_source.comments`, approving comments in the inbox, edits and
-// deletes. Ported from pups-php's tests/comment_feed_test.php. The helpers here (prefix cf) are also used by the
+// Comment feeds (PUPS Feeds "Publishing comments"): posts' `_source.comments`, approving comments in the inbox, edits
+// and deletes. Ported from pups-php's tests/comment_feed_test.php. The helpers here (prefix cf) are also used by the
 // reaction, share, sender and moderation tests.
 
 import (

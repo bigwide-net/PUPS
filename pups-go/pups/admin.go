@@ -3,7 +3,7 @@ package pups
 // The owner's management pages: apps (grants, host-meta.json), feeds (WebSub), comments (the inbox and
 // auto-moderation), sign-in (passkeys and password) and server (checks and log, setup.go). Same-domain mode has no
 // cookie session: viewing a page needs the page session of owner.js or a fresh passkey assertion or the password,
-// and every change a fresh confirmation (RFC-6 "Deployment modes").
+// and every change a fresh confirmation (PUPS "Deployment modes").
 
 import (
 	"fmt"
@@ -186,7 +186,7 @@ func isString(v any) bool {
 	return ok
 }
 
-// identityUsesList is where an app acted as the owner with identity tokens (RFC-10), under its permissions.
+// identityUsesList is where an app acted as the owner with identity tokens, under its permissions.
 func identityUsesList(uses []IdentityUse) string {
 	if len(uses) == 0 {
 		return ""
@@ -378,7 +378,7 @@ func orEmpty(o obj, key string) any {
 }
 
 // signingKeySection is the key that signs identity tokens, and the button that replaces it if it may have leaked
-// (RFC-10 "Keys").
+// (Identity Tokens "Keys").
 func signingKeySection(key SigningKey) string {
 	return `<section aria-labelledby="signing-key-heading">
 <h2 id="signing-key-heading">Signing key</h2>
@@ -389,7 +389,7 @@ func signingKeySection(key SigningKey) string {
 }
 
 // inboxSection is what the built-in receiver has put into the inbox, which the owner reads in their reader
-// (RFC-12): the mentions on the apps page, the comments on the comments page.
+// (PUPS Inbox): the mentions on the apps page, the comments on the comments page.
 func inboxSection(ctx *Ctx, mentions, comments bool) string {
 	c := ctx.Config
 	if !mentions && !comments {
@@ -601,7 +601,7 @@ func feedsEndpoint(req *Request, ctx *Ctx) *Response {
 }
 
 // feedListEntry is a kept feed on the feeds page: its public URL, whether and to which domains it is restricted
-// (RFC-18), and its number of WebSub subscribers.
+// (Restricted Feeds), and its number of WebSub subscribers.
 type feedListEntry struct {
 	URL         string
 	Restricted  bool
@@ -648,7 +648,7 @@ func feedsPage(ctx *Ctx, message, errMsg string, form Params) *Response {
 </form>`, PageOpts{Nav: nav(c, "/pups/feed-settings"), Status: st})
 }
 
-// readersCell says who can read a feed: everyone, or the owner and the members (RFC-18).
+// readersCell says who can read a feed: everyone, or the owner and the members (Restricted Feeds).
 func readersCell(f feedListEntry) string {
 	if !f.Restricted {
 		return "Everyone"

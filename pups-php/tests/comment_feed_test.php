@@ -1,5 +1,6 @@
 <?php
-// Comment feeds (RFC-7 "Publishing comments"): posts' `_source.comments`, approving comments in the inbox, edits and deletes.
+// Comment feeds (PUPS Feeds "Publishing comments"): posts' `_source.comments`, approving comments in the inbox, edits
+// and deletes.
 
 namespace Pups\Test;
 
@@ -20,7 +21,7 @@ function submissions(array $policy = [], string $republish = 'full'): array
 }
 
 /** Bob's comment on the post `p` at https://bob.example/comments.json#<id>, submitted and processed. Returns the status URL path. */
-/** The line that the server starts a comment on the post p-12 of the feed "Notes" with (RFC-4 "What is republished"). */
+/** The line that the server starts a comment on the post p-12 of the feed "Notes" with (Feed Submissions "What is republished"). */
 
 function comment(T $t, string $id = 'c-17', string $html = '<p>Agreed, but discovery is <strong>hard</strong>.</p>', string $p = 'p-12', array $more = []): string
 {
@@ -59,7 +60,7 @@ test('comment feeds: posts carry _source.comments while the feed takes comments 
     [$t, $tok] = commentSetup();
     postTo($t, $tok, ['id' => 'p-12', 'content_text' => 'Open', '_source' => ['comments' => ['count' => 99, 'feedUrl' => 'https://x.example/']]]);
     postTo($t, $tok, ['id' => 'p-13', 'content_text' => 'Closed', '_commenting' => ['allowComments' => false]]);
-    eq(post($t)['_source'], ['about' => 'https://github.com/bigwide-net/RFCs/blob/main/RFC-1-Source-for-JSON-Feeds.md', 'comments' => ['count' => 0, 'total' => 0]],
+    eq(post($t)['_source'], ['about' => 'https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Source.md', 'comments' => ['count' => 0, 'total' => 0]],
         'no URL without comments; what the app sent is replaced');
     ok(!isset(post($t, 'p-13')['_source']), 'not on a closed post');
     eq(post($t, 'p-12')['_archive']['index'], 0);
@@ -106,7 +107,7 @@ test('comment feeds: Publish Comment publishes the comment, counts it, and tells
     eq([$feed['title'], $feed['feed_url'], $feed['home_page_url']], ['Comments on “Is RSS the better social network?”', ORIGIN . '/feed/comments/0.json', ORIGIN . '/']);
     eq($feed['items'], [['id' => $item['id'], 'url' => 'https://bob.example/c/c-17', 'content_html' => '<p>Agreed, but discovery is <strong>hard</strong>.</p>',
         'date_published' => $item['_inbox']['postDate'], 'authors' => [['name' => 'Bob']],
-        '_source' => ['about' => 'https://github.com/bigwide-net/RFCs/blob/main/RFC-1-Source-for-JSON-Feeds.md', 'inReplyTo' => ['value' => ORIGIN . '/feed.json#p-12',
+        '_source' => ['about' => 'https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Source.md', 'inReplyTo' => ['value' => ORIGIN . '/feed.json#p-12',
             'feedUrl' => ORIGIN . '/feed.json', 'feedTitle' => 'Notes'], 'accounts' => ['socialspec' => '@bob.example'], 'comments' => ['count' => 0, 'total' => 0]]]], 'open for replies');
     ok(!isset($feed['_mentions']), 'comment feeds name no mention endpoint');
     eq(stored($t, '/feed.json')['_mentions']['url'], ORIGIN . '/pups/mention');

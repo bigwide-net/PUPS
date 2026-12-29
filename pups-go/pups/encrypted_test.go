@@ -1,6 +1,6 @@
 package pups
 
-// Encrypted submissions (RFC-19): the JWE, what a wrong or missing key does, and what the server keeps to itself. A
+// Encrypted submissions: the JWE, what a wrong or missing key does, and what the server keeps to itself. A
 // port of pups-php's tests/encrypted_test.php.
 
 import (
@@ -14,7 +14,8 @@ import (
 
 const secretFeed = "https://bob.example.net/enc/x.json"
 
-// encryptFeed encrypts text as RFC-19 says, with a header that change changes, and a tag of tagLength bytes.
+// encryptFeed encrypts text as Encrypted Submissions says, with a header that change changes, and a tag of tagLength
+// bytes.
 func encryptFeed(t *testing.T, text, key string, change obj, tagLength int) string {
 	t.Helper()
 	secret, _ := fromB64url(key)
@@ -85,7 +86,7 @@ func queuedJobs(a *TestApp) []string {
 	return files
 }
 
-// encrypted submissions: the test vector of RFC-19, and everything that isn't valid
+// encrypted submissions: the test vector of Encrypted Submissions, and everything that isn't valid
 func TestEncryptedVector(t *testing.T) {
 	const key = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
 	jwe := obj{

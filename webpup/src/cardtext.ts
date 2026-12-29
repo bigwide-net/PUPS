@@ -1,4 +1,4 @@
-// The text of a card (RFC-14 "A card"): the item's body reduced to what a caption needs, Comment HTML (RFC-5) with
+// The text of a card (Card Feeds "A card"): the item's body reduced to what a caption needs, Comment HTML with
 // p, br, strong, em, s, a, code, pre, q and blockquote. Other elements are reduced to their text; images, media, embeds
 // and tables are left out. postviewer sanitizes the result as usual. Works like Downread's card-text.ts.
 import { newHtml } from '@lib/postviewer/src/dom';
@@ -12,7 +12,7 @@ const DROPPED = new Set(['img', 'picture', 'video', 'audio', 'source', 'track', 
 /** Blocks whose words become a paragraph. */
 const PARAGRAPHS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'dt', 'dd', 'figcaption', 'summary', 'address']);
 
-/** RFC-5's rules for links: absolute http(s), at most 512 characters, link text at most 120. */
+/** Comment HTML's rules for links: absolute http(s), at most 512 characters, link text at most 120. */
 function linkHref(a: Element): string | undefined {
     const href = a.getAttribute('href')?.trim() ?? '';
     return href.length <= 512 && /^https?:\/\/[^/\s]/i.test(href) && a.textContent!.length <= 120 ? href : undefined;
@@ -39,7 +39,7 @@ function reduce(parent: ParentNode & Node, inLink = false, keep?: (e: Element) =
     }
 }
 
-/** The card text of `html`. `hasMedia`: the card shows the item's media, so their fallback HTML (RFC-8) goes; the
+/** The card text of `html`. `hasMedia`: the card shows the item's media, so their fallback HTML goes; the
  *  fallbacks of other extensions stay as they are. */
 export function cardText(html: string, hasMedia: boolean): string {
     const template = document.createElement('template');

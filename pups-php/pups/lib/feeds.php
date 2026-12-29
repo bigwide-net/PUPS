@@ -5,21 +5,23 @@ namespace Pups;
 /**
  * Reading the posts that mentions and comments point to: fetching them with limits, parsing
  * JSON Feed, RSS 2.0 and HTML pages (h-entry) into one shape, and finding an item by its id,
- * also in archive pages (RFC-4 "Archived items", RFC-11 "Fetching the source"). The owner's
+ * also in archive pages (Feed Submissions "Archived items", Mentions "Fetching the source"). The owner's
  * own feeds are read from storage, not over HTTP.
  *
  * A parsed feed: ['url', 'title', 'account', 'submissions' (?array), 'next' (?string),
- * 'updates' (?string: the feed file of an RFC-13 archive), 'parent' (?string: the item an RFC-7
+ * 'updates' (?string: the feed file of a JSON Feed archive), 'parent' (?string: the item a PUPS Feeds
  * comment feed answers, `_pups.inReplyTo`), 'page' (true for an HTML page), 'items']. An item: ['id' (?string), 'url', 'title', 'html',
  * 'text', 'markdown', 'author', 'account', 'inReplyTo', 'date', 'allowComments', 'notifyReplies', 'links', 'feedLinks'].
- * `feedLinks` are the links of the HTML content to feed items, with the kind of the card they are in (shareLinks(), RFC-17).
- * `notifyReplies` is false if the author wants no reply mentions (RFC-4 `commenting`, RFC-11 "Opting out").
+ * `feedLinks` are the links of the HTML content to feed items, with the kind of the card they are in (shareLinks(),
+ * Sharing and Linking).
+ * `notifyReplies` is false if the author wants no reply mentions (Feed Submissions `commenting`, Mentions "Opting
+ * out").
  */
 
 const FEED_MAX_BYTES = 1024 * 1024;
 const FEED_TIMEOUT = 10;
 const MAX_REDIRECTS = 3;
-/** Pages of a feed searched for an item, the feed itself included (RFC-4 asks for at least 10). */
+/** Pages of a feed searched for an item, the feed itself included (Feed Submissions asks for at least 10). */
 const MAX_PAGES = 11;
 const NS_SOURCE = 'http://source.scripting.com/';
 const NS_RM = ['https://rssmention.bigwide.net/', 'http://rssmention.bigwide.net/'];
@@ -29,8 +31,8 @@ const NS_CONTENT = 'http://purl.org/rss/1.0/modules/content/';
 
 /**
  * A document that can't be read. `status`: the HTTP status it answered, 404 for a missing file of the owner. `gone`: it
- * answered 404 or 410, enough to withdraw a mention (RFC-11); only 410 deletes a comment (RFC-4). `failure`: the failure code
- * of a submission, if it isn't `fetch-failed` (RFC-19).
+ * answered 404 or 410, enough to withdraw a mention; only 410 deletes a comment (Feed Submissions). `failure`: the
+ * failure code of a submission, if it isn't `fetch-failed` (Encrypted Submissions).
  */
 final class FetchError extends \Exception
 {
@@ -58,14 +60,14 @@ function splitRef(string $ref): array
     return [$parts[0], isset($parts[1]) && $parts[1] !== '' ? rawurldecode($parts[1]) : null];
 }
 
-/** What an RFC-1 `_source.inReplyTo` answers: the string, or the `value` of the object form (with `feedUrl` and `feedTitle`). */
+/** What a JSON Feed Source `_source.inReplyTo` answers: the string, or the `value` of the object form (with `feedUrl` and `feedTitle`). */
 function replyRef(mixed $v): ?string
 {
     $value = is_array($v) ? $v['value'] ?? null : ($v instanceof \stdClass ? $v->value ?? null : $v);
     return is_string($value) ? $value : null;
 }
 
-/** Do two references name the same item? The fragments are compared decoded (RFC-4). */
+/** Do two references name the same item? The fragments are compared decoded (Feed Submissions). */
 function sameRef(?string $a, ?string $b): bool
 {
     return $a !== null && $b !== null && splitRef($a) === splitRef($b);
@@ -149,7 +151,7 @@ function fetchDoc(Ctx $ctx, string $url): array
 
 /**
  * A feed or HTML page by URL: read from storage if this server serves it, else fetched. With `key`, it must be an
- * encrypted feed (RFC-19), which has at most one item and no further pages. Throws FetchError.
+ * encrypted feed (Encrypted Submissions), which has at most one item and no further pages. Throws FetchError.
  */
 function loadFeed(Ctx $ctx, string $url, ?string $key = null): array
 {
@@ -259,7 +261,7 @@ function jsonFeed(array $j): array
         ];
     }
     $src = is_array($j['_source'] ?? null) ? $j['_source'] : [];
-    // RFC-13 archive fields.
+    // JSON Feed archive fields.
     $archive = fn(string $k) => $str(is_array($j['_archive'] ?? null) ? ($j['_archive'][$k] ?? null) : null);
     return [
         'title' => $str($j['title'] ?? null), 'account' => is_array($src['accounts'] ?? null) ? $str($src['accounts']['socialspec'] ?? null) : null,
@@ -268,7 +270,7 @@ function jsonFeed(array $j): array
         'next' => $str($j['next_url'] ?? null) ?? $archive('archive_url'),
         // Archives point to their feed file with _archive.updates_url.
         'updates' => $archive('updates_url'),
-        // RFC-7 comment feeds name the item they answer: a post, or a comment one level up.
+        // PUPS Feeds comment feeds name the item they answer: a post, or a comment one level up.
         'parent' => $str(is_array($j['_pups'] ?? null) ? ($j['_pups']['inReplyTo'] ?? null) : null),
         'page' => false, 'items' => $items,
     ];
@@ -354,7 +356,7 @@ function innerHtml(\DOMElement $e): string
 
 /**
  * An HTML page as a feed with one post: the first h-entry, with its text in e-content and
- * its title in p-name; without one, the body and the page title (RFC-11). `links` holds the
+ * its title in p-name; without one, the body and the page title (Mentions). `links` holds the
  * reply links (u-in-reply-to, rel=in-reply-to) first, then every other link of the post.
  */
 function parseHtmlPage(string $html): array

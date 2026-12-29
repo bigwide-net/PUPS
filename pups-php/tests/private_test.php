@@ -1,5 +1,5 @@
 <?php
-// Private areas (RFC-6 "Private areas"): /appdata/<client-host>/private/ and declared paths in /pups/private/.
+// Private areas (PUPS "Private areas"): /appdata/<client-host>/private/ and declared paths in /pups/private/.
 
 namespace Pups\Test;
 

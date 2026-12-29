@@ -6,7 +6,7 @@ Code shared by the Big Wide servers written in TypeScript: [pups-cloudflare](../
 | --- | --- |
 | `crypto.ts` | base64url, random tokens, SHA-256 token hashes, PKCE S256, HMAC-signed values with expiry, constant-time comparison, PBKDF2 password hashes (100,000 iterations, the most Workers allow) |
 | `passkeys.ts` | Passkey ceremonies with `@simplewebauthn/server`, without knowing whose passkeys they are: `registrationOptions`, `verifyRegistration`, `authenticationOptions`, `verifyAssertion`. User verification is always required |
-| `filetypes.ts` | The file-type allowlist of RFC-6 ("the extension decides the type"), blocked extensions anywhere in the name, upload type and UTF-8 checks, and `dataHeaders()`: the type, `nosniff` and `sandbox` that keep every upload data |
+| `filetypes.ts` | The file-type allowlist of PUPS ("the extension decides the type"), blocked extensions anywhere in the name, upload type and UTF-8 checks, and `dataHeaders()`: the type, `nosniff` and `sandbox` that keep every upload data |
 | `http.ts` | `HttpError` (a JSON error response), `json()`, `methodNotAllowed()`, `readLimited()` for size-limited bodies |
 
 ## Passkeys

@@ -1,6 +1,6 @@
 package pups
 
-// host-meta.json is the domain's index and the source of truth (RFC-6 "Editing host-meta.json"): PUPS keeps no
+// host-meta.json is the domain's index and the source of truth (PUPS "Editing host-meta.json"): PUPS keeps no
 // separate registry, never touches the owner's links, and changes the file only under the storage lock, checking that
 // it is unchanged before writing. It lives in the storage directory at .well-known/host-meta.json, so the owner can
 // edit it.
@@ -23,7 +23,7 @@ const MAX_TITLES = 20
 const MAX_HOST_META_BYTES = 1024 * 1024
 
 // RESERVED_RELS are rels nobody may register through PUPS: discovery and identity relations. The link with
-// IDENTITY_KEYS_REL names the keys that sign the owner's identity tokens (RFC-10): an app that could add one could
+// IDENTITY_KEYS_REL names the keys that sign the owner's identity tokens: an app that could add one could
 // sign in as the owner anywhere.
 var RESERVED_RELS = []string{
 	PUPS_REL, IDENTITY_KEYS_REL, "http://webfinger.net/rel/profile-page", "http://webfinger.net/rel/avatar", "me", "self", "lrdd",
@@ -41,14 +41,14 @@ func gmdateC() string {
 	return time.Now().UTC().Format("2006-01-02T15:04:05+00:00")
 }
 
-// identityLink is the link to the JWK Set, through which servers that check an identity token find the keys (RFC-10
-// "Announcing the keys").
+// identityLink is the link to the JWK Set, through which servers that check an identity token find the keys (Identity
+// Tokens "Announcing the keys").
 func identityLink(c *Config) obj {
 	return obj{"rel": IDENTITY_KEYS_REL, "type": "application/jwk-set+json", "href": c.Base + JWKS_PATH, "properties": obj{ISSUER_PROP: c.Issuer}}
 }
 
 // defaultHostMeta is the generated host-meta.json: the profile type, the PUPS link, the link to the keys of the
-// identity tokens (RFC-10), and the mention link of the built-in receiver (RFC-11).
+// identity tokens, and the mention link of the built-in receiver (Mentions).
 func defaultHostMeta(c *Config) obj {
 	links := []any{obj{"rel": PUPS_REL, "type": "application/json", "href": c.ConfigURL}}
 	if c.IdentityTokens {
@@ -410,7 +410,7 @@ func linkProperties(props any, allowed []string) obj {
 		fail(400, "invalid_request", "properties must be an object")
 	}
 	for k, v := range p {
-		// The access of a feed is the server's to announce (RFC-18).
+		// The access of a feed is the server's to announce (Restricted Feeds).
 		if !contains(allowed, k) || k == ACCESS_PROP {
 			fail(403, "property_not_allowed", "The link property "+visible(k[:min(len(k), 512)])+" is not allowed for this link")
 		}
@@ -445,7 +445,7 @@ func validRel(rel any) bool {
 	return isStr && s != "" && len(s) <= 512 && !hasUnsafeChars(s)
 }
 
-// restricted: the link is to a restricted feed, and gets the property that says so (RFC-18).
+// restricted: the link is to a restricted feed, and gets the property that says so (Restricted Feeds).
 func addLink(doc obj, body obj, grant Grant, c *Config, restricted bool) bool {
 	rel := body["rel"]
 	typ := body["type"]
@@ -562,7 +562,8 @@ func orderLinks(doc obj, body obj, grant Grant, c *Config) bool {
 		fail(400, "invalid_request", "hrefs must be an array of URLs")
 	}
 	r := rel.(string)
-	// Also if a well-known path declares it: the first link to the identity keys is the one that counts (RFC-10).
+	// Also if a well-known path declares it: the first link to the identity keys is the one that counts (Identity
+	// Tokens).
 	if contains(RESERVED_RELS, r) {
 		fail(403, "rel_not_allowed", "This link relation is reserved")
 	}

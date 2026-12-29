@@ -1,6 +1,6 @@
-// Emoji reactions to posts and comments (RFC-16): the counts of `_reactions`, which the feed publishes, with the post's
-// actions and below each comment. A feed that takes one or two reactions (its `_submissions.policies.reactions`) shows
-// each with its count; otherwise the total with the three most frequent reactions, which opens the list of all.
+// Emoji reactions to posts and comments (Reactions): the counts of `_reactions`, which the feed publishes, with the
+// post's actions and below each comment. A feed that takes one or two reactions (its `_submissions.policies.reactions`)
+// shows each with its count; otherwise the total with the three most frequent reactions, which opens the list of all.
 import { newHtml } from '@lib/postviewer/src/dom';
 import type { ReactionCounts } from '@lib/postviewer/src/reactions';
 

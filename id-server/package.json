@@ -1,7 +1,7 @@
 {
   "name": "id-server",
   "version": "0.1.0",
-  "description": "Minimal ids for Downread users: posting to other sites (RFC-4, RFC-11) and an inbox (RFC-12), on Cloudflare Workers",
+  "description": "Minimal ids for Downread users: posting to other sites (Feed Submissions, Mentions) and an inbox (PUPS Inbox), on Cloudflare Workers",
   "license": "MIT",
   "private": true,
   "type": "module",

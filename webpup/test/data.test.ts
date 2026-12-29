@@ -86,7 +86,7 @@ describe('findItem', () => {
     });
 });
 
-describe('named links (RFC-15)', () => {
+describe('named links (Site Profiles)', () => {
     const web = (href: unknown, titles?: Record<string, string>) => ({rel: WEB_LINK_REL, href, titles}) as any;
     const profile = (href: unknown, titles?: Record<string, string>) => ({rel: PROFILE_LINK_REL, href, titles}) as any;
 
@@ -153,7 +153,7 @@ describe('loadSite', () => {
         expect(site.config).toEqual({embeds: 'consent', themeSelector: false});
     });
 
-    it('leaves out feeds that need an identity token (RFC-10), and shows optional ones', async () => {
+    it('leaves out feeds that need an identity token (Restricted Feeds), and shows optional ones', async () => {
         const access = (href: string, level: string) => ({rel: 'https://bigwide.net/ns/feed', href, properties: {'https://bigwide.net/ns/access': level}});
         mockFetch({
             '/.well-known/host-meta.json': JSON.stringify({links: [
@@ -166,7 +166,7 @@ describe('loadSite', () => {
         expect((await loadSite(O)).feeds.map(f => f.json.title)).toEqual(['Poll', 'Photos']);
     });
 
-    it('leaves out feeds whose file restricts them (RFC-18), whatever the links say', async () => {
+    it('leaves out feeds whose file restricts them (Restricted Feeds), whatever the links say', async () => {
         const restricted = {level: 'restricted', domains: ['alice.example']};
         const files: Record<string, unknown> = {family: restricted, broken: null, word: 'public', odd: {level: 'friends'}, nolevel: {}, open: {level: 'public'}};
         mockFetch({

@@ -1,6 +1,6 @@
 package pups
 
-// Identity tokens (RFC-10): an app with the scope `identity-tokens` exchanges its access token at the token endpoint
+// Identity tokens: an app with the scope `identity-tokens` exchanges its access token at the token endpoint
 // (RFC 8693) for a token that says that the owner acts, through the app, at one other site: a JWT as in RFC 9068,
 // signed with RS256 and valid for a minute. The server makes its RSA key pair on first use and keeps it in
 // data/identity-key.json, outside the storage, where nothing serves it; the public key is the JWK Set at
@@ -29,20 +29,20 @@ const TOKEN_EXCHANGE = "urn:ietf:params:oauth:grant-type:token-exchange"
 const ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token"
 const JWT_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:jwt"
 
-// IDENTITY_TOKEN_TTL in seconds: RFC-10 recommends 60, and allows at most 300.
+// IDENTITY_TOKEN_TTL in seconds: Identity Tokens recommends 60, and allows at most 300.
 const IDENTITY_TOKEN_TTL = 60
 
-// READ_TOKEN_TTL: seconds that a read token lives, for fetching personal feeds (RFC-10 "Read tokens": at most 86,400,
-// recommended).
+// READ_TOKEN_TTL: seconds that a read token lives, for fetching personal feeds (Identity Tokens "Read tokens": at most
+// 86,400, recommended).
 const READ_TOKEN_TTL = 86_400
 
 // IDENTITY_TOKENS_PER_MINUTE: identity tokens per grant and minute; more get 429.
 const IDENTITY_TOKENS_PER_MINUTE = 60
 
-// IDENTITY_LOG_MS: how long the log of issued tokens is kept (RFC-10 "Log": at least 30 days).
+// IDENTITY_LOG_MS: how long the log of issued tokens is kept (Identity Tokens "Log": at least 30 days).
 const IDENTITY_LOG_MS = 30 * 24 * 3600_000
 
-// JWKS_MAX_AGE: seconds that verifiers may cache the JWK Set (RFC-10: at most 3600).
+// JWKS_MAX_AGE: seconds that verifiers may cache the JWK Set (Identity Tokens: at most 3600).
 const JWKS_MAX_AGE = 600
 
 // JWKS_PATH is where the JWK Set is, relative to the base. No app can write there: well-known paths can't be in
@@ -55,10 +55,10 @@ var (
 	subjectTokenRe  = regexp.MustCompile(`^[A-Za-z0-9._~-]{1,256}$`)
 )
 
-// isAudience: whether value is an audience that RFC-10 allows: exactly one https origin as the URL parser writes it
-// (lowercase host in ASCII form, a port only if it isn't 443), without path, `/`, query, user info or fragment, and
-// not a local name or an IP address. Stricter than the URL parser in one way: the labels of the host are letters,
-// digits and inner hyphens only.
+// isAudience: whether value is an audience that Identity Tokens allows: exactly one https origin as the URL parser
+// writes it (lowercase host in ASCII form, a port only if it isn't 443), without path, `/`, query, user info or
+// fragment, and not a local name or an IP address. Stricter than the URL parser in one way: the labels of the host are
+// letters, digits and inner hyphens only.
 func isAudience(value string) bool {
 	if len(value) > LimitURL {
 		return false
@@ -82,9 +82,9 @@ type ExchangeRequestResult struct {
 	Description  string
 }
 
-// exchangeRequest checks a token exchange request (RFC-10 "Token exchange"), apart from the subject token, which the
-// caller looks up: an access token as subject, no `resource`, `actor_token` or other `requested_token_type` than a
-// JWT, one audience, and no `scope` but `read`, which asks for a read token.
+// exchangeRequest checks a token exchange request (Identity Tokens "Token exchange"), apart from the subject token,
+// which the caller looks up: an access token as subject, no `resource`, `actor_token` or other `requested_token_type`
+// than a JWT, one audience, and no `scope` but `read`, which asks for a read token.
 func exchangeRequest(form Params) ExchangeRequestResult {
 	fail := func(err, description string) ExchangeRequestResult {
 		return ExchangeRequestResult{Error: err, Description: description}
@@ -145,8 +145,8 @@ func readSigningKey(file string) *SigningKey {
 }
 
 // signingKey is the key that signs identity tokens, made on first use; with replace, a new one in place of it, at
-// once (RFC-10 "Compromise"). It is made under the state lock, so that parallel requests don't make two, and stored
-// with mode 0600.
+// once (Identity Tokens "Compromise"). It is made under the state lock, so that parallel requests don't make two, and
+// stored with mode 0600.
 func signingKey(ctx *Ctx, replace bool) SigningKey {
 	file := identityKeyFile(ctx.Config)
 	if !replace {
@@ -200,8 +200,8 @@ func jwkSet(key SigningKey) JWKSet {
 	return JWKSet{Keys: []JWK{{Kty: "RSA", Use: "sig", Alg: "RS256", Kid: key.Kid, N: key.N, E: key.E}}}
 }
 
-// IdentityClaims are the claims of an identity token (RFC-10 "The token"), in their order. Callers set Iss, Sub, Aud
-// and ClientID; signIdentityToken() the rest.
+// IdentityClaims are the claims of an identity token (Identity Tokens "The token"), in their order. Callers set Iss,
+// Sub, Aud and ClientID; signIdentityToken() the rest.
 type IdentityClaims struct {
 	Iss      string `json:"iss"`
 	Sub      string `json:"sub"`
@@ -237,8 +237,8 @@ func privateKey(p string) *rsa.PrivateKey {
 	return k
 }
 
-// signIdentityToken signs an identity token (RFC-10 "The token"), valid for IDENTITY_TOKEN_TTL seconds; with read, a
-// read token, with `"scope": "read"`, valid for READ_TOKEN_TTL seconds. claims: Iss, Sub, Aud, ClientID.
+// signIdentityToken signs an identity token (Identity Tokens "The token"), valid for IDENTITY_TOKEN_TTL seconds; with
+// read, a read token, with `"scope": "read"`, valid for READ_TOKEN_TTL seconds. claims: Iss, Sub, Aud, ClientID.
 func signIdentityToken(key SigningKey, claims IdentityClaims, now int64, read bool) string {
 	part := func(v any) string { return b64url([]byte(jsonEncode(v))) }
 	iat := now / 1000

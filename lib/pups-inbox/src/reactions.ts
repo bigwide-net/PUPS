@@ -3,11 +3,11 @@ import type { Post } from './feeds'
 import { visibleText } from './content'
 
 /**
- * Reactions (RFC-16): the emoji a feed takes (`_submissions.policies.reactions`), and what a submission to such a feed
+ * Reactions: the emoji a feed takes (`_submissions.policies.reactions`), and what a submission to such a feed
  * is: a reaction, the removal of one, or a comment. pups-php's lib/reactions.php is a port.
  */
 
-/** RFC-16 "Few": readers show at most this many, and the server takes no more. */
+/** Reactions "Few": readers show at most this many, and the server takes no more. */
 export const MAX_REACTIONS = 20
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
@@ -15,7 +15,7 @@ const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 /** The user-perceived characters of a text (Unicode UAX #29 grapheme clusters). */
 export const graphemes = (s: string) => [...segmenter.segment(s)].map(g => g.segment)
 
-/** A reaction as compared (RFC-16 "Comparing emoji"): without variation selectors and skin tone modifiers. */
+/** A reaction as compared (Reactions "Comparing emoji"): without variation selectors and skin tone modifiers. */
 export const reactionKey = (s: string) => s.replace(/[︎️]|\uD83C[\uDFFB-\uDFFF]/g, '')
 
 /**
@@ -40,9 +40,9 @@ export function reactionList(policy: unknown): string[] {
 export const matchReaction = (text: string, list: string[]) => list.find(r => reactionKey(r) == reactionKey(text))
 
 /**
- * What a submission to a feed with reactions is (RFC-16 "What makes a submission a reaction"), by the grapheme clusters
- * of its visible text (RFC-5): none, a removal (also a comment that is only an image); one, a reaction (`text`); more, a
- * comment. A submission that isn't valid Comment HTML at all is a comment, whose check then says why.
+ * What a submission to a feed with reactions is (Reactions "What makes a submission a reaction"), by the grapheme
+ * clusters of its visible text (Comment HTML): none, a removal (also a comment that is only an image); one, a reaction
+ * (`text`); more, a comment. A submission that isn't valid Comment HTML at all is a comment, whose check then says why.
  */
 export function submissionKind(post: Pick<Post, 'html' | 'text' | 'markdown'>): { kind: 'removal' } | { kind: 'reaction'; text: string } | { kind: 'comment' } {
   const all = Object.fromEntries([...FEATURES, 'urlAutoLinking'].map(f => [f, true]))

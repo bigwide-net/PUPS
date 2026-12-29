@@ -10,13 +10,13 @@ import { WEBPUP_FILES } from './webpup-files'
 
 /** The line webpup's index.html carries. */
 export const WEBPUP_GENERATOR = '<meta name="generator" content="webpup">'
-/** The site property that tells apps the URL of a post's page (RFC-6 "Site properties", RFC-7 items). */
+/** The site property that tells apps the URL of a post's page (PUPS "Site properties", PUPS Feeds items). */
 export const POST_URL_TEMPLATE_PROP = 'https://bigwide.net/ns/post-url-template'
 
-/** The page link property that makes a page the site's home page (RFC-6 "Pages"). */
+/** The page link property that makes a page the site's home page (PUPS "Pages"). */
 export const WEBPUP_HOMEPAGE_PROP = 'https://bigwide.net/ns/webpup-homepage'
 const PAGES_REL = 'https://bigwide.net/ns/pages'
-/** The former name of PAGES_REL (RFC-15), accepted until a later version. */
+/** The former name of PAGES_REL (Site Profiles), accepted until a later version. */
 const LEGACY_PAGES_REL = 'https://bigwide.net/ns/webpup-pages'
 
 /** What the owner chose on /pups/homepage. Undefined: webpup is not installed. */

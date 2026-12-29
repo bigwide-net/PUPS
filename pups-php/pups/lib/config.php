@@ -3,14 +3,14 @@
 namespace Pups;
 
 const VERSION = '0.1.0';
-/** The name in the configuration document's `implementation` (RFC-6). */
+/** The name in the configuration document's `implementation` (PUPS). */
 const IMPLEMENTATION = 'pups-php';
 const SPEC_VERSION = '0.1';
-/** Link relation of the configuration document in host-meta.json (placeholder, see RFC-6). */
+/** Link relation of the configuration document in host-meta.json (placeholder, see PUPS). */
 const PUPS_REL = 'https://bigwide.net/ns/personal-storage';
 /**
- * Link relation of the JWK Set in host-meta.json (RFC-10 "Announcing the keys"): servers that check an identity token
- * find the keys there. Whoever can write a link with it can sign in as the owner, so no app may.
+ * Link relation of the JWK Set in host-meta.json (Identity Tokens "Announcing the keys"): servers that check an
+ * identity token find the keys there. Whoever can write a link with it can sign in as the owner, so no app may.
  */
 const IDENTITY_KEYS_REL = 'https://bigwide.net/ns/identity-keys';
 /** The property of that link with the issuer, which a token's `iss` must equal. */
@@ -18,18 +18,18 @@ const ISSUER_PROP = 'https://bigwide.net/ns/issuer';
 /** Ownership marker property on links that PUPS added for an app. */
 const PUPS_CLIENT_PROP = 'https://bigwide.net/ns/pups#client';
 const PUPS_PROP_PREFIX = 'https://bigwide.net/ns/pups#';
-/** Links to the site's Markdown pages (RFC-15 "Pages"). */
+/** Links to the site's Markdown pages (Site Profiles "Pages"). */
 const PAGES_REL = 'https://bigwide.net/ns/pages';
 /** The former name of PAGES_REL, accepted from apps, declarations and readers until a later version. */
 const LEGACY_PAGES_REL = 'https://bigwide.net/ns/webpup-pages';
-/** The kind of site (RFC-15 "Profile types"), a top-level property of host-meta.json. Without it, readers assume `person`. */
+/** The kind of site (Site Profiles "Profile types"), a top-level property of host-meta.json. Without it, readers assume `person`. */
 const PROFILE_TYPE_PROP = 'https://bigwide.net/ns/profile-type';
 const PROFILE_TYPES = ['person', 'publication', 'organization', 'forum', 'app'];
 const CONFIG_PATH = '/personal-storage.json';
 const HOST_META_PATH = '/.well-known/host-meta.json';
 const OAUTH_METADATA_PATH = '/.well-known/oauth-authorization-server';
 const MIN_SETUP_SECRET = 16;
-/** The owner's inbox (RFC-12), written by the built-in mention and comment receiver. */
+/** The owner's inbox (PUPS Inbox), written by the built-in mention and comment receiver. */
 const INBOX_PATH = '/pups/private/inbox.json';
 
 /** Files under /.well-known/ that may never be declared as well-known paths. */
@@ -78,9 +78,9 @@ final class Config
      * @var list<array{path: string, url: ?string, rels: list<string>, properties: list<string>, linkProperties: list<string>, singleRels: list<string>, urlProperties: list<string>, description: ?string}>
      */
     public array $wellKnown;
-    /** Receive mentions (RFC-11) at /pups/mention and write them into the inbox. */
+    /** Receive mentions at /pups/mention and write them into the inbox. */
     public bool $mentions;
-    /** Receive comments on the owner's feeds (RFC-4) at /pups/comments and write them into the inbox. */
+    /** Receive comments on the owner's feeds (Feed Submissions) at /pups/comments and write them into the inbox. */
     public bool $comments;
     /** The profile type that PUPS sets in host-meta.json (one of PROFILE_TYPES), or null to set none. */
     public ?string $profileType;
@@ -94,8 +94,8 @@ final class Config
     /** WebAuthn relying party ID: the owner's host without port. */
     public string $rpId;
     /**
-     * Whether the server issues identity tokens (RFC-10, identity.php). Not a setting: only with the openssl extension,
-     * which makes the signing key and signs with it. Tests turn it off.
+     * Whether the server issues identity tokens (Identity Tokens, identity.php). Not a setting: only with the openssl
+     * extension, which makes the signing key and signs with it. Tests turn it off.
      */
     public bool $identityTokens;
 
@@ -192,7 +192,7 @@ final class Config
 
 /**
  * The only well-known directories under the server's own /pups/: the site's profile images
- * and pages, and the private paths that extensions of RFC-6 define inside /pups/private/.
+ * and pages, and the private paths that extensions of PUPS define inside /pups/private/.
  */
 const IMAGES_PATH = '/pups/images/';
 const PAGES_PATH = '/pups/pages/';
@@ -201,7 +201,7 @@ const PRIVATE_PATH = '/pups/private/';
 const PUBLIC_ONLY_FIELDS = ['url', 'rels', 'properties', 'link_properties', 'url_properties', 'single_rels'];
 
 /**
- * The list of well-known paths (RFC-6), served at the domain root. In a folder installation
+ * The list of well-known paths (PUPS), served at the domain root. In a folder installation
  * only /.well-known/ reaches PUPS at the domain root, so the feeds are left out there, and
  * the profile images and pages stay at storage_base.
  */
@@ -223,7 +223,7 @@ function defaultWellKnown(string $origin, string $basePath = ''): array
     ]));
 }
 
-/** The inbox of RFC-12, a private path: it has nothing but the path. */
+/** The inbox of PUPS Inbox, a private path: it has nothing but the path. */
 function inboxWellKnown(): array
 {
     return ['path' => INBOX_PATH, 'description' => 'your inbox'];

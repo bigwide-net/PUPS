@@ -1,5 +1,5 @@
 // Writes the example site in example/: host-meta.json with the site's properties, the SocialSpec
-// files, a main feed with three archives (RFC-7) and a named card feed (RFC-14) without archives. Its URLs use
+// files, a main feed with three archives (PUPS Feeds) and a named card feed without archives. Its URLs use
 // https://tim.example, which scripts/serve.mjs replaces with its own origin.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +11,7 @@ const write = (file, content) => {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     fs.writeFileSync(path.join(dir, file), typeof content == 'string' || Buffer.isBuffer(content) ? content : JSON.stringify(content, null, 2) + '\n');
 };
-const RFC7 = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-7-Feed-Publishing-with-PUPS.md';
+const PUPS_FEEDS = 'https://github.com/bigwide-net/RFCs/blob/main/PUPS/PUPS-Feeds.md';
 
 write('.well-known/host-meta.json', {
     links: [
@@ -148,10 +148,11 @@ const item = i => {
 };
 const items = Array.from({ length: TOTAL }, (_, i) => item(i));
 
-// Comments (RFC-1 _source.comments, RFC-7 "Publishing comments"): three on the newest post, one with a reply, and one on post 44.
+// Comments (JSON Feed Source _source.comments, PUPS Feeds "Publishing comments"): three on the newest post, one with a
+// reply, and one on post 44.
 const commentFeed = (file, title, inReplyTo, comments) => {
     write(file, { version: 'https://jsonfeed.org/version/1.1', title, home_page_url: `${O}/`, feed_url: `${O}/${file}`,
-        _pups: { about: RFC7, pupsControlled: true, inReplyTo }, items: comments });
+        _pups: { about: PUPS_FEEDS, pupsControlled: true, inReplyTo }, items: comments });
     return { feedUrl: `${O}/${file}`, count: comments.length, total: comments.reduce((t, c) => t + 1 + (c._source?.comments?.total ?? 0), 0) };
 };
 const comment = (id, name, hoursAfter, i, body, extra = {}) => ({ id, url: `https://${name.toLowerCase()}.example/notes/${id}`,
@@ -174,15 +175,15 @@ const oldestFirst = [...items].reverse();
 for (let a = 0; a < archiveCount; a++)
     write(`feed/feed.${String(a).padStart(6, '0')}.json`, { ...fields, feed_url: `${O}/feed/feed.${String(a).padStart(6, '0')}.json`,
         ...(a ? { next_url: `${O}/feed/feed.${String(a - 1).padStart(6, '0')}.json` } : {}),
-        _pups: { about: RFC7, pupsControlled: true, updates_url: `${O}/feed.json` },
+        _pups: { about: PUPS_FEEDS, pupsControlled: true, updates_url: `${O}/feed.json` },
         items: oldestFirst.slice(a * 20, a * 20 + 20).reverse() });
 write('feed.json', { ...fields, feed_url: `${O}/feed.json`,
-    _pups: { about: RFC7, pupsControlled: true, archive_url: `${O}/feed/feed.${String(archiveCount - 1).padStart(6, '0')}.json` },
+    _pups: { about: PUPS_FEEDS, pupsControlled: true, archive_url: `${O}/feed/feed.${String(archiveCount - 1).padStart(6, '0')}.json` },
     items: items.slice(0, 30) });
 
-// A card feed (RFC-14): several photos in one post, a photo in portrait and landscape, an audio clip with a cover, a post
+// A card feed: several photos in one post, a photo in portrait and landscape, an audio clip with a cover, a post
 // with only an `image`, and one with only text.
-const CARDS = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-14-Card-Feeds.md';
+const CARDS = 'https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/Card-Feeds.md';
 for (const [i, color] of ['#6d597a', '#355070'].entries())
     write(`feed/photos/images/tall-${i}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350" width="1080" height="1350"><rect width="1080" height="1350" fill="${color}"/><circle cx="540" cy="${400 + i * 300}" r="240" fill="#fff" opacity="0.5"/></svg>\n`);
 const photo = (name, title, width, height, description) => ({ url: `${O}/feed/photos/images/${name}.svg`, mime_type: 'image/svg+xml', title,
@@ -200,7 +201,7 @@ const cardItems = [
     { content_html: '<p>No photos today. Too much rain.</p>' },
 ];
 write('feed/photos.json', { version: 'https://jsonfeed.org/version/1.1', title: 'Photos', home_page_url: `${O}/`, feed_url: `${O}/feed/photos.json`,
-    description: 'Pictures from walks. No archives: only the newest photos.', _pups: { about: RFC7, pupsControlled: true }, _cards: { about: CARDS, layout: 'cards' },
+    description: 'Pictures from walks. No archives: only the newest photos.', _pups: { about: PUPS_FEEDS, pupsControlled: true }, _cards: { about: CARDS, layout: 'cards' },
     items: cardItems.map((c, i) => ({ id: `ph-${i}-exampleAbcd1234`, date_published: date(i * 3 + 1), ...c })) });
 
 // No webpup-config.json: like a new site, the example shows the theme selector.

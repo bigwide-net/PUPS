@@ -1,5 +1,5 @@
 <?php
-// Kept feeds (RFC-7): the server keeps the archives (RFC-13) of feed files with the _pups marker.
+// Kept feeds (PUPS Feeds): the server keeps the archives (JSON Feed Archives) of feed files with the _pups marker.
 
 namespace Pups\Test;
 
@@ -206,8 +206,8 @@ test('kept feeds: new items get the URL of their page from the post URL template
     eq(stored($t, '/feed/photos.json')['_archive']['archive_template'], ORIGIN . '/feed/photos/feed.{number}.json');
 });
 
-test('kept feeds: name the mention endpoint in _mentions while mentions are on (RFC-11), the server\'s, not in archives', function () {
-    $mentions = ['about' => 'https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md', 'url' => ORIGIN . '/pups/mention'];
+test('kept feeds: name the mention endpoint in _mentions while mentions are on (Mentions), the server\'s, not in archives', function () {
+    $mentions = ['about' => 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Mentions.md', 'url' => ORIGIN . '/pups/mention'];
     [$t, $tok] = feedApp(['mentions' => true]);
     createFeed($t, $tok, '/feed.json', ['_mentions' => ['url' => 'https://elsewhere.example/mention']]);
     postTo($t, $tok, ['id' => 'a', 'content_text' => 'A']);

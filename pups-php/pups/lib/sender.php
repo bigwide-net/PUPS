@@ -3,23 +3,23 @@
 namespace Pups;
 
 /**
- * Sending mentions (RFC-11 "Sending") for the comments that the server publishes: a reply
- * mention to the author of the item a comment answers, unless that item opted out with RFC-4
+ * Sending mentions (Mentions "Sending") for the comments that the server publishes: a reply
+ * mention to the author of the item a comment answers, unless that item opted out with Feed Submissions
  * `notifyReplies: false`, and a mention by name to every handle in the comment. They wait in the
  * receiver's queue (handler/mentions.php) as jobs of the kind `send`, whose files start with
  * `out.`, and are sent when it is worked through; a delivery that fails for a reason that may
  * pass is tried again later. A port of pups-inbox's sender.ts.
  */
 
-/** At most this many accounts are notified per comment (RFC-11 "Both"). */
+/** At most this many accounts are notified per comment (Mentions "Both"). */
 const MAX_MENTION_ACCOUNTS = 20;
 /** At most this many mentions wait to be sent. */
 const MAX_SENDS = 200;
 /** The file names of send jobs start with this; those of incoming webmentions with a base64url hash, which has no dot. */
 const SEND_PREFIX = 'out.';
-/** How long a domain's mention endpoint, or that it has none, is remembered (RFC-11 "Discovery"). */
+/** How long a domain's mention endpoint, or that it has none, is remembered (Mentions "Discovery"). */
 const DISCOVERY_KEEP_MS = 3600_000;
-/** The waits before the retries of a delivery that failed with a network error, a 5xx or a 429: about a day (RFC-11 "When"). */
+/** The waits before the retries of a delivery that failed with a network error, a 5xx or a 429: about a day (Mentions "When"). */
 const RETRY_MS = [120_000, 900_000, 3600_000, 14_400_000, 43_200_000];
 const SEND_TIMEOUT = 10;
 
@@ -31,7 +31,7 @@ function mentionHttp(Config $c): callable
 }
 
 /**
- * Whom a published comment notifies, as [host => target] (RFC-11 "Who is mentioned"): the author
+ * Whom a published comment notifies, as [host => target] (Mentions "Who is mentioned"): the author
  * of the item it answers, with that item as the target, unless the item opted out; and the handles
  * in its title and text, with the domain's root. Never the comment's own author nor the owner,
  * every host once, at most 20.
@@ -57,13 +57,14 @@ function notified(Ctx $ctx, \stdClass $comment, ?\stdClass $answered): array
  * Queues the mentions of comments that were published, changed or deleted, each
  * ['address', 'before', 'after', 'answered'] (versions and the answered item may be null): to
  * every account that the version before or after notifies, so that the receivers add, update or
- * remove them (RFC-11 "Edits and deletes").
+ * remove them (Mentions "Edits and deletes").
  */
 function queueMentions(Ctx $ctx, array $changes): void
 {
     $dir = mentionsDir($ctx->config) . '/queue';
     foreach ($changes as $ch) {
-        // Those mentioned couldn't read a comment in a restricted feed, and would learn who writes there (RFC-18).
+        // Those mentioned couldn't read a comment in a restricted feed, and would learn who writes there (Restricted
+        // Feeds).
         if (restrictedUrl($ch['address'], $ctx) !== null)
             continue;
         $all = [];
@@ -87,7 +88,7 @@ function queueMentions(Ctx $ctx, array $changes): void
 }
 
 /**
- * A domain's mention endpoint (RFC-11 "Discovery"): the first link with the relation in its
+ * A domain's mention endpoint (Mentions "Discovery"): the first link with the relation in its
  * host-meta.json, fetched over HTTPS and from the domain itself. Remembered for an hour, as is a
  * domain without one, with the status pages.
  */
@@ -116,7 +117,7 @@ function mentionEndpointOf(Ctx $ctx, string $host): ?string
     return $endpoint;
 }
 
-/** Sends a queued mention (RFC-11 "Request"). Returns whether to try again later: after a network error, a 5xx or a 429. */
+/** Sends a queued mention (Mentions "Request"). Returns whether to try again later: after a network error, a 5xx or a 429. */
 function processSend(Ctx $ctx, array $job): bool
 {
     ['source' => $source, 'target' => $target, 'host' => $host] = $job;

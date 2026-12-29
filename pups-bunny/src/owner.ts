@@ -24,7 +24,7 @@ import type { Passkey } from './state'
  * and the password page.
  *
  * A session is enough for viewing a page: the cookie in auth subdomain mode, the page session of owner.js in same-domain
- * mode (RFC-6 "Deployment modes"). Without one, in same-domain mode, viewing needs a fresh passkey assertion or the
+ * mode (PUPS "Deployment modes"). Without one, in same-domain mode, viewing needs a fresh passkey assertion or the
  * password. Every change needs a fresh confirmation in both modes.
  */
 
@@ -49,14 +49,14 @@ interface SetupToken {
 /** The query of an app's authorization request, as the setup forms carry it; undefined if it can't be one. */
 const authorizeQuery = (v: unknown) => typeof v == 'string' && v.length <= LIMITS.query && /^[\x21-\x7e]+$/.test(v) && /(^|&)client_id=/.test(v) ? v : undefined
 
-/** The authorization endpoint before the owner exists: the setup, which goes on with the app's request (RFC-6 "First-run setup"). */
+/** The authorization endpoint before the owner exists: the setup, which goes on with the app's request (PUPS "First-run setup"). */
 export const startSetup = (req: Request, s: Settings, env: Env): Promise<Response> =>
   setup(new Request(new URL('/pups/setup', req.url)), s, env, false, req.method == 'GET' ? authorizeQuery(new URL(req.url).search.slice(1)) : undefined)
 
 /**
  * /pups/setup, before the owner exists, with BOOTSTRAP_SECRET. With `recover`, /pups/recover, while the secret
  * RECOVERY_SECRET is set: the passkey or password chosen there replaces all the owner's passkeys and their password, for
- * an owner who lost their passkey (RFC-6 "Owner authentication"). Only who controls the server's secrets can set it, and
+ * an owner who lost their passkey (PUPS "Owner authentication"). Only who controls the server's secrets can set it, and
  * each value works once. `authorize`: the request of the app that started the setup; the forms carry it.
  */
 export async function setup(req: Request, s: Settings, env: Env, recover = false, authorize?: string): Promise<Response> {
@@ -113,7 +113,7 @@ export async function setup(req: Request, s: Settings, env: Env, recover = false
     return ui.recoveredPage(s, s.issuer)
   }
   if (!await db.createOwner(password ? await hashPassword(password) : null, passkey)) return notFound()
-  // The key that signs identity tokens (RFC-10) is made during setup, before any app can ask for one.
+  // The key that signs identity tokens is made during setup, before any app can ask for one.
   await signingKey(env)
   // On to the app's consent screen. The new owner has just proven who they are, so there is no login in between.
   if (authorize) return seeOther(`/oauth/authorize?${authorize}`, s.subdomainMode ? { 'set-cookie': await createSession(s, env) } : {})
@@ -335,7 +335,7 @@ async function modifySenders(env: Env, fn: (list: string[]) => string[] | string
   return 'The list was changed at the same time. Try again.'
 }
 
-/** /pups/mention-settings, with mentions on: the sites that may forward mentions to the owner (RFC-11 "Forwarded mentions"). */
+/** /pups/mention-settings, with mentions on: the sites that may forward mentions to the owner (Mentions "Forwarded mentions"). */
 export async function mentionSettings(req: Request, s: Settings, env: Env): Promise<Response> {
   const stop = await guard(req, s, env, '/pups/mention-settings')
   if (stop) return stop

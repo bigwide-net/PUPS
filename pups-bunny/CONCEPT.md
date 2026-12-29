@@ -2,13 +2,13 @@
 
 > **Decision, Nov 16, 2026:** implemented **without Bunny Database**. All state lives as JSON files in the storage zone, ETags are content hashes, and the short race windows this causes are accepted, because PUPS has a single owner. The database-based design below remains as the strict alternative. The implementation is described in [README.md](README.md).
 
-Nov 16, 2026 · Draft · Implements [RFC-6: Personal Upload Server](https://github.com/bigwide-net/RFCs/blob/main/RFC-6-Personal-Upload-Server.md), `spec_version` 0.1 · Sibling of [pups-cloudflare](../pups-cloudflare)
+Nov 16, 2026 · Draft · Implements [Personal Upload Server (PUPS)](https://github.com/bigwide-net/RFCs/blob/main/PUPS/PUPS.md), `spec_version` 0.1 · Sibling of [pups-cloudflare](../pups-cloudflare)
 
 ## Summary
 
 A Bunny.net version of PUPS is possible with **one standalone Edge Script**, **Bunny Database** for state and **Bunny Storage** for files. Apps couldn't tell it apart from the Cloudflare version.
 
-The standalone-vs-middleware question turns out not to be about price: both modes are billed per script execution, and both execute only on cache misses unless "run before cache" is on. It is about correctness. RFC-6 needs things that only code can do on every response: the ETags that `If-Match` relies on, the sandbox headers, the `Service-Worker` refusal and the path rules. A standalone script does all of them in one place, like the Worker. A middleware setup has to spread them over hooks, edge rules and the storage origin, and some of them (exact ETags, `Service-Worker: script` on cache hits) can't be done there without running the script before the cache on every request, which is the expensive mode.
+The standalone-vs-middleware question turns out not to be about price: both modes are billed per script execution, and both execute only on cache misses unless "run before cache" is on. It is about correctness. PUPS needs things that only code can do on every response: the ETags that `If-Match` relies on, the sandbox headers, the `Service-Worker` refusal and the path rules. A standalone script does all of them in one place, like the Worker. A middleware setup has to spread them over hooks, edge rules and the storage origin, and some of them (exact ETags, `Service-Worker: script` on cache hits) can't be done there without running the script before the cache on every request, which is the expensive mode.
 
 **Recommendation: standalone script.** It is as cheap as middleware, simpler and closer to the Cloudflare code.
 
@@ -17,7 +17,7 @@ The real work is elsewhere. Bunny has no Durable Object and Bunny Storage has no
 1. **Atomic OAuth state** (single-use codes, refresh rotation with reuse detection) moves to Bunny Database, a libSQL (SQLite) database with serializable write transactions on one primary. It is in public preview.
 2. **ETags and `If-Match` / `If-None-Match: *`** are emulated: the database keeps an index of every file with its SHA-256 and a short write lock, because the Storage HTTP API has no ETags and overwrites unconditionally.
 
-Several platform facts that RFC-6 depends on are undocumented and must be tested before building (see [Spike](#spike-test-before-building)), above all: request bodies up to 25 MB, PUT/DELETE/OPTIONS through a pull zone, WebCrypto coverage, and whether outbound `fetch` can reach private addresses (SSRF).
+Several platform facts that PUPS depends on are undocumented and must be tested before building (see [Spike](#spike-test-before-building)), above all: request bodies up to 25 MB, PUT/DELETE/OPTIONS through a pull zone, WebCrypto coverage, and whether outbound `fetch` can reach private addresses (SSRF).
 
 Cost is not an argument for Bunny: a personal server sits at Bunny's monthly minimums, about **$2.20/month**, while the Cloudflare version usually fits Cloudflare's free tier. Bunny's case is independence from Cloudflare, EU data residency and its CDN.
 
@@ -57,20 +57,20 @@ So a standalone script is never more expensive, and the hope that one mode is mu
 
 ### Correctness
 
-| RFC-6 requirement | Standalone | Middleware (storage origin) |
+| PUPS requirement | Standalone | Middleware (storage origin) |
 | --- | --- | --- |
 | ETag on `GET` at `storage_base`, matching `If-Match` | Script answers with the ETag from the file index | Storage origin's ETag undocumented; CDN may turn it weak. Needs `storage_base` to be a script route anyway |
 | Content-Type from the extension table | Script sets it | Storage's Content-Type undocumented → fix in `onOriginResponse` |
 | `CSP: sandbox`, `nosniff`, CORS on every file | Script sets them | `onOriginResponse` or edge rules (cached with the response) |
 | `Service-Worker: script` → 403, also on cache hits | Script checks it on misses; for hits, one edge rule | Edge rule, or "before cache" mode |
 | Path rules on reads, no serving of `.well-known/host-meta.json` source etc. | In code | Edge rules or nothing |
-| Fresh reads right after a write (RFC-4) | Script reads from the primary region | CDN reads from the nearest storage replica; replication lag undocumented |
+| Fresh reads right after a write (Feed Submissions) | Script reads from the primary region | CDN reads from the nearest storage replica; replication lag undocumented |
 | OAuth endpoints, owner pages, upload API | In the script | `onOriginRequest` short-circuit, so it works too |
 | Range requests for media | Script must proxy them (storage API Range undocumented) | Native CDN feature |
 
 Middleware's one real advantage is that the CDN serves file bytes straight from storage, with native Range support and replica proximity. Its disadvantages are the stale replica reads and a configuration split over code, edge rules and dashboard settings that the owner must reproduce exactly. For media-heavy sites (podcasts) the middleware variant may become interesting later; see [Variant: middleware](#variant-middleware).
 
-**Decision: standalone.** Same price, all RFC-6 rules in code, one deployment artifact, and the structure of the Cloudflare version.
+**Decision: standalone.** Same price, all PUPS rules in code, one deployment artifact, and the structure of the Cloudflare version.
 
 ## Concept
 
@@ -134,7 +134,7 @@ The ETag is `"<base64url SHA-256 of the content>"`. A write runs in three steps:
 
 Consequences:
 
-- `GET`/`HEAD` at `storage_base` answer with the ETag from the index, so read-modify-write works exactly as RFC-6 describes.
+- `GET`/`HEAD` at `storage_base` answer with the ETag from the index, so read-modify-write works exactly as PUPS describes.
 - A script crash between steps 2 and 3 leaves new content with an old ETag until the lock expires. Recovery: when a write finds an expired lock, it rereads the file, hashes it and repairs the row before checking the precondition.
 - **Changes outside PUPS** (owner uploads via the Bunny dashboard, FTP) bypass the index, so the ETag would be stale. The owner pages could offer "rescan files"; the README must say that files are managed through PUPS.
 - `host-meta.json` is written through the same lock, which replaces the R2 `etagMatches` retry loop.
@@ -143,14 +143,14 @@ Consequences:
 
 - The script serves `GET`/`HEAD` for `/files/*` and the declared well-known URLs (`/.well-known/about.md`, `/feed.json`, `/feed/…`, `/pups/images/…`, `/pups/pages/…`) like the Worker: path validation, Content-Type from the extension table, `nosniff`, `CSP: sandbox`, CORS, ETag from the index, `Cache-Control: no-cache`.
 - Bytes come from the storage API host of the zone's primary region, so a read right after a write sees the new file. (Read-after-write on that host is not documented: [spike](#spike-test-before-building) item.)
-- **Fresh reads** (RFC-6): `GET`/`HEAD` at `storage_base` with a Bearer token of any scope get `Cache-Control: private, no-store`; public responses carry `Vary: Authorization`. Bunny ignores `Vary` and serves already cached responses to requests with `Authorization`, so fresh reads stay fresh only while files are not cached at the edge (or the script runs before the cache).
-- **CDN caching**: text files (feeds, profiles, OPML) are not cached at the edge, because RFC-4 servers fetch the author feed seconds after the upload. Media (`.mp3`, `.mp4`, images) could be cached briefly (`s-maxage` of a few minutes), but then fresh reads need the script to run before the cache (previous bullet); the implementation caches nothing. Purging on write would need the account-wide API key in the script, which is too powerful a secret; don't.
+- **Fresh reads** (PUPS): `GET`/`HEAD` at `storage_base` with a Bearer token of any scope get `Cache-Control: private, no-store`; public responses carry `Vary: Authorization`. Bunny ignores `Vary` and serves already cached responses to requests with `Authorization`, so fresh reads stay fresh only while files are not cached at the edge (or the script runs before the cache).
+- **CDN caching**: text files (feeds, profiles, OPML) are not cached at the edge, because Feed Submissions servers fetch the author feed seconds after the upload. Media (`.mp3`, `.mp4`, images) could be cached briefly (`s-maxage` of a few minutes), but then fresh reads need the script to run before the cache (previous bullet); the implementation caches nothing. Purging on write would need the account-wide API key in the script, which is too powerful a secret; don't.
 - **Range** requests for media are forwarded to the storage API if it supports them; otherwise the script answers ranges from a buffered body (128 MB memory, so only for files well below that).
 - **`Service-Worker: script`**: the script refuses it on misses; one pull zone edge rule ("block request when header `Service-Worker` equals `script`") covers cache hits.
 
 ### Dynamic responses and the cache
 
-The pull zone must never serve one person's response to another. Every OAuth, owner and API response carries `Cache-Control: no-store`, and as a second line of defence, an edge rule disables caching for `/oauth/*`, `/pups/*`, `/personal-storage.json` and `/.well-known/host-meta.json`, except `/pups/images/*` and `/pups/pages/*`. These directories hold uploaded files (the site's avatar and banner, and its pages and footer, RFC-6), not dynamic responses: they are served and cached like every other file (see [Serving files](#serving-files)). Bunny edge rules express the exception with two triggers that must both match: *Request URL* matches any of `*/oauth/*`, `*/pups/*`, `*/personal-storage.json`, `*/.well-known/host-meta.json`, and *Request URL* matches none of `*/pups/images/*`, `*/pups/pages/*`.
+The pull zone must never serve one person's response to another. Every OAuth, owner and API response carries `Cache-Control: no-store`, and as a second line of defence, an edge rule disables caching for `/oauth/*`, `/pups/*`, `/personal-storage.json` and `/.well-known/host-meta.json`, except `/pups/images/*` and `/pups/pages/*`. These directories hold uploaded files (the site's avatar and banner, and its pages and footer, PUPS), not dynamic responses: they are served and cached like every other file (see [Serving files](#serving-files)). Bunny edge rules express the exception with two triggers that must both match: *Request URL* matches any of `*/oauth/*`, `*/pups/*`, `*/personal-storage.json`, `*/.well-known/host-meta.json`, and *Request URL* matches none of `*/pups/images/*`, `*/pups/pages/*`.
 
 ### Secrets and configuration
 
@@ -179,7 +179,7 @@ A one-click setup like "Deploy to Cloudflare" doesn't exist; a script using the 
 5. **Storage behaviour**: read-after-write on the primary host; whether paths like `.well-known/about.md` (leading dot) are accepted; Range on `GET`; maximum `PUT` size.
 6. **Database from the script**: latency of a write transaction from distant PoPs; whether each libSQL call counts against the 50 subrequests per request; `RETURNING` support.
 7. **Cookies and redirects**: whether `Set-Cookie` passes through (needed for the auth subdomain session) and whether `3xx` from the script reaches the browser unchanged.
-8. **Incoming URLs**: whether dot segments arrive resolved (RFC-6 allows both since the last revision).
+8. **Incoming URLs**: whether dot segments arrive resolved (PUPS allows both since the last revision).
 
 ### Design risks
 
@@ -214,10 +214,10 @@ Standalone and middleware cost the same at this scale. At larger scale, bandwidt
 If a deployment serves heavy media and wants the CDN to read files straight from storage, a middleware setup is possible:
 
 - The pull zone origin is the storage zone; `public_base` is the owner's domain itself (files at `https://tim.example.com/appdata/…`, `/feed.json`, `/.well-known/about.md` map directly to storage keys).
-- `storage_base` (writes, and reads with ETags) is a script path, e.g. `https://tim.example.com/pups/files/`; RFC-6 allows `storage_base` and `public_base` to differ.
+- `storage_base` (writes, and reads with ETags) is a script path, e.g. `https://tim.example.com/pups/files/`; PUPS allows `storage_base` and `public_base` to differ.
 - `onOriginRequest` answers the API, OAuth and owner routes; `onOriginResponse` sets Content-Type and the safety headers on files.
 - Edge rules block `Service-Worker: script` and disable caching for dynamic paths.
-- Accepted drawbacks: CDN misses read from the nearest storage replica, so a feed may be stale right after a write (bad for RFC-4); the safety of uploaded files depends on hooks and edge rules being configured exactly; files written outside PUPS get whatever headers storage sends until a miss passes `onOriginResponse`.
+- Accepted drawbacks: CDN misses read from the nearest storage replica, so a feed may be stale right after a write (bad for Feed Submissions); the safety of uploaded files depends on hooks and edge rules being configured exactly; files written outside PUPS get whatever headers storage sends until a miss passes `onOriginResponse`.
 
 Not recommended as the default.
 

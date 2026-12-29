@@ -1,4 +1,4 @@
-// The media of a card feed's post (RFC-14) as a gallery to swipe through, like Downread's (media-gallery.ts) but
+// The media of a card feed's post (Card Feeds) as a gallery to swipe through, like Downread's (media-gallery.ts) but
 // without its full-screen mode: one medium per slide, dots below, arrows where there is a mouse, arrow keys.
 //
 // Videos start by themselves, muted, with captions while the sound is off, and without visible controls: a tap pauses,
@@ -161,7 +161,7 @@ function createSlide(chosen: ChosenMedium, first: boolean, frameAspect: number, 
             note(`This ${isVideo ? 'video' : 'audio clip'} could not be loaded.`);
     };
     media.addEventListener('error', () => {
-        // Plain files needn't allow CORS (RFC-14): once more without it, and so without captions.
+        // Plain files needn't allow CORS (Card Feeds): once more without it, and so without captions.
         if (media.crossOrigin != null) {
             media.removeAttribute('crossorigin');
             media.querySelector('track')?.remove();

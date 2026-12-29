@@ -1,5 +1,6 @@
 <?php
-// Sending mentions (RFC-11) for published comments (sender.php): reply mentions, mentions by name, notifyReplies, edits, deletes, retries.
+// Sending mentions for published comments (sender.php): reply mentions, mentions by name, notifyReplies, edits,
+// deletes, retries.
 
 namespace Pups\Test;
 
@@ -67,7 +68,7 @@ test('sending mentions: a published reply notifies the author of the comment it 
 
 test('sending mentions: notifyReplies false is republished, and stops reply mentions but not mentions by name', function () {
     [$t, , $bobs] = withBob([], ['_commenting' => ['notifyReplies' => false]]);
-    eq(stored($t, '/feed/comments/0.json')['items'][0]['_commenting'], ['about' => 'https://github.com/bigwide-net/RFCs/blob/main/RFC-4-Feed-Submissions.md', 'notifyReplies' => false]);
+    eq(stored($t, '/feed/comments/0.json')['items'][0]['_commenting'], ['about' => 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md', 'notifyReplies' => false]);
     mentionable($t, 'bob.example');
     replyTo($t, 'carol.example', $bobs, 'r-1', '<p>I agree.</p>');
     approveFirst($t);

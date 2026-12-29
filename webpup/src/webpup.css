@@ -142,7 +142,7 @@ body:not([data-state="loading"]) .wp-loading { display: none; }
 .wp-head { --overlap: 56px; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 0 24px; margin-top: calc(-1 * var(--overlap)); }
 .wp-avatar { width: 128px; height: 128px; flex: none; border: 5px solid var(--wp-surface); border-radius: 18%; background: var(--wp-surface); overflow: hidden; position: relative; }
 .wp-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
-/* The shape the site chose (RFC-15, Avatar shape) wins over a theme's; themes may restyle the default, rounded.
+/* The shape the site chose (Site Profiles, Avatar shape) wins over a theme's; themes may restyle the default, rounded.
    square is the image as it is: no rounding, frame, shadow or background, so the banner shows through. */
 .wp-avatar.wp-avatar-circle { border-radius: 50%; }
 .wp-avatar.wp-avatar-square { border-radius: 0; border-color: transparent; background: none; box-shadow: none; }
@@ -233,7 +233,7 @@ body:not([data-state="loading"]) .wp-loading { display: none; }
 .wp-posts .postTitle { font-family: var(--wp-ui-font); letter-spacing: -0.01em; }
 .wp-posts .postBody a:hover { color: var(--wp-accent); }
 
-/* ---------- Card feeds (RFC-14; gallery.ts) ---------- */
+/* ---------- Card feeds (Card Feeds; gallery.ts) ---------- */
 
 /* The byline is left out, and the title is the start of the text (cardtext.ts). */
 .wp-card .postByline, .wp-card .postBody:empty { display: none; }
@@ -299,7 +299,7 @@ body:not([data-state="loading"]) .wp-loading { display: none; }
 button.wp-post-action { border: 0; background: none; cursor: pointer; }
 .wp-comments-toggle[aria-expanded="true"] { color: var(--wp-text); }
 
-/* Reactions (reactions.ts, RFC-16): chips with the emoji and the count, first among the post's actions and below a
+/* Reactions (reactions.ts, Reactions): chips with the emoji and the count, first among the post's actions and below a
    comment; with many reactions possible, a chip with the top three and the total that opens the list of all. */
 .wp-reactions { position: relative; display: inline-flex; align-items: center; gap: 6px; align-self: center; }
 .wp-reaction, .wp-reactions-summary {
@@ -317,7 +317,7 @@ button.wp-post-action { border: 0; background: none; cursor: pointer; }
 }
 .wp-post-actions > .wp-reactions { margin: 0 4px 0 8px; }
 .comment > .wp-reactions { margin-top: 8px; }
-/* Shares (shares.ts, RFC-17): a chip like a reaction's, with a share icon, after the reactions. */
+/* Shares (shares.ts, Sharing and Linking): a chip like a reaction's, with a share icon, after the reactions. */
 .wp-post-actions > .wp-shares { align-self: center; margin: 0 4px 0 8px; }
 .wp-reactions + .wp-shares { margin-left: 0; }
 

@@ -1,6 +1,6 @@
 package pups
 
-// The Personal Upload Server (RFC-6) in Go: routing, error handling and sending the response. The server (server.go)
+// The Personal Upload Server in Go: routing, error handling and sending the response. The server (server.go)
 // calls ServeHTTP; the tests call handle() directly.
 
 import (

@@ -18,7 +18,7 @@ function authorizeQuery(?string $v): ?string
     return $v !== null && strlen($v) <= Limits::QUERY && preg_match('/^[\x21-\x7e]+$/D', $v) && preg_match('/(^|&)client_id=/', $v) ? $v : null;
 }
 
-/** /pups/setup. `authorize`: the request of the app that started the setup (RFC-6 "First-run setup"); the forms carry it. */
+/** /pups/setup. `authorize`: the request of the app that started the setup (PUPS "First-run setup"); the forms carry it. */
 function setupEndpoint(Request $req, Ctx $ctx, ?string $authorize = null): Response
 {
     $c = $ctx->config;
@@ -70,7 +70,7 @@ function setupEndpoint(Request $req, Ctx $ctx, ?string $authorize = null): Respo
         if (!$state->useNonce($st['nonce'], $st['exp']) || !$state->createOwner($password === null ? null : hashPassword($password), $passkey))
             return notFoundPage($c);
         Log::event('setup.complete', ['passkey' => (bool) $passkey, 'password' => $password !== null]);
-        // The key that signs identity tokens (RFC-10) is made during setup, before any app can ask for one.
+        // The key that signs identity tokens is made during setup, before any app can ask for one.
         if ($c->identityTokens)
             signingKey($ctx);
         $wellKnown = installWellKnownRouting($c);
@@ -346,7 +346,7 @@ function serverEndpoint(Request $req, Ctx $ctx): Response
         $wellKnown = installWellKnownRouting($c);
         return page($c, 'Server', '<h1>Server</h1>
 ' . status($wellKnown) . '
-<p>PUPS ' . VERSION . ' (RFC-6 ' . SPEC_VERSION . ') on PHP ' . PHP_VERSION . '. Data: <code>' . h(realpath($c->dataDir) ?: $c->dataDir) . '</code></p>
+<p>PUPS ' . VERSION . ' (spec version ' . SPEC_VERSION . ') on PHP ' . PHP_VERSION . '. Data: <code>' . h(realpath($c->dataDir) ?: $c->dataDir) . '</code></p>
 <h2>Checks</h2>
 ' . checksHtml(environmentChecks($ctx)) . '
 <h2>Log</h2>

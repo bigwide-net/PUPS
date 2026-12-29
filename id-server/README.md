@@ -23,8 +23,8 @@ downread.net/api/v1/*  ── internal REST API (Bearer token) ── Downread b
 ```
 
 - **Posting.** Downread sends Markdown and a target URL. id-server renders the Markdown and publishes a JSON Feed with one item at `https://<name>.downread.net/posts/<random id>`. Then it delivers it right away, within the API call:
-  - **To a feed that takes submissions** (a feedboard group, a post or comment there, any feed with RFC-4 `_submissions`), the post goes out as a **submission** ([RFC-4](https://github.com/bigwide-net/RFCs/blob/main/RFC-4-Feed-Submissions.md)) to `_submissions.url`. Comment feeds and archives without their own `_submissions` use those of the feed they belong to. The receiving server fetches the post, copies it, and sends the mentions itself.
-  - **Otherwise**, it goes out as a **webmention** ([RFC-11](https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md)) to the endpoint in the target host's `/.well-known/host-meta.json`. Every other host the post names as `@host` (at most 20) gets a mention by name, from the queue, with retries for about a day.
+  - **To a feed that takes submissions** (a feedboard group, a post or comment there, any feed with Feed Submissions `_submissions`), the post goes out as a **submission** ([Feed Submissions](https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md)) to `_submissions.url`. Comment feeds and archives without their own `_submissions` use those of the feed they belong to. The receiving server fetches the post, copies it, and sends the mentions itself.
+  - **Otherwise**, it goes out as a **webmention** ([Mentions](https://github.com/bigwide-net/RFCs/blob/main/Interactions/Mentions.md)) to the endpoint in the target host's `/.well-known/host-meta.json`. Every other host the post names as `@host` (at most 20) gets a mention by name, from the queue, with retries for about a day.
   - **If the target takes neither**, the post is removed again, and the answer is `422 no_endpoint`.
 - **Post feeds.** Each item carries:
   - `authors[0].name`, the display name;
@@ -33,18 +33,18 @@ downread.net/api/v1/*  ── internal REST API (Bearer token) ── Downread b
   - `_source.accounts.socialspec`, `@<name>.downread.net`. Feedboard needs this to accept comments on external feeds, and to notify the poster of replies.
 - **After 6 hours** (`POST_TTL_HOURS`) the alarm takes the post offline, and its URL answers `410`. Feedboard copied it at submission. For 30 days the id keeps the post's id and target, never served, so replies that arrive later can still be verified.
 - **Receiving.** Every id has `/.well-known/host-meta.json` with:
-  - the link `https://bigwide.net/ns/mention` to `/pups/mention`, its webmention endpoint (RFC-11 "Discovery");
+  - the link `https://bigwide.net/ns/mention` to `/pups/mention`, its webmention endpoint (Mentions "Discovery");
   - the properties `https://bigwide.net/ns/name` and `https://bigwide.net/ns/summary`.
 
-  This is how feedboard and other servers find where to send notifications: RFC-11 has no field for it in a feed.
+  This is how feedboard and other servers find where to send notifications: the Mentions RFC has no field for it in a feed.
 - **What gets into the inbox.** Webmentions are answered with `202` and checked by the alarm (pups-inbox). A post gets into the inbox if it names `@<name>.downread.net`, or replies to one of the id's posts. That includes the copies a feedboard group republished, which carry the id's account.
-- **Forwarded mentions** ([RFC-11 "Forwarded mentions"](https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md)). A domain, such as an organization's, may forward the mentions it receives to the id, with `via=https://<its host>/`. The id takes them only from the hosts in its list of senders ([`/mention-senders`](#get-usersuseridmention-senders)), empty at first; others get `403 sender_not_allowed` at once. They are checked as the forwarding domain would check them, and arrive with `_inbox.via`. The list moves along when the id is renamed.
-- **The inbox** is an RFC-12 JSON Feed ([pups-inbox](../lib/pups-inbox)):
+- **Forwarded mentions** ([Mentions "Forwarded mentions"](https://github.com/bigwide-net/RFCs/blob/main/Interactions/Mentions.md)). A domain, such as an organization's, may forward the mentions it receives to the id, with `via=https://<its host>/`. The id takes them only from the hosts in its list of senders ([`/mention-senders`](#get-usersuseridmention-senders)), empty at first; others get `403 sender_not_allowed` at once. They are checked as the forwarding domain would check them, and arrive with `_inbox.via`. The list moves along when the id is renamed.
+- **The inbox** is a PUPS Inbox JSON Feed ([pups-inbox](../lib/pups-inbox)):
   - at most 100 items, 10 per site, mentions kept for 30 days;
-  - every item has a *Dismiss* action (RFC-9) whose URL carries the id's capability key, and a link to a confirmation page for readers without actions.
-- **Identity tokens** ([RFC-10](https://github.com/bigwide-net/RFCs/blob/main/RFC-10-Identity-Tokens.md)). Downread asks for a token for one other site. The token is a JWT, signed with the id's own key, that says "`<name>.downread.net` acts here, through Downread". Downread sends it as `Authorization: Bearer` with the request to that site.
+  - every item has a *Dismiss* action (Feed Actions) whose URL carries the id's capability key, and a link to a confirmation page for readers without actions.
+- **[Identity tokens](https://github.com/bigwide-net/RFCs/blob/main/Identity-and-Access/Identity-Tokens.md)**. Downread asks for a token for one other site. The token is a JWT, signed with the id's own key, that says "`<name>.downread.net` acts here, through Downread". Downread sends it as `Authorization: Bearer` with the request to that site.
   - **How the site checks it.** It fetches the id's `host-meta.json` and takes the link `https://bigwide.net/ns/identity-keys`: its `href` is the key set, `/pups/jwks.json`, and its property `https://bigwide.net/ns/issuer` the issuer, `https://<name>.downread.net`. Nothing else is needed.
-  - **An id is no PUPS server.** It has no `personal-storage` link, no OAuth, no consent screen and no uploads. Apps can't sign in with an id. Only the Downread backend gets tokens, through the API, so Downread has to make sure that the user knows when it acts as them (RFC-10 "Using identity tokens in an app").
+  - **An id is no PUPS server.** It has no `personal-storage` link, no OAuth, no consent screen and no uploads. Apps can't sign in with an id. Only the Downread backend gets tokens, through the API, so Downread has to make sure that the user knows when it acts as them (Identity Tokens "Using identity tokens in an app").
   - **The key** is an RSA key of 2048 bits, one per id, made with the id's first token and kept in its Durable Object. Before that, the key set is empty.
 - **Ids talking to each other.** A Worker's requests to its own zone don't reach it. So id-server delivers requests to the hosts of ids to itself: one id mentioning another, and fetching its post to check it.
 
@@ -128,7 +128,7 @@ The name stays taken for `NAME_RELEASE_DAYS` (default `0`: forever). The same us
 ```
 
 Markdown:
-- may use styles, links, code, quotes, images, tables, lists and headlines ([RFC-5](https://github.com/bigwide-net/RFCs/blob/main/RFC-5-Comment-HTML.md)), and bare URLs become links;
+- may use styles, links, code, quotes, images, tables, lists and headlines ([Comment HTML](https://github.com/bigwide-net/RFCs/blob/main/HTML/Comment-HTML.md)), and bare URLs become links;
 - no raw HTML;
 - links and images need absolute http(s) URLs;
 - at most `MAX_POST_CHARS` (10,000) characters.
@@ -147,7 +147,7 @@ Whether the target accepts a title, and how long a post may be there, is up to t
 ```
 
 - `delivery.protocol` is `rfc4` (submission) or `rfc11` (webmention).
-- `statusUrl` is RFC-4's status page. Downread can poll it to see whether the post was published or is waiting for a moderator.
+- `statusUrl` is Feed Submissions' status page. Downread can poll it to see whether the post was published or is waiting for a moderator.
 - `delivery.message` is what the endpoint said, if anything.
 
 Errors:
@@ -158,7 +158,7 @@ Errors:
 | `422` | `invalid_content` | The Markdown breaks a rule; `message` says which. |
 | `422` | `no_endpoint` | The target takes neither submissions nor mentions. |
 | `422` | `rejected` | The endpoint refused it (4xx). `message` and `delivery` hold what it said. |
-| `422` | `target_restricted` | The target is in a restricted feed ([RFC-18](https://github.com/bigwide-net/RFCs/blob/main/RFC-18-Restricted-Feeds.md)). Posts of ids are public and not encrypted, so they never answer one. |
+| `422` | `target_restricted` | The target is in a [restricted feed](https://github.com/bigwide-net/RFCs/blob/main/Identity-and-Access/Restricted-Feeds.md). Posts of ids are public and not encrypted, so they never answer one. |
 | `422` / `502` | `target_unreachable` | The target can't be read (gone, or an error). |
 | `502` | `delivery_failed` | The endpoint failed (5xx, 429, network error). Try again later. |
 | `429` | `too_many_posts` | More than `POSTS_PER_HOUR` (30) posts in the last hour. |
@@ -204,7 +204,7 @@ Where the id acted in the last 30 days, the latest first. Show it to the user:
 
 ### `GET /users/<userId>/inbox`
 
-The inbox, an RFC-12 JSON Feed (`application/feed+json`), newest first. Items have:
+The inbox, a PUPS Inbox JSON Feed (`application/feed+json`), newest first. Items have:
 - `_inbox.type`: `mention` (names the id) or `reply` (answers one of its posts);
 - `_inbox.source`: the post;
 - `_inbox.target`: the id's root, or the post answered;
@@ -212,7 +212,7 @@ The inbox, an RFC-12 JSON Feed (`application/feed+json`), newest first. Items ha
 - an excerpt in `content_html`;
 - `authors[0].name`.
 
-The feed-level `_actions.templates.dismiss` is the RFC-9 action. It is a capability URL on the id's host, which the frontend may also call directly (`POST`, CORS `*`). Don't show it to anyone but the user.
+The feed-level `_actions.templates.dismiss` is the feed action. It is a capability URL on the id's host, which the frontend may also call directly (`POST`, CORS `*`). Don't show it to anyone but the user.
 
 ### `POST /users/<userId>/inbox/dismiss`
 
@@ -232,8 +232,8 @@ Replaces the list: a JSON array of at most 100 distinct host names, lowercase, w
 | --- | --- |
 | `/.well-known/host-meta.json` | The webmention endpoint, the link to the key set with its issuer, name and description. CORS. |
 | `/posts/<id>` | A post's feed (`application/feed+json`) while it is online, then `410`. CORS. |
-| `/pups/mention` | The webmention endpoint (RFC-11): `202`, then checked by the alarm; `403 sender_not_allowed` for a forwarded mention from a host not in the id's list. CORS. |
-| `/pups/inbox/action?id=…&key=…` | The Dismiss action (RFC-9), with the id's capability key. CORS. |
+| `/pups/mention` | The webmention endpoint (Mentions): `202`, then checked by the alarm; `403 sender_not_allowed` for a forwarded mention from a host not in the id's list. CORS. |
+| `/pups/inbox/action?id=…&key=…` | The Dismiss action (Feed Actions), with the id's capability key. CORS. |
 | `/pups/inbox/dismiss?id=…&key=…` | The confirmation page for readers without actions. |
 | `/pups/jwks.json` | The public key that checks the id's identity tokens, a JWK Set; empty before the first token. CORS, cacheable for 10 minutes. |
 
@@ -320,7 +320,7 @@ A deleted row has the name rated again next time. A refused profile has only its
 ## Limits and notes
 
 - **One site's view of many ids.** Every id posts from Cloudflare's addresses. Feedboard allows 60 requests per minute per IP, but counts its moderation queue per source host, so per id.
-- **Re-checks after 6 hours.** A server that checks a webmention again after the post went offline gets a `410`, and removes the mention (RFC-11). Feedboard doesn't, except when the same source is sent again.
+- **Re-checks after 6 hours.** A server that checks a webmention again after the post went offline gets a `410`, and removes the mention. Feedboard doesn't, except when the same source is sent again.
 - **Editing and deleting posts** isn't supported yet. It would mean sending the webmention again, with `410` for a delete.
 - **Polling.** Downread has to poll the inbox; there is no callback yet.
 - **No key rotation.** An id's signing key can't be replaced yet. Deleting the id, or renaming it, ends its key.
@@ -342,5 +342,5 @@ npm run typecheck
 | `src/names.ts` | Name rules, the reserved lists, the link rule, recognizing the host of an id, `checkName` and `checkProfile` (all checks, model and limits included). |
 | `src/moderation.ts` | Rating names and profiles with the language model. |
 | `src/user.ts` | The `IdUser` Durable Object: storage, the pups-inbox receiver, identity tokens (key, key set, log), public requests, the alarm, retiring a renamed id. |
-| `src/post.ts` | Post feeds and their delivery (RFC-4, RFC-11). |
+| `src/post.ts` | Post feeds and their delivery (Feed Submissions, Mentions). |
 | `src/config.ts` | Variables and their defaults; the Durable Object namespace of the ids. |

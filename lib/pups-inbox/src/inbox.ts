@@ -5,20 +5,20 @@ import { type ModerationRating, moderationNote } from './moderation'
 import type { ShareKind } from './shares'
 
 /**
- * The owner's inbox (RFC-12): a private JSON Feed at /pups/private/inbox.json with the mentions (RFC-11) and the
- * comments waiting for the owner (RFC-4). This server writes it as `pups`, with conditional writes. Every item has a
- * Dismiss action (RFC-9) with a capability URL, and a link to a confirmation page for readers without actions
- * (RFC-8). Comments on feeds that republish them (RFC-4 `republish: "full"`) also have an Approve action, which
- * publishes them in the post's comment feed (comments.ts). Comments published without review, e.g. by auto-moderation (moderation.ts), are
- * replies with a Reject action instead, which removes them again.
+ * The owner's inbox (PUPS Inbox): a private JSON Feed at /pups/private/inbox.json with the mentions and the
+ * comments waiting for the owner (Feed Submissions). This server writes it as `pups`, with conditional writes. Every
+ * item has a Dismiss action (Feed Actions) with a capability URL, and a link to a confirmation page for readers without
+ * actions (Fallback HTML). Comments on feeds that republish them (Feed Submissions `republish: "full"`) also have an
+ * Approve action, which publishes them in the post's comment feed (comments.ts). Comments published without review,
+ * e.g. by auto-moderation (moderation.ts), are replies with a Reject action instead, which removes them again.
  */
 
 export const INBOX_PATH = '/pups/private/inbox.json'
 export const INBOX_WRITER = 'pups'
-const INBOX_ABOUT = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-12-Inbox-Feeds.md'
-const ACTIONS_ABOUT = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-9-Feed-Actions.md'
-export const SOURCE_ABOUT = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-1-Source-for-JSON-Feeds.md'
-/** Mentions are kept this long (RFC-12 "Size"). Submissions stay until dismissed. */
+const INBOX_ABOUT = 'https://github.com/bigwide-net/RFCs/blob/main/PUPS/PUPS-Inbox.md'
+const ACTIONS_ABOUT = 'https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/Feed-Actions.md'
+export const SOURCE_ABOUT = 'https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Source.md'
+/** Mentions are kept this long (PUPS Inbox "Size"). Submissions stay until dismissed. */
 export const MENTION_KEEP_MS = 30 * 24 * 3600_000
 /**
  * The inbox holds at most this many items. A new item pushes out the oldest mention; waiting comments are never
@@ -30,12 +30,12 @@ export const MAX_ITEMS_PER_HOST = 10
 const EXCERPT_CHARS = 500
 const MAX_ATTEMPTS = 5
 
-/** Shares, quotes and links (RFC-17) are mentions of a post too. */
+/** Shares, quotes and links (Sharing and Linking) are mentions of a post too. */
 export type ItemType = 'mention' | 'reply' | 'submission' | ShareKind
 export type InboxItem = Record<string, any>
 export type InboxFeed = Record<string, any> & { items: InboxItem[] }
 
-/** The inbox is written by another system, or isn't an inbox (RFC-12 "One writer"). */
+/** The inbox is written by another system, or isn't an inbox (PUPS Inbox "One writer"). */
 export class ForeignInbox extends Error {}
 
 /** There is no room for a new item (MAX_INBOX_ITEMS, MAX_ITEMS_PER_HOST). */
@@ -91,14 +91,14 @@ export function isInboxKey(c: InboxContext, key: unknown): boolean {
 
 export type InboxAction = 'dismiss' | 'approve' | 'reject'
 
-/** What readers ask before they send Reject Comment (RFC-9 `confirm`). */
+/** What readers ask before they send Reject Comment (Feed Actions `confirm`). */
 export const REJECT_CONFIRM = 'Remove this comment from your site? Its author is told that you rejected it.'
 
-/** The page where readers without actions dismiss, approve or reject an item (RFC-8 fallback). */
+/** The page where readers without actions dismiss, approve or reject an item (fallback). */
 export const dismissPageUrl = (c: InboxContext, id: string, action: InboxAction = 'dismiss') =>
   `${c.base}/pups/inbox/${action}?id=${encodeURIComponent(id)}&key=${c.key}`
 
-/** A link of the fallback for readers without actions (RFC-8), to the page where the owner confirms `action`. */
+/** A link of the fallback for readers without actions (Fallback HTML), to the page where the owner confirms `action`. */
 const fallbackLink = (c: InboxContext, id: string, action: InboxAction, label: string) =>
   `<p class="without-extension-actions"><a href="${h(dismissPageUrl(c, id, action))}">${label}</a></p>`
 
@@ -243,7 +243,7 @@ const originText = (type: ItemType, source: string, account: string | undefined,
   return `${what[type]} from ${account ?? urlHost(source)}${via ? `, via ${urlHost(via)}` : ''}.`
 }
 
-/** originText() for readers without actions (RFC-8). */
+/** originText() for readers without actions (Fallback HTML). */
 const originHtml = (text: string, url?: string) =>
   `<p class="without-extension-actions">${url == undefined ? h(text) : `<a href="${h(url)}">${h(text)}</a>`}</p>`
 
@@ -251,8 +251,9 @@ const originHtml = (text: string, url?: string) =>
  * An inbox item. `content` is the post's HTML for the inbox. The account is included only as attribution() verified it.
  * A comment that the owner can publish gets Publish Comment (template `approve`) after the link to its origin, next to Dismiss, and `_pups.republish`:
  * `publish`, the feed's `republish` (`full` or `summary`) that its author agreed to. `edit` says that an earlier version
- * is published already. `via`: the domain that forwarded the mention (RFC-11 "Forwarded mentions"), `https://<host>/`.
- * The source of an encrypted comment (`post.encrypted`) can't be read, so nothing links to it (RFC-19).
+ * is published already. `via`: the domain that forwarded the mention (Mentions "Forwarded mentions"),
+ * `https://<host>/`.
+ * The source of an encrypted comment (`post.encrypted`) can't be read, so nothing links to it (Encrypted Submissions).
  */
 export function inboxItem(c: InboxContext, id: string, type: ItemType, source: string, target: string, post: Partial<Post> & { encrypted?: boolean },
   content: string, author: string | undefined, account: string | undefined, publish?: string, edit = false, toComment = false, via?: string): InboxItem {
@@ -292,7 +293,7 @@ export function withModerationNote(item: InboxItem, rating: ModerationRating) {
 
 /**
  * The inbox item for a comment that was published at `url` without review, from its item as a submission: a reply
- * (RFC-12), which needs no decision, with a link to the comment, Reject Comment and Dismiss. `rating` is
+ * (PUPS Inbox), which needs no decision, with a link to the comment, Reject Comment and Dismiss. `rating` is
  * auto-moderation's; without one, its author is a member of the restricted feed (CommentFeeds.autoApproves()).
  */
 export function publishedItem(c: InboxContext, item: InboxItem, url: string, rating?: ModerationRating): InboxItem {

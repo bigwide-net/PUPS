@@ -52,7 +52,7 @@ func scopesSupported(c *Config) []any {
 	return scopes
 }
 
-// configDocument is the PUPS configuration document (RFC-6 "Configuration document").
+// configDocument is the PUPS configuration document (PUPS "Configuration document").
 func configDocument(c *Config, hasOwner bool) obj {
 	// Private paths have nothing but `path`.
 	paths := []any{}
@@ -76,7 +76,8 @@ func configDocument(c *Config, hasOwner bool) obj {
 		"scopes_supported":   scopesSupported(c),
 		"well_known_paths":   paths,
 		"host_meta_endpoint": c.Base + "/pups/host-meta",
-		// Feed files with the RFC-7 marker are kept by this server: it writes their archives, and takes items by POST.
+		// Feed files with the PUPS Feeds marker are kept by this server: it writes their archives, and takes items by
+		// POST.
 		"kept_feeds":       true,
 		"max_upload_bytes": maxUploadBytes(c),
 		"spec_version":     SPEC_VERSION,
@@ -85,7 +86,7 @@ func configDocument(c *Config, hasOwner bool) obj {
 	}) {
 		doc[k] = v
 	}
-	// The keys that check identity tokens (RFC-10). Servers that check a token find them through host-meta.json
+	// The keys that check identity tokens. Servers that check a token find them through host-meta.json
 	// (identityLink()); this field is for apps built for earlier versions, which look for it here.
 	if c.IdentityTokens {
 		doc["jwks_uri"] = c.Base + JWKS_PATH
@@ -94,7 +95,7 @@ func configDocument(c *Config, hasOwner bool) obj {
 	if !hasOwner {
 		doc["setup_required"] = true
 	}
-	// Feeds can be restricted to a list of domains (RFC-18).
+	// Feeds can be restricted to a list of domains (Restricted Feeds).
 	if restrictsFeeds(c) {
 		doc["restricted_feeds"] = true
 	}

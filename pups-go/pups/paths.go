@@ -13,7 +13,7 @@ const MAX_PATH_BYTES = 512
 // MAX_SCOPES is the most scopes in one request.
 const MAX_SCOPES = 20
 
-// IDENTITY_SCOPE lets an app ask for identity tokens (RFC-10, identity.go).
+// IDENTITY_SCOPE lets an app ask for identity tokens (Identity Tokens, identity.go).
 const IDENTITY_SCOPE = "identity-tokens"
 
 func isDeclaredWellKnownFile(path string, c *Config) bool {
@@ -41,7 +41,7 @@ var (
 	privateRe      = regexp.MustCompile(`(?i)^(/pups/private/|/appdata/[^/]+/private/[^/])`)
 )
 
-// parsePath validates a storage path (RFC-6 "Paths"). raw is percent-encoded and starts with `/`. Returns the
+// parsePath validates a storage path (PUPS "Paths"). raw is percent-encoded and starts with `/`. Returns the
 // decoded, normalized path, or panics 400.
 func parsePath(raw string, c *Config) string {
 	bad := func(m string) { fail(400, "invalid_path", m) }
@@ -119,7 +119,7 @@ func appdataPrefix(clientHost string) string {
 	return "/appdata/" + clientHost + "/"
 }
 
-// isPrivate: is a normalized path (or scope prefix) in a private area (RFC-6 "Private areas"): in /pups/private/,
+// isPrivate: is a normalized path (or scope prefix) in a private area (PUPS "Private areas"): in /pups/private/,
 // or in the private folder of an app's directory? Case-insensitive, because the disk may be:
 // /APPDATA/x/Private/a.json must not serve /appdata/x/private/a.json publicly.
 func isPrivate(path string) bool {
@@ -134,9 +134,9 @@ type Scope struct {
 	WellKnown *WellKnown
 }
 
-// parseScope parses one scope string for a client (RFC-6 "Scopes"). Nil if the scope is invalid: only `identify`,
-// `identity-tokens` (RFC-10, if the server issues them), the app's own directory, declared well-known paths and, for
-// reading, declared paths in /pups/private/ exist.
+// parseScope parses one scope string for a client (PUPS "Scopes"). Nil if the scope is invalid: only `identify`,
+// `identity-tokens` (Identity Tokens, if the server issues them), the app's own directory, declared well-known paths
+// and, for reading, declared paths in /pups/private/ exist.
 func parseScope(scope, clientHost string, c *Config) *Scope {
 	if scope == "identify" {
 		return &Scope{Kind: "identify"}
@@ -243,7 +243,7 @@ func needsStepUp(scope *Scope, clientHost string) bool {
 	return scope.Kind == IDENTITY_SCOPE || scope.Kind != "identify" && scope.Prefix != appdataPrefix(clientHost)
 }
 
-// publicUrl is the public URL of a stored file (RFC-6 "Public URLs").
+// publicUrl is the public URL of a stored file (PUPS "Public URLs").
 func publicUrl(path string, c *Config) string {
 	for _, e := range c.WellKnown {
 		if e.URL != nil && covers(e.Path, path) {

@@ -91,7 +91,7 @@ export function hub(s: Settings, env: Env, settings: WebSubSettings): Hub {
     topic: async url => {
       const path = url.length <= 2048 ? feedPath(url, s) : undefined
       const text = path && await feedHost(s, env).read(path)
-      // A restricted feed is no topic (RFC-18).
+      // A restricted feed is no topic (Restricted Feeds).
       return path && isKeptText(text) && !readersOfText(text) ? publicUrl(path, s) : undefined
     },
     // Edge Scripts can't keep fetch() to public addresses: the callback's host is checked first.
@@ -220,8 +220,9 @@ const encryptionChecked = new WeakSet<Env>()
 const ENCRYPTION_BATCH = 2
 
 /**
- * Lets the feed files that exist say whether this server decrypts comments (RFC-19): once after the update, and again if
- * that changes. Runs after the response; what is left after ENCRYPTION_BATCH feeds waits for the next request.
+ * Lets the feed files that exist say whether this server decrypts comments (Encrypted Submissions): once after the
+ * update, and again if that changes. Runs after the response; what is left after ENCRYPTION_BATCH feeds waits for the
+ * next request.
  */
 export async function ensureEncryption(s: Settings, env: Env): Promise<void> {
   if (!s.comments || encryptionChecked.has(env)) return

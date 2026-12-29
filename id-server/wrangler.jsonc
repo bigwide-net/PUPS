@@ -58,7 +58,7 @@
 		"NAME_CHECKS_PER_DAY_TOTAL": "2000",
 		// How often a user may rename their id, in days.
 		"RENAME_INTERVAL_DAYS": "28",
-		// Identity tokens (RFC-10): the app named in the tokens as `client_id` (empty: https://<first domain>/), and how
+		// Identity tokens: the app named in the tokens as `client_id` (empty: https://<first domain>/), and how
 		// many tokens an id gets per minute (0: unlimited).
 		"IDENTITY_CLIENT_ID": "",
 		"IDENTITY_TOKENS_PER_MINUTE": "60"

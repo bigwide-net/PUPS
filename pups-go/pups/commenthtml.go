@@ -1,9 +1,9 @@
 package pups
 
-// Comment HTML and Comment Markdown (RFC-5): the content of a comment, checked against the features of the feed's
-// policy and normalized. Markdown (preferred) is rendered by markdown.go, plain text becomes paragraphs; the HTML
-// is then checked with a strict tokenizer. A comment that breaks a rule is rejected with the first problem, never
-// repaired; only unknown attributes, and the fallback HTML of feed actions (RFC-9, `without-extension-actions`),
+// Comment HTML and Comment Markdown (Comment HTML): the content of a comment, checked against the features of the
+// feed's policy and normalized. Markdown (preferred) is rendered by markdown.go, plain text becomes paragraphs; the
+// HTML is then checked with a strict tokenizer. A comment that breaks a rule is rejected with the first problem, never
+// repaired; only unknown attributes, and the fallback HTML of feed actions (Feed Actions, `without-extension-actions`),
 // are removed. A port of pups-inbox's comment-html.ts; both run the cases in lib/pups-inbox/test/comment-html-cases.json.
 
 import (
@@ -14,7 +14,7 @@ import (
 	"unicode/utf8"
 )
 
-// COMMENT_FEATURES are the features of RFC-5, as boolean rules of an RFC-4 policy.
+// COMMENT_FEATURES are the features of Comment HTML, as boolean rules of a Feed Submissions policy.
 var COMMENT_FEATURES = []string{"allowStyle", "allowLinks", "allowCode", "allowQuote", "allowImages", "allowTables", "allowLists", "allowHeadlines"}
 
 const COMMENT_MAX_URL = 512
@@ -89,7 +89,7 @@ type commentToken struct {
 	Attrs map[string]string
 }
 
-// commentEscape escapes text and attribute values as RFC-5 normalizes them: `&`, `<`, `>` and `"`.
+// commentEscape escapes text and attribute values as Comment HTML normalizes them: `&`, `<`, `>` and `"`.
 func commentEscape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;").Replace(s)
 }
@@ -155,7 +155,7 @@ func textCommentHtml(text string) string {
 	return out.String()
 }
 
-// isCommentUrl: an absolute http(s) URL without whitespace, of at most 512 characters (RFC-5 "URLs").
+// isCommentUrl: an absolute http(s) URL without whitespace, of at most 512 characters (Comment HTML "URLs").
 func isCommentUrl(u string) bool {
 	return len(u) <= COMMENT_MAX_URL && commentUrlRe.MatchString(u)
 }
@@ -406,8 +406,8 @@ func commentAutoLink(tokens []commentToken) []commentToken {
 	return out
 }
 
-// commentVisibleText is the visible text (RFC-5 "Length"): entities decoded, block elements and `br` separate words,
-// whitespace collapsed.
+// commentVisibleText is the visible text (Comment HTML "Length"): entities decoded, block elements and `br` separate
+// words, whitespace collapsed.
 func commentVisibleText(tokens []commentToken) string {
 	var b strings.Builder
 	for _, t := range tokens {
@@ -483,8 +483,8 @@ func commentWithoutFallbacks(tokens []commentToken) []commentToken {
 	return out
 }
 
-// commentCountedHtml is submitted HTML without the fallbacks, whose length counts (RFC-4: they are removed before
-// the length is checked). As it is if it has none, or can't be tokenized, which the checks after report.
+// commentCountedHtml is submitted HTML without the fallbacks, whose length counts (Feed Submissions: they are removed
+// before the length is checked). As it is if it has none, or can't be tokenized, which the checks after report.
 func commentCountedHtml(html string) string {
 	if !strings.Contains(html, "without-extension-") {
 		return html
@@ -516,8 +516,8 @@ type CommentContentResult struct {
 	Text     string
 }
 
-// commentContent checks a comment (a post of feeds.go, whose Markdown, HTML and Text count) against RFC-5 and the
-// policy's features and lengths. The first form present counts: Markdown, HTML, text.
+// commentContent checks a comment (a post of feeds.go, whose Markdown, HTML and Text count) against Comment HTML and
+// the policy's features and lengths. The first form present counts: Markdown, HTML, text.
 func commentContent(post *FeedItem, policy Policy) (res CommentContentResult) {
 	// The Markdown is published as it is (`_source.markdown`), so it gets the same clean-up as the HTML made from it.
 	markdown := strings.Trim(cleanText(post.Markdown), phpTrimChars)

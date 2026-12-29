@@ -6,7 +6,7 @@ namespace Pups;
  * The owner's management pages: apps (grants, host-meta.json), feeds (WebSub), comments (the inbox and
  * auto-moderation), sign-in (passkeys and password) and server (checks and log). Same-domain mode has no cookie session:
  * viewing a page needs the page session of owner.js or a fresh passkey assertion or the password, and every change a fresh
- * confirmation (RFC-6 "Deployment modes").
+ * confirmation (PUPS "Deployment modes").
  */
 
 function nav(Config $c, string $current): string
@@ -123,7 +123,7 @@ function appsEndpoint(Request $req, Ctx $ctx): Response
     });
 }
 
-/** Where an app acted as the owner with identity tokens (RFC-10), under its permissions. */
+/** Where an app acted as the owner with identity tokens, under its permissions. */
 function identityUsesList(array $uses): string
 {
     // An audience is an origin, `https://` and the host.
@@ -228,7 +228,7 @@ function appsPage(Ctx $ctx, ?string $message = null, ?string $error = null): Res
         ['nav' => nav($c, '/pups/apps')]);
 }
 
-/** The key that signs identity tokens, and the button that replaces it if it may have leaked (RFC-10 "Keys"). */
+/** The key that signs identity tokens, and the button that replaces it if it may have leaked (Identity Tokens "Keys"). */
 function signingKeySection(array $key): string
 {
     return '<section aria-labelledby="signing-key-heading">
@@ -240,8 +240,8 @@ function signingKeySection(array $key): string
 }
 
 /**
- * What the built-in receiver has put into the inbox, which the owner reads in their reader (RFC-12): the mentions on the
- * apps page, the comments on the comments page.
+ * What the built-in receiver has put into the inbox, which the owner reads in their reader (PUPS Inbox): the mentions
+ * on the apps page, the comments on the comments page.
  */
 function inboxSection(Ctx $ctx, bool $mentions, bool $comments): string
 {
@@ -394,7 +394,7 @@ function feedsPage(Ctx $ctx, ?string $message = null, ?string $error = null, ?ar
 </form>', ['nav' => nav($c, '/pups/feed-settings'), 'status' => $error ? 400 : 200]);
 }
 
-/** Who can read a feed: everyone (null), or the owner and the members (RFC-18). */
+/** Who can read a feed: everyone (null), or the owner and the members (Restricted Feeds). */
 function readersCell(?array $readers): string
 {
     if (!$readers)

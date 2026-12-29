@@ -1,5 +1,5 @@
 /**
- * Identity tokens (RFC-10), the parts that the TypeScript servers share: the scope, the checks of a token exchange
+ * Identity tokens, the parts that the TypeScript servers share: the scope, the checks of a token exchange
  * request (RFC 8693), the signing key, the JWK Set (RFC 7517) and the token, a JWT as in RFC 9068, signed with RS256.
  * Only Web Crypto, so that it runs on Workers, Bunny and Node. Each server keeps the key and the log in its own storage,
  * where no app can write, and answers the token exchange at its token endpoint.
@@ -9,21 +9,21 @@ export const IDENTITY_SCOPE = 'identity-tokens'
 export const TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange'
 export const ACCESS_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token'
 export const JWT_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:jwt'
-/** Seconds: RFC-10 recommends 60, and allows at most 300. */
+/** Seconds: Identity Tokens recommends 60, and allows at most 300. */
 export const IDENTITY_TOKEN_TTL = 60
-/** Seconds that a read token lives, for fetching personal feeds (RFC-10 "Read tokens": at most 86,400, recommended). */
+/** Seconds that a read token lives, for fetching personal feeds (Identity Tokens "Read tokens": at most 86,400, recommended). */
 export const READ_TOKEN_TTL = 86_400
 /** Identity tokens per grant and minute; more get 429. */
 export const IDENTITY_TOKENS_PER_MINUTE = 60
-/** How long the log of issued tokens is kept (RFC-10 "Log": at least 30 days). */
+/** How long the log of issued tokens is kept (Identity Tokens "Log": at least 30 days). */
 export const IDENTITY_LOG_MS = 30 * 24 * 3600_000
-/** Seconds that verifiers may cache the JWK Set (RFC-10: at most 3600). */
+/** Seconds that verifiers may cache the JWK Set (Identity Tokens: at most 3600). */
 export const JWKS_MAX_AGE = 600
 /** Where the servers publish the JWK Set, on the issuer's host. It is never a path that apps can write. */
 export const JWKS_PATH = '/pups/jwks.json'
 /**
- * Link relation of the JWK Set in the domain's host-meta.json (RFC-10 "Announcing the keys"): servers that check a
- * token find the keys there. Whoever can write a link with it can sign in as the owner, so no app may.
+ * Link relation of the JWK Set in the domain's host-meta.json (Identity Tokens "Announcing the keys"): servers that
+ * check a token find the keys there. Whoever can write a link with it can sign in as the owner, so no app may.
  */
 export const IDENTITY_KEYS_REL = 'https://bigwide.net/ns/identity-keys'
 /** The property of that link with the issuer, which a token's `iss` must equal. */
@@ -50,9 +50,9 @@ export interface ExchangeForm {
 export type OAuthFailure = { error: string; description: string }
 
 /**
- * Whether `value` is an audience that RFC-10 allows: exactly one https origin as the URL parser writes it (lowercase
- * host in ASCII form, a port only if it isn't 443), without path, `/`, query, user info or fragment, and not a local
- * name or an IP address.
+ * Whether `value` is an audience that Identity Tokens allows: exactly one https origin as the URL parser writes it
+ * (lowercase host in ASCII form, a port only if it isn't 443), without path, `/`, query, user info or fragment, and not
+ * a local name or an IP address.
  */
 export function isAudience(value: string): boolean {
   let url: URL
@@ -67,7 +67,8 @@ export function isAudience(value: string): boolean {
 }
 
 /**
- * Checks a token exchange request (RFC-10 "Token exchange"), apart from the subject token, which the server looks up:
+ * Checks a token exchange request (Identity Tokens "Token exchange"), apart from the subject token, which the server
+ * looks up:
  * an access token as subject, no `resource`, `actor_token` or other `requested_token_type` than a JWT, one audience, and
  * no `scope` but `read`, which asks for a read token.
  */
@@ -138,8 +139,8 @@ export interface IdentityClaims {
 }
 
 /**
- * Signs an identity token (RFC-10 "The token"), valid for IDENTITY_TOKEN_TTL seconds; with `read`, a read token, with
- * `"scope": "read"`, valid for READ_TOKEN_TTL seconds.
+ * Signs an identity token (Identity Tokens "The token"), valid for IDENTITY_TOKEN_TTL seconds; with `read`, a read
+ * token, with `"scope": "read"`, valid for READ_TOKEN_TTL seconds.
  */
 export async function signIdentityToken(key: SigningKey, claims: IdentityClaims, read = false, now = Date.now()): Promise<string> {
   const iat = Math.floor(now / 1000)

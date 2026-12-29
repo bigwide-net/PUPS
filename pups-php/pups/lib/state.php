@@ -5,7 +5,7 @@ namespace Pups;
 const CODE_TTL = 60_000;
 const ACCESS_TTL = 3600_000;
 const REFRESH_TTL = 180 * 24 * 3600_000;
-/** How long a replaced refresh token can be retried while its successors are unused (RFC-6 "Grace period"). */
+/** How long a replaced refresh token can be retried while its successors are unused (PUPS "Grace period"). */
 const REFRESH_GRACE = 60_000;
 /** Used codes are kept this long after they expire, so that reuse is still detected. */
 const CODE_KEEP = 24 * 3600_000;
@@ -301,7 +301,7 @@ final class State
     }
 
     /**
-     * Rotates a refresh token (RFC-6 "Refresh"). Reusing a token that was already replaced
+     * Rotates a refresh token (PUPS "Refresh"). Reusing a token that was already replaced
      * revokes the whole grant, because it means the token was copied, except during the
      * grace period while nothing issued by the replacement has been used: then the unused
      * successors are revoked and a fresh pair is issued.

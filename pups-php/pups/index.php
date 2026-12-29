@@ -1,5 +1,5 @@
 <?php
-// Personal Upload Server (RFC-6). Every request comes here, see .htaccess and README.md.
+// Personal Upload Server. Every request comes here, see .htaccess and README.md.
 if (PHP_VERSION_ID < 80100) {
     http_response_code(500);
     header('Content-Type: text/plain; charset=utf-8');

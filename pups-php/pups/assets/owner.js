@@ -10,7 +10,7 @@
 // - A button with `data-passkey-create` registers a new passkey (setup and sign-in pages);
 //   in a form with `[data-confirm]` it first confirms as above.
 // - A setup link (/pups/setup#<secret>) fills in the field with `data-setup-secret`.
-// - The page session (RFC-6 "Deployment modes"): forms with `data-session` (the management
+// - The page session (PUPS "Deployment modes"): forms with `data-session` (the management
 //   pages) are sent with fetch and the header PUPS-Session, the session or `new`. After a
 //   confirmation, or with a valid session, the server answers with a renewed session in the
 //   same header, and the answer replaces the page. The links of the owner navigation load
@@ -314,7 +314,7 @@
   document.addEventListener('DOMContentLoaded', setupLink)
   addEventListener('hashchange', setupLink)
 
-  // The welcome page checks discovery (RFC-6) as an app would: host-meta.json on the owner's domain must link the
+  // The welcome page checks discovery (PUPS) as an app would: host-meta.json on the owner's domain must link the
   // configuration document, and that must load.
   document.addEventListener('DOMContentLoaded', async () => {
     const discovery = document.querySelector('[data-discovery]')

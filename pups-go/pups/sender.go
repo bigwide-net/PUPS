@@ -1,10 +1,10 @@
 package pups
 
-// Sending mentions (RFC-11 "Sending") for the comments that the server publishes: a reply mention to the author of
-// the item a comment answers, unless that item opted out with RFC-4 `notifyReplies: false`, and a mention by name to
-// every handle in the comment. They wait in the receiver's queue (mentions.go) as jobs of the kind `send`, whose files
-// start with `out.`, and are sent when it is worked through; a delivery that fails for a reason that may pass is
-// tried again later.
+// Sending mentions (Mentions "Sending") for the comments that the server publishes: a reply mention to the author of
+// the item a comment answers, unless that item opted out with Feed Submissions `notifyReplies: false`, and a mention by
+// name to every handle in the comment. They wait in the receiver's queue (mentions.go) as jobs of the kind `send`,
+// whose files start with `out.`, and are sent when it is worked through; a delivery that fails for a reason that may
+// pass is tried again later.
 
 import (
 	"os"
@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-// MAX_MENTION_ACCOUNTS: at most this many accounts are notified per comment (RFC-11 "Both").
+// MAX_MENTION_ACCOUNTS: at most this many accounts are notified per comment (Mentions "Both").
 const MAX_MENTION_ACCOUNTS = 20
 
 // MAX_SENDS: at most this many mentions wait to be sent.
@@ -23,11 +23,11 @@ const MAX_SENDS = 200
 // which has no dot.
 const SEND_PREFIX = "out."
 
-// DISCOVERY_KEEP_MS is how long a domain's mention endpoint, or that it has none, is remembered (RFC-11 "Discovery").
+// DISCOVERY_KEEP_MS is how long a domain's mention endpoint, or that it has none, is remembered (Mentions "Discovery").
 const DISCOVERY_KEEP_MS = 3600_000
 
 // RETRY_MS are the waits before the retries of a delivery that failed with a network error, a 5xx or a 429: about a
-// day (RFC-11 "When").
+// day (Mentions "When").
 var RETRY_MS = []int64{120_000, 900_000, 3600_000, 14_400_000, 43_200_000}
 
 const SEND_TIMEOUT = 10
@@ -55,7 +55,7 @@ type NotifiedAccount struct {
 	Target string
 }
 
-// notified are whom a published comment notifies, in order (RFC-11 "Who is mentioned"): the author of the item it
+// notified are whom a published comment notifies, in order (Mentions "Who is mentioned"): the author of the item it
 // answers, with that item as the target, unless the item opted out; and the handles in its title and text, with the
 // domain's root. Never the comment's own author nor the owner, every host once, at most 20. answered may be nil.
 func notified(ctx *Ctx, comment obj, answered obj) []NotifiedAccount {
@@ -103,11 +103,12 @@ type sendJob struct {
 }
 
 // queueMentions queues the mentions of comments that were published, changed or deleted: to every account that the
-// version before or after notifies, so that the receivers add, update or remove them (RFC-11 "Edits and deletes").
+// version before or after notifies, so that the receivers add, update or remove them (Mentions "Edits and deletes").
 func queueMentions(ctx *Ctx, changes []MentionChange) {
 	dir := mentionsDir(ctx.Config) + "/queue"
 	for _, ch := range changes {
-		// Those mentioned couldn't read a comment in a restricted feed, and would learn who writes there (RFC-18).
+		// Those mentioned couldn't read a comment in a restricted feed, and would learn who writes there (Restricted
+		// Feeds).
 		if restrictedUrl(ch.Address, ctx) != nil {
 			continue
 		}
@@ -139,7 +140,7 @@ func queueMentions(ctx *Ctx, changes []MentionChange) {
 
 var httpsHostRe = regexp.MustCompile(`(?i)^https://[^/?#]+`)
 
-// mentionEndpointOf is a domain's mention endpoint (RFC-11 "Discovery"), or "": the first link with the relation in
+// mentionEndpointOf is a domain's mention endpoint (Mentions "Discovery"), or "": the first link with the relation in
 // its host-meta.json, fetched over HTTPS and from the domain itself. Remembered for an hour, as is a domain without
 // one, with the status pages.
 func mentionEndpointOf(ctx *Ctx, host string) string {
@@ -171,7 +172,7 @@ func mentionEndpointOf(ctx *Ctx, host string) string {
 	return endpoint
 }
 
-// processSend sends a queued mention (RFC-11 "Request"). Returns whether to try again later: after a network error,
+// processSend sends a queued mention (Mentions "Request"). Returns whether to try again later: after a network error,
 // a 5xx or a 429.
 func processSend(ctx *Ctx, job *QueueEntry) bool {
 	source, target, host := job.Source, job.Target, job.Host

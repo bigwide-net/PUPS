@@ -29,7 +29,7 @@ await esbuild.build({
     logLevel: 'info',
 });
 
-// The post renderer's styles (without its Tailwind utilities: Feed HTML, RFC-2, has no classes),
+// The post renderer's styles (without its Tailwind utilities: Feed HTML has no classes),
 // the follow dialog's, then webpup's own.
 const css = [
     path.join(lib, 'postviewer/css/postviewer.css'),

@@ -1,4 +1,4 @@
-// pups-go: the Personal Upload Server (RFC-6) as a stand-alone server with built-in HTTPS.
+// pups-go: the Personal Upload Server as a stand-alone server with built-in HTTPS.
 //
 //	pups-go [-config config.json]
 package main

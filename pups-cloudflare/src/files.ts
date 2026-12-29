@@ -63,7 +63,7 @@ export async function write(req: Request, method: string, rawPath: string, s: Se
   const ifMatch = header(req, 'if-match')
   const ifNoneMatch = header(req, 'if-none-match')
   const db = store(env)
-  // Feed files and their archives are written under the feed's lock (RFC-7 "Kept feeds"); apps never write the
+  // Feed files and their archives are written under the feed's lock (PUPS Feeds "Kept feeds"); apps never write the
   // archives and comment feeds of a kept feed.
   const feed = feedOf(path, s)
   if (feed != path) await refuseKeptFileWrite(path, s, env)
@@ -87,7 +87,7 @@ export async function write(req: Request, method: string, rawPath: string, s: Se
   if (!body) throw tooLarge(s)
   checkUtf8(type, body)
   if (path.toLowerCase() == MENTION_SENDERS_PATH) checkSenders(body)
-  // A feed file with the marker is kept by the server (RFC-7 "Kept feeds").
+  // A feed file with the marker is kept by the server (PUPS Feeds "Kept feeds").
   const kept = isKeptPut(path, body, s)
 
   return locked(async () => {
@@ -98,7 +98,7 @@ export async function write(req: Request, method: string, rawPath: string, s: Se
       throw new HttpError(412, 'precondition_failed', existing ? 'The file has changed' : 'The file does not exist')
     if (kept != undefined) return putKept(path, rawPath, kept, !!existing, grant, s, env)
 
-    // An ordinary file can't be restricted, nor replace a restricted feed (RFC-18).
+    // An ordinary file can't be restricted, nor replace a restricted feed.
     if (feed == path) await feedErrors(async () => {
       const { read } = feedHost(s, env), doc = parseDoc(body), stored = existing ? await read(path) : undefined
       checkAccess(doc, false, stored)
@@ -136,7 +136,7 @@ function parseDoc(body: Uint8Array): unknown {
   } catch {}
 }
 
-/** The receiver reads the list of senders (RFC-6 "Built-in receiver"), so only a valid one is stored. */
+/** The receiver reads the list of senders (PUPS "Built-in receiver"), so only a valid one is stored. */
 function checkSenders(body: Uint8Array) {
   let list: unknown
   try {
@@ -163,7 +163,7 @@ export const listFiles = (env: Env, sizes = new Map<string, number>()): ListFile
   return list
 }
 
-/** Before a restricted feed file is deleted: deletes its archives and comment feeds, which nobody else could read without it (RFC-18). */
+/** Before a restricted feed file is deleted: deletes its archives and comment feeds, which nobody else could read without it (Restricted Feeds). */
 async function deleteRestricted(path: string, s: Settings, env: Env) {
   const sizes = new Map<string, number>()
   const all = await restrictedFeedFiles(path, await feedHost(s, env).read(path), listFiles(env, sizes)) ?? []
@@ -189,7 +189,7 @@ export async function filesEndpoint(req: Request, rawPath: string, s: Settings, 
     case 'DELETE':
       return write(req, req.method, rawPath, s, env)
     case 'POST':
-      // Items to a kept feed (RFC-7); a POST to any other file gets 405.
+      // Items to a kept feed (PUPS Feeds); a POST to any other file gets 405.
       return postItemEndpoint(req, rawPath, s, env)
     case 'GET':
     case 'HEAD':
@@ -231,7 +231,7 @@ function checkRead(req: Request) {
 /**
  * Read of an uploaded file, from R2 (never from a cache), at any URL that maps to a file:
  * storage_base, public_base or a well-known `url`. `rawPath` is percent-encoded and starts with `/`.
- * `atStorageBase`: a bearer token makes the read a fresh read (RFC-6 "Fresh reads").
+ * `atStorageBase`: a bearer token makes the read a fresh read (PUPS "Fresh reads").
  * Private files are read only with a token that covers them, whatever the URL.
  */
 export async function serve(req: Request, rawPath: string, s: Settings, env: Env, atStorageBase = false): Promise<Response> {
@@ -248,9 +248,9 @@ export async function serve(req: Request, rawPath: string, s: Settings, env: Env
 }
 
 /**
- * RFC-6 "Private areas": decides before it looks for the file, so that nobody who may not read it
+ * PUPS "Private areas": decides before it looks for the file, so that nobody who may not read it
  * learns whether it exists. Every response, errors included, is kept out of caches. The same goes for the files of a
- * restricted feed (`feed`, RFC-18), which its members can read with identity tokens.
+ * restricted feed (`feed`, Restricted Feeds), which its members can read with identity tokens.
  */
 async function privateRead(req: Request, path: string, s: Settings, env: Env, feed?: { feedPath: string; domains: string[] }): Promise<Response> {
   try {

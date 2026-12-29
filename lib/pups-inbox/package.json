@@ -1,7 +1,7 @@
 {
   "name": "pups-inbox",
   "version": "0.1.0",
-  "description": "The built-in receiver of the Personal Upload Server: mentions (RFC-11) and comments (RFC-4) into the owner's inbox (RFC-12), with Dismiss (RFC-9, RFC-8). Shared by the TypeScript implementations",
+  "description": "The built-in receiver of the Personal Upload Server: mentions and comments (Feed Submissions) into the owner's inbox (PUPS Inbox), with Dismiss (Feed Actions, Fallback HTML). Shared by the TypeScript implementations",
   "license": "MIT",
   "private": true,
   "type": "module",

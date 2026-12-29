@@ -55,7 +55,7 @@ export interface ModerationSettings {
   dailyTokens: number
   /** Whether comments published by auto-moderation go into the inbox, so that the owner can reject them. */
   notify: boolean
-  /** Whether the model may rate comments that were sent encrypted (RFC-19). */
+  /** Whether the model may rate comments that were sent encrypted (Encrypted Submissions). */
   encrypted: boolean
 }
 

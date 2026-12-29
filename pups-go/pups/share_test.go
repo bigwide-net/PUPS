@@ -1,7 +1,7 @@
 package pups
 
-// Shares, quotes and links (RFC-17): mentions whose source links to the owner's post with data-feed-href, counted in
-// _shares. Ported from pups-php's tests/share_test.php.
+// Shares, quotes and links (Sharing and Linking): mentions whose source links to the owner's post with data-feed-href,
+// counted in _shares. Ported from pups-php's tests/share_test.php.
 
 import (
 	"fmt"

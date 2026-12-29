@@ -500,7 +500,8 @@ describe('feed paths', () => {
       { path: '/pups/images/', url: `${ORIGIN}/pups/images/`, properties: ['https://bigwide.net/ns/avatar', 'https://bigwide.net/ns/avatar-shape', 'https://bigwide.net/ns/banner'] },
       { path: '/pups/pages/', url: `${ORIGIN}/pups/pages/`, rels: ['https://bigwide.net/ns/pages'],
         properties: ['https://bigwide.net/ns/webpup-footer'], link_properties: ['https://bigwide.net/ns/webpup-hidden', 'https://bigwide.net/ns/webpup-homepage'] },
-      // Declared because the built-in receiver writes the inbox (RFC-12) and reads the senders of forwarded mentions (RFC-11).
+      // Declared because the built-in receiver writes the inbox (PUPS Inbox) and reads the senders of forwarded
+      // mentions.
       { path: '/pups/private/inbox.json' },
       { path: '/pups/private/mention-senders.json' },
     ])
@@ -676,7 +677,7 @@ describe('host-meta.json editing', () => {
     const avatar = 'https://bigwide.net/ns/avatar', banner = 'https://bigwide.net/ns/banner', shape = 'https://bigwide.net/ns/avatar-shape'
     expect((await edit(t.access_token, { action: 'set-property', property: avatar, value: `${ORIGIN}/pups/images/x.png` })).status).toBe(201)
     expect((await edit(t.access_token, { action: 'set-property', property: banner, value: `${ORIGIN}/pups/images/sub/b.jpg` })).status).toBe(201)
-    // How the avatar is shown (RFC-15 avatar-shape): text, not a URL
+    // How the avatar is shown (Site Profiles avatar-shape): text, not a URL
     expect((await edit(t.access_token, { action: 'set-property', property: shape, value: 'circle' })).status).toBe(201)
     for (const value of [`${ORIGIN}/feed/x.png`, `${ORIGIN}/pups/x.png`, `${ORIGIN}/files/appdata/app.example/x.png`, 'https://evil.example/pups/images/x.png'])
       expect((await edit(t.access_token, { action: 'set-property', property: avatar, value })).status, value).toBe(403)

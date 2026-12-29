@@ -1,6 +1,7 @@
 package pups
 
-// The text of incoming posts (RFC-11 mentions, RFC-4 comments): their visible text, the handles in it, and excerpts.
+// The text of incoming posts (mentions, Feed Submissions comments): their visible text, the handles in it, and
+// excerpts.
 // The HTML of comments is checked by commenthtml.go.
 
 import (
@@ -20,7 +21,7 @@ var BLOCK_TAGS = []string{"address", "article", "aside", "blockquote", "br", "dd
 // HIDDEN_TAGS are elements whose content is never shown.
 var HIDDEN_TAGS = []string{"script", "style", "template", "noscript", "iframe", "object", "embed", "svg", "math", "head", "title", "select", "textarea", "button"}
 
-// HANDLE_HOST is the host of a handle (RFC-11 "Handles"): a host name of at least two labels, the last one starting
+// HANDLE_HOST is the host of a handle (Mentions "Handles"): a host name of at least two labels, the last one starting
 // with a letter.
 const HANDLE_HOST = `(?:[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]*[\p{L}\p{M}\p{N}])?\.)+\p{L}(?:[\p{L}\p{M}\p{N}-]*[\p{L}\p{M}\p{N}])?`
 
@@ -91,15 +92,16 @@ func normalizeSpace(s string) string {
 	return strings.TrimSpace(spacesRe.ReplaceAllString(unsafeRe.ReplaceAllString(scrub(s), " "), " "))
 }
 
-// isRemovedFallback: whether an element is fallback HTML (RFC-8) that a received post is shown and published without,
-// with all it contains: that of feed actions (RFC-9, `without-extension-actions`), links to the actions of the system
-// the post comes from, which are no part of the post and only that system's own. Other fallbacks stay. "" is no class.
+// isRemovedFallback: whether an element is fallback HTML that a received post is shown and published without,
+// with all it contains: that of feed actions (Feed Actions, `without-extension-actions`), links to the actions of the
+// system the post comes from, which are no part of the post and only that system's own. Other fallbacks stay. "" is no
+// class.
 func isRemovedFallback(className string) bool {
 	return removedFallbackRe.MatchString(className)
 }
 
 // visibleText is the visible text of HTML, without the fallbacks of isRemovedFallback(). skipCode leaves out `code`,
-// `pre` and RFC-17 cards (`sharing-card`, another author's post), as handles there don't count (RFC-11).
+// `pre` and sharing cards (`sharing-card`, another author's post), as handles there don't count (Mentions).
 func visibleText(s string, skipCode bool) string {
 	body := htmlBody(s)
 	if body == nil {
@@ -158,7 +160,7 @@ func asciiHost(host string) string {
 	return ascii
 }
 
-// handleMatches are the handles of a text without their `@` (RFC-11 "Handles"): `@` and a host name. Before it: the
+// handleMatches are the handles of a text without their `@` (Mentions "Handles"): `@` and a host name. Before it: the
 // start, whitespace, or punctuation other than `. _ - + / @` (no e-mail addresses). After it: the end, whitespace, or
 // punctuation other than `- _ / @`, where a `.` ends the handle unless a letter or digit follows (no fediverse
 // addresses, no paths). A `/` directly between two handles separates them: `@a.example/@b.example` names both. Of the
@@ -244,7 +246,7 @@ func handleText(item FeedItem) string {
 	return strings.TrimSpace(item.Title + " " + body)
 }
 
-// plainText is the plain text of a post, for excerpts and length rules: Markdown is preferred, as in RFC-4.
+// plainText is the plain text of a post, for excerpts and length rules: Markdown is preferred, as in Feed Submissions.
 func plainText(item FeedItem) string {
 	switch {
 	case item.Markdown != "":

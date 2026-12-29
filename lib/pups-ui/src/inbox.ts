@@ -3,8 +3,8 @@ import { visible } from './sanitize'
 
 /**
  * Pages of the built-in receiver (pups-inbox): the confirmation pages that the Dismiss, Publish Comment and Reject Comment
- * links of an inbox item open (RFC-8 fallback, RFC-9), the inbox section and auto-moderation (owner.ts puts them on its
- * pages).
+ * links of an inbox item open (fallback, Feed Actions), the inbox section and auto-moderation (owner.ts puts them on
+ * its pages).
  */
 
 export const INBOX_PATH = '/pups/private/inbox.json'
@@ -79,7 +79,7 @@ export interface ModerationView {
   maxDailyTokens: number
   /** Whether the comments that are published without review go into the inbox. */
   notify: boolean
-  /** Whether the model may rate comments that were sent encrypted (RFC-19). */
+  /** Whether the model may rate comments that were sent encrypted (Encrypted Submissions). */
   encrypted: boolean
   /** Tokens used today (UTC). */
   usedToday: number
@@ -114,7 +114,7 @@ ${o.keyEnding == undefined ? '' : '<label><input type="checkbox" name="moderatio
 </section>`
 }
 
-/** The inbox section of the apps and comments pages: the owner reads the inbox in their feed reader (RFC-12). */
+/** The inbox section of the apps and comments pages: the owner reads the inbox in their feed reader (PUPS Inbox). */
 export function inboxSection(o: InboxSummary): string {
   const counts = [o.mentionsOn ? `${o.mentions} mentions and replies` : '', o.commentsOn ? `${o.comments} comments waiting for you` : '']
     .filter(Boolean).join(', ')
@@ -130,8 +130,8 @@ ${state}
 }
 
 /**
- * The sites whose forwarded mentions the owner accepts (RFC-11 "Forwarded mentions"): a JSON array of host names, which
- * the receiver reads (RFC-6 "Built-in receiver"). A missing file is an empty list.
+ * The sites whose forwarded mentions the owner accepts (Mentions "Forwarded mentions"): a JSON array of host names,
+ * which the receiver reads (PUPS "Built-in receiver"). A missing file is an empty list.
  */
 export const MENTION_SENDERS_PATH = '/pups/private/mention-senders.json'
 export const MAX_SENDERS = 100

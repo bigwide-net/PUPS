@@ -165,7 +165,7 @@ func jsonScript(id string, value any) string {
 }
 
 // confirmFields is how the owner confirms a form (`[data-confirm]`). With a passkey, the page shows nothing:
-// owner.js asks for the passkey when the form is submitted, and the password is not accepted (RFC-6 "Owner
+// owner.js asks for the passkey when the form is submitted, and the password is not accepted (PUPS "Owner
 // authentication"). Without one, owner.js asks for the password in a dialog; the page has a password field only
 // without JavaScript (`noscript`). legend and passwordLabel are plain text; "" means the default text.
 func confirmFields(passkeyOptions any, hasPassword bool, legend, passwordLabel string, withOptions bool) string {

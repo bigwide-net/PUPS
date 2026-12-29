@@ -24,7 +24,7 @@ const tooLargeMessage = `host-meta.json is larger than ${MAX_HOST_META_BYTES} by
 
 /**
  * Rels nobody may register through PUPS: discovery and identity relations. The link with IDENTITY_KEYS_REL names the
- * keys that sign the owner's identity tokens (RFC-10): an app that could add one could sign in as the owner anywhere.
+ * keys that sign the owner's identity tokens: an app that could add one could sign in as the owner anywhere.
  */
 const RESERVED_RELS = new Set([
   PUPS_REL, IDENTITY_KEYS_REL, 'http://webfinger.net/rel/profile-page', 'http://webfinger.net/rel/avatar', 'me', 'self', 'lrdd',
@@ -49,8 +49,8 @@ export interface HostMeta {
 
 export const pupsLink = (s: Settings): Link => ({ rel: PUPS_REL, type: 'application/json', href: s.configUrl })
 /**
- * The generated host-meta.json: the profile type, the PUPS link, the link to the keys of the identity tokens (RFC-10),
- * and the mention link of the built-in receiver (RFC-11).
+ * The generated host-meta.json: the profile type, the PUPS link, the link to the keys of the identity tokens,
+ * and the mention link of the built-in receiver (Mentions).
  */
 const defaultHostMeta = (s: Settings): HostMeta => ({
   ...s.profileType && { properties: { [PROFILE_TYPE_PROP]: s.profileType } },
@@ -165,7 +165,7 @@ function linkProperties(props: unknown, allowed: string[]): Record<string, strin
   const entries = props && typeof props == 'object' && !Array.isArray(props) ? Object.entries(props) : undefined
   if (!entries) throw new HttpError(400, 'invalid_request', 'properties must be an object')
   for (const [k, v] of entries) {
-    // The access of a feed is the server's to announce (RFC-18).
+    // The access of a feed is the server's to announce (Restricted Feeds).
     if (!allowed.includes(k) || k == ACCESS_PROP) throw new HttpError(403, 'property_not_allowed', `The link property ${k.slice(0, 512)} is not allowed for this link`)
     if (typeof v != 'string' || !v || v.length > 2048 || hasControl(v))
       throw new HttpError(400, 'invalid_request', 'Link property values must be non-empty strings of at most 2048 characters without control or invisible characters')
@@ -175,7 +175,7 @@ function linkProperties(props: unknown, allowed: string[]): Record<string, strin
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) == JSON.stringify(b)
 
-/** `restricted`: the link is to a restricted feed, and gets the property that says so (RFC-18). */
+/** `restricted`: the link is to a restricted feed, and gets the property that says so (Restricted Feeds). */
 function addLink(doc: HostMeta, body: any, grant: Grant, s: Settings, restricted: boolean): boolean {
   const { rel, type } = body
   if (typeof rel != 'string' || !rel || rel.length > 512 || hasControl(rel)) throw new HttpError(400, 'invalid_request', 'rel is required')
@@ -232,7 +232,8 @@ function orderLinks(doc: HostMeta, body: any, grant: Grant, s: Settings): boolea
   const { rel, hrefs } = body
   if (typeof rel != 'string' || !rel || rel.length > 512 || hasControl(rel)) throw new HttpError(400, 'invalid_request', 'rel is required')
   if (!Array.isArray(hrefs) || hrefs.length > MAX_LINKS) throw new HttpError(400, 'invalid_request', 'hrefs must be an array of URLs')
-  // Also if a well-known path declares it: the first link to the identity keys is the one that counts (RFC-10).
+  // Also if a well-known path declares it: the first link to the identity keys is the one that counts (Identity
+  // Tokens).
   if (RESERVED_RELS.has(rel)) throw new HttpError(403, 'rel_not_allowed', 'This link relation is reserved')
   const prefixes = writePrefixes(grant.scope)
   if (!s.wellKnown.some(e => e.rels.includes(rel) && prefixes.includes(e.path)) &&
@@ -339,7 +340,8 @@ export async function onGrantRevoked(clientId: string, s: Settings, env: Env): P
 const identityLinkChecked = new WeakSet<Env>()
 
 /**
- * Adds the link to the keys of the identity tokens (RFC-10 "Announcing the keys") to a stored host-meta.json, once:
+ * Adds the link to the keys of the identity tokens (Identity Tokens "Announcing the keys") to a stored host-meta.json,
+ * once:
  * servers that check a token find the keys through it. A link with this rel that is there already stays, also one to
  * another issuer, and if the owner removes the link later, it stays removed. Without a stored file, the generated one
  * contains it (defaultHostMeta()).
@@ -419,7 +421,7 @@ export async function ensureProfileType(s: Settings, env: Env): Promise<void> {
 
 /**
  * Sets the post URL template in host-meta.json to webpup's (`on`), or removes it if it is still webpup's. Apps that
- * write the feeds then give new posts the URL of their page (RFC-7).
+ * write the feeds then give new posts the URL of their page (PUPS Feeds).
  */
 export function setPostUrlTemplate(s: Settings, env: Env, on: boolean): Promise<void> {
   const template = webpupPostUrlTemplate(s.ownerOrigin)

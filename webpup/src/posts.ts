@@ -1,5 +1,5 @@
-// A feed's page: its newest posts (the feed file) or one of its archives (RFC-13), each post a card
-// of postviewer, with Older/Newer links between the archive pages. The posts of a card feed (RFC-14) show
+// A feed's page: its newest posts (the feed file) or one of its archives (JSON Feed Archives), each post a card
+// of postviewer, with Older/Newer links between the archive pages. The posts of a card feed show
 // their media as a gallery to swipe through (gallery.ts), and below it their text, reduced to a caption.
 import type { EmbedConsentApi } from '@lib/postviewer/src/embed-consent';
 import { addHtml, newHtml } from '@lib/postviewer/src/dom';
@@ -123,7 +123,7 @@ function addAttachments(parts: HTMLElement[], item: JsonFeedItem, imageUrl: stri
     parts.splice(body >= 0 ? body + 1 : parts.length, 0, list);
 }
 
-/** The reactions a feed takes (RFC-16). Only the feed file has `_submissions`; it applies to the archives too. */
+/** The reactions a feed takes (Reactions). Only the feed file has `_submissions`; it applies to the archives too. */
 const offeredReactions = (feed: SiteFeed) => reactionPolicy(feed.json._submissions?.policies?.reactions);
 
 /** A post as a card. Its comments, if any, are open on the post's own page (`page.page == 'post'`), else closed. */
@@ -296,7 +296,7 @@ export function archivePanel(feed: SiteFeed, n: number, ctx: PostContext, ready:
                 addHtml(archiveHead, 'p', {class: 'wp-archive-dates'}, range);
             panel.appendChild(archive.items.length ? postList(archive.items, feed, page, ctx) : empty('This archive page has no posts.'));
         }
-        // Archives are numbered from 0, the oldest (RFC-13); each number exists up to the newest.
+        // Archives are numbered from 0, the oldest (JSON Feed Archives); each number exists up to the newest.
         const older = n > 0 && n <= newest ? n - 1 : undefined;
         panel.appendChild(pager([
             n < newest ? pageLink(feedRoute(feed, n + 1), '← Newer posts', 'wp-newer') : pageLink(feedRoute(feed), '← Latest posts', 'wp-newer'),

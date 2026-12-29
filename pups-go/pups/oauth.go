@@ -44,7 +44,7 @@ var FEED_PATHS = []string{"/feed.json", "/feed/", "/.well-known/following.opml"}
 // (group.*).
 var PATH_GROUPS = []string{"appdata", "feeds", "profile", "private"}
 
-// scopeGroup is the consent screen's group of a scope (RFC-6 "Consent", RFC-10 "Scope and consent"): identity,
+// scopeGroup is the consent screen's group of a scope (PUPS "Consent", Identity Tokens "Scope and consent"): identity,
 // appdata, feeds, profile, private or actAs.
 func scopeGroup(sc *Scope) string {
 	switch {
@@ -180,7 +180,7 @@ func groupBody(scopes *ParsedScopes) string {
 	return out
 }
 
-// actAsText is the name of the group of `identity-tokens`, after the path groups (RFC-10).
+// actAsText is the name of the group of `identity-tokens`, after the path groups (Identity Tokens).
 func actAsText() string {
 	return t("group.actAs")
 }
@@ -285,7 +285,7 @@ func authRequestOf(o obj) *AuthRequest {
 
 var originOfRe = regexp.MustCompile(`^[a-z]+://[^/?#]+`)
 
-// consentPage is the consent screen (RFC-6 "Consent"). In same-domain mode every approval needs a fresh
+// consentPage is the consent screen (PUPS "Consent"). In same-domain mode every approval needs a fresh
 // confirmation. errorMessage is "" for none.
 func consentPage(ar *AuthRequest, scopes *ParsedScopes, ctx *Ctx, errorMessage string, status int) *Response {
 	c := ctx.Config
@@ -483,8 +483,7 @@ func grantID(g *Grant) *string {
 	return &g.ID
 }
 
-// token is POST /oauth/token: code exchange and refresh (RFC-6 "Tokens"), and token exchange for identity tokens
-// (RFC-10).
+// token is POST /oauth/token: code exchange and refresh (PUPS "Tokens"), and token exchange for identity tokens.
 func token(req *Request, ctx *Ctx) *Response {
 	f := tokenForm(req)
 	c := ctx.Config
@@ -565,10 +564,10 @@ func token(req *Request, ctx *Ctx) *Response {
 	return oauthError("unsupported_grant_type", "grant_type must be authorization_code or refresh_token", 400)
 }
 
-// --- Identity tokens (RFC-10) ----------------------------------------------------------------------
+// --- Identity tokens ----------------------------------------------------------------------
 
-// identityToken is a token exchange (RFC 8693, RFC-10 "Token exchange"): the app's access token, of a grant with
-// `identity-tokens`, for a signed token that says that the owner acts, through the app, at `audience`. Every token
+// identityToken is a token exchange (RFC 8693, Identity Tokens "Token exchange"): the app's access token, of a grant
+// with `identity-tokens`, for a signed token that says that the owner acts, through the app, at `audience`. Every token
 // is logged (identity.go).
 func identityToken(f Params, clientId string, ctx *Ctx) *Response {
 	c := ctx.Config

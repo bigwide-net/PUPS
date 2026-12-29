@@ -1,6 +1,7 @@
 package pups
 
-// The built-in receiver: mentions (RFC-11) and comments (RFC-4) into the inbox (RFC-12), with Dismiss (RFC-9, RFC-8).
+// The built-in receiver: mentions and comments (Feed Submissions) into the inbox (PUPS Inbox), with Dismiss (Feed
+// Actions, Fallback HTML).
 // The helpers keep the names of pups-php's tests/mention_test.php, which other tests use too.
 
 import (
@@ -200,7 +201,7 @@ func TestReceiverOnByDefault(t *testing.T) {
 	eq(t, asObj(stored)["links"], []any{}, "not added again")
 }
 
-// handles: found as RFC-11 describes, not in e-mail and fediverse addresses or paths
+// handles: found as the Mentions RFC describes, not in e-mail and fediverse addresses or paths
 func TestMentionHandles(t *testing.T) {
 	eq(t, handles("Great talk by @Tim.Example.com yesterday. Thanks, @alice.pups.test."), []string{"tim.example.com", "alice.pups.test"})
 	eq(t, handles(`(@a.example), "@b.example"! @c.example: @d.example;`), []string{"a.example", "b.example", "c.example", "d.example"})
@@ -210,7 +211,7 @@ func TestMentionHandles(t *testing.T) {
 	eq(t, handles("I did this thanks to @foo.com. And @bar.com!\nAlso @baz.com."), []string{"foo.com", "bar.com", "baz.com"})
 	eq(t, handles("Thanks to @a.example/@b.example/@c.example! @d.example/@e.example/path x/@f.example @g.example/@nodot"), []string{"a.example", "b.example", "c.example"})
 	eq(t, visibleText(`<p>Hi <a href="https://alice.pups.test/">@alice.pups.test</a></p><pre>@code.example</pre>`, true), "Hi @alice.pups.test")
-	// RFC-9's action fallbacks are no part of the post.
+	// Feed Actions' action fallbacks are no part of the post.
 	eq(t, visibleText(`<blockquote class="sharing-card h-cite u-repost-of"><p>By @b.example</p></blockquote><p>Hi @alice.pups.test</p>`, true), "Hi @alice.pups.test")
 	eq(t, visibleText(`<p>Vote!</p><p class="poll without-extension-actions"><a href="https://polls.example/p">Vote on the website</a></p>`, false), "Vote!")
 }
@@ -379,7 +380,7 @@ func TestMentionReplies(t *testing.T) {
 	ok(t, strings.HasPrefix(str(r1["content_html"]), `<p>Re</p><p class="without-extension-actions">`), "the excerpt, then the inbox's fallback")
 }
 
-// replies: to the owner's comments in RFC-7 comment feeds, whose feed file has the submissions
+// replies: to the owner's comments in PUPS Feeds comment feeds, whose feed file has the submissions
 func TestMentionRepliesInCommentFeeds(t *testing.T) {
 	// As on rhinoreader.com: the owner commented on a post that is in an archive by now. The comment feeds carry no
 	// _submissions; their _pups.inReplyTo leads to the archive, whose updates_url leads to the feed file that has them.
@@ -449,7 +450,7 @@ func TestCommentsIntoInbox(t *testing.T) {
 		codes[id] = status(u)["code"]
 	}
 	eq(t, codes, obj{"c-18": "too-short", "c-19": "socialspec-mismatch", "c-20": "in-reply-to-mismatch", "c-21": "title-not-allowed",
-		"c-22": "forbidden-element", "c-23": "forbidden-element"}, "RFC-5: no script, and no links without allowLinks")
+		"c-22": "forbidden-element", "c-23": "forbidden-element"}, "Comment HTML: no script, and no links without allowLinks")
 	items := inboxList(a)
 	eq(t, len(items), 1)
 	item := asObj(items[0])
@@ -495,7 +496,7 @@ func TestCommentsTargetsEditsDeletes(t *testing.T) {
 		processQueue(a.Ctx)
 		return a.Get(res.Header("location")[len(ORIGIN):]).Obj()
 	}
-	// A 404, or any other error but 410, deletes nothing (RFC-4 "Edits and deletes"); the empty feed is in
+	// A 404, or any other error but 410, deletes nothing (Feed Submissions "Edits and deletes"); the empty feed is in
 	// comment_feed_test.go.
 	for _, status := range []int{404, 403, 500} {
 		webStatus(a, "https://bob.example/comments.json", status)
@@ -507,7 +508,7 @@ func TestCommentsTargetsEditsDeletes(t *testing.T) {
 	eq(t, a.Get("/pups/comments/status/s-AAAAAAAAAAAAAAAA").Status, 404)
 }
 
-// comments: on archived posts as the feed file says, whatever the archive says (RFC-7)
+// comments: on archived posts as the feed file says, whatever the archive says (PUPS Feeds)
 func TestCommentsOnArchivedPosts(t *testing.T) {
 	a := receiver(t)
 	archive := ORIGIN + "/feed/feed.000000.json"
@@ -581,7 +582,7 @@ func TestInboxLimits(t *testing.T) {
 
 var dismissLinkRe = regexp.MustCompile(`href="([^"]+)">Dismiss<`)
 
-// dismiss: the RFC-9 action with the inbox key, and the fallback page that asks first
+// dismiss: the feed action with the inbox key, and the fallback page that asks first
 func TestMentionDismiss(t *testing.T) {
 	a := receiver(t)
 	serve(a, "https://bob.example/f.json", []any{obj{"id": "a", "title": "Hi", "content_text": "Hello @alice.pups.test"}, obj{"id": "b", "content_text": "Again @alice.pups.test"}})

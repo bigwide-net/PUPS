@@ -13,8 +13,8 @@ import { route } from './routes'
 
 /**
  * One id: a Durable Object per host (idFromName(host)), with SQLite storage. It keeps the profile, the posts (their
- * feed while they are online, then a stub for 30 days), the inbox (pups-inbox, RFC-12), the queue of webmentions to
- * check and to send, and the key and the log of its identity tokens (RFC-10). Its alarm takes posts offline and works
+ * feed while they are online, then a stub for 30 days), the inbox (pups-inbox, PUPS Inbox), the queue of webmentions to
+ * check and to send, and the key and the log of its identity tokens. Its alarm takes posts offline and works
  * through the queue.
  *
  * The Worker calls it over RPC for the API, and passes it the requests for the id's host: host-meta.json, the posts,
@@ -182,7 +182,7 @@ export class IdUser extends DurableObject<Env> {
     return { ok: true, value: { url, source, expiresAt: iso(now + c.postTtlMs), delivery: d.value } }
   }
 
-  // --- Identity tokens (RFC-10) ------------------------------------------------------------
+  // --- Identity tokens ------------------------------------------------------------
 
   private storedKey(): SigningKey | undefined {
     const k = this.kvGet('identity-key')
@@ -224,7 +224,7 @@ export class IdUser extends DurableObject<Env> {
       GROUP BY audience ORDER BY last DESC, audience`, Date.now() - IDENTITY_LOG_MS).toArray() as unknown as IdentityUse[]
   }
 
-  /** The inbox (RFC-12), also before anything arrived. */
+  /** The inbox (PUPS Inbox), also before anything arrived. */
   async inbox(): Promise<Record<string, unknown> | undefined> {
     const p = this.active()
     if (!p) return
@@ -245,7 +245,7 @@ export class IdUser extends DurableObject<Env> {
   private senders = (): string[] => JSON.parse(this.kvGet('mention-senders') ?? '[]')
 
   /**
-   * The hosts whose forwarded mentions (RFC-11 "Forwarded mentions") the id accepts, such as an organization's domain
+   * The hosts whose forwarded mentions (Mentions "Forwarded mentions") the id accepts, such as an organization's domain
    * that forwards the mentions of its people; [] at first. Undefined if there is no id.
    */
   mentionSenders(): string[] | undefined {
@@ -285,8 +285,8 @@ export class IdUser extends DurableObject<Env> {
   }
 
   /**
-   * host-meta.json: the webmention endpoint (RFC-11 "Discovery"), the keys of the id's identity tokens with their
-   * issuer (RFC-10 "Announcing the keys"), the name and the short description (RFC-6 "Site properties").
+   * host-meta.json: the webmention endpoint (Mentions "Discovery"), the keys of the id's identity tokens with their
+   * issuer (Identity Tokens "Announcing the keys"), the name and the short description (PUPS "Site properties").
    */
   private hostMeta(p: Profile) {
     return {

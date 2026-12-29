@@ -3,7 +3,7 @@ import { commentEndpoint, matchReaction, processQueue, reactionList, submissionK
 import { setupComments, submissions } from './comments-setup'
 import { COMMENTS, feedDoc, inbox, ORIGIN, testReceiver, webmention } from './helpers'
 
-// Reactions (RFC-16): one-emoji submissions to a kept feed, counted in the items' _reactions.
+// Reactions: one-emoji submissions to a kept feed, counted in the items' _reactions.
 const POST = `${ORIGIN}/feed.json#p-12`
 const RECORD = '/pups/private/reactions/feed/0.json'
 
@@ -35,7 +35,7 @@ describe('reactions', () => {
     const kind = (post: Record<string, string>) => submissionKind(post)
     expect([kind({ text: '' }), kind({ text: '👍' }), kind({ html: '<p><strong>👨‍👩‍👧</strong></p>' }), kind({ markdown: 'ok' })])
       .toEqual([{ kind: 'removal' }, { kind: 'reaction', text: '👍' }, { kind: 'reaction', text: '👨‍👩‍👧' }, { kind: 'comment' }])
-    // A comment that is only an image is a removal; HTML that RFC-5 refuses is a comment, whose check says why.
+    // A comment that is only an image is a removal; HTML that Comment HTML refuses is a comment, whose check says why.
     expect([kind({ html: '<p><img src="https://x.example/a.png" alt=""></p>' }), kind({ html: '<p>👍' })]).toEqual([{ kind: 'removal' }, { kind: 'comment' }])
   })
 
@@ -111,7 +111,7 @@ describe('reactions', () => {
     expect(stored('/feed/comments/0.json').items[0]._reactions).toEqual({ '😂': 1 })
     expect(post()._reactions).toBeUndefined()
     expect(stored(RECORD)).toEqual({
-      about: 'https://github.com/bigwide-net/RFCs/blob/main/RFC-16-Reactions.md',
+      about: 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md#reactions',
       comments: { [id]: { 'carol.example': { reaction: '😂', source: 'https://carol.example/comments.json#x-1' } } },
     })
 
@@ -127,7 +127,7 @@ describe('reactions', () => {
     await processQueue(r)
     expect(files.has('/feed/comments/0.json')).toBe(false)
     expect(stored(RECORD)).toEqual({
-      about: 'https://github.com/bigwide-net/RFCs/blob/main/RFC-16-Reactions.md',
+      about: 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md#reactions',
       post: { 'dave.example': { reaction: '👍', source: 'https://dave.example/comments.json#x-1' } },
     })
   })

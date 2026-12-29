@@ -3,14 +3,14 @@
 namespace Pups;
 
 /*
- * Checking the identity tokens of others (RFC-10 "Checking a token"), for restricted feeds (RFC-18). The keys come from
+ * Checking the identity tokens of others (Identity Tokens "Checking a token"), for restricted feeds. The keys come from
  * the host-meta.json of the token's domain and the JWK Set it names, and are kept in data/identity-cache.json. The
  * servers in TypeScript share the same rules in pups-ui's identity-check.ts.
  */
 
 /** Seconds of clock skew. */
 const IDENTITY_SKEW = 60;
-/** Lifetimes that RFC-10 allows, in seconds: without a scope, and of a read token. */
+/** Lifetimes that Identity Tokens allows, in seconds: without a scope, and of a read token. */
 const IDENTITY_MAX_TTL = 300;
 const IDENTITY_MAX_READ_TTL = 86_400;
 /** How long keys are kept (ms): as their HTTP headers say, but within these limits. */
@@ -59,7 +59,7 @@ function identityJson(Ctx $ctx, string $url, float $deadline): array
     throw new \RuntimeException('too many redirects');
 }
 
-/** Fetches a domain's issuer and keys (RFC-10 "Announcing the keys"): ['issuer' (null if there are none), 'keys' (kid => [n, e]), 'at', 'until']. */
+/** Fetches a domain's issuer and keys (Identity Tokens "Announcing the keys"): ['issuer' (null if there are none), 'keys' (kid => [n, e]), 'at', 'until']. */
 function discoverIdentity(Ctx $ctx, string $host): array
 {
     $now = $ctx->now();

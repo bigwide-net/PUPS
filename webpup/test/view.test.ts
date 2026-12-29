@@ -83,7 +83,7 @@ describe('view', () => {
         expect(result.feed?.name).toBeUndefined();
     });
 
-    it('shows what a reply answers in the byline, unless its share card names the same post (RFC-17)', () => {
+    it('shows what a reply answers in the byline, unless its share card names the same post (Sharing and Linking)', () => {
         const inReplyTo = {value: 'https://alice.example/feed.json#p1', feedTitle: 'Alice'};
         const card = '<blockquote class="sharing-card h-cite u-repost-of"><p><a class="u-url p-name" href="https://alice.example/p/1" data-feed-href="https://alice.example/feed.json#p1">Hello</a></p></blockquote>';
         const reply = {id: 'r1', _source: {inReplyTo}, content_html: '<p>Agreed.</p>'};

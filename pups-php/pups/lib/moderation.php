@@ -61,7 +61,7 @@ function moderationFile(Config $c): string
  * The settings with their defaults: enabled, apiKey (or null), endpoint, model, threshold
  * (percent), criteria, dailyTokens (thousands), notify (whether comments that auto-moderation
  * published go into the inbox, so that the owner can reject them), encrypted (whether the model
- * may rate comments that were sent encrypted, RFC-19).
+ * may rate comments that were sent encrypted, Encrypted Submissions).
  */
 function moderationSettings(Ctx $ctx): array
 {

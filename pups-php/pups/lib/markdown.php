@@ -3,8 +3,8 @@
 namespace Pups;
 
 /**
- * Comment Markdown (RFC-5): CommonMark with the tables and strikethrough of GitHub Flavored Markdown, raw HTML as
- * text, and no other extension. Renders like markdown-it (the TypeScript servers use it), which the tests compare it
+ * Comment Markdown (Comment HTML): CommonMark with the tables and strikethrough of GitHub Flavored Markdown, raw HTML
+ * as text, and no other extension. Renders like markdown-it (the TypeScript servers use it), which the tests compare it
  * with; commenthtml.php then checks the HTML. Not a complete CommonMark implementation: rare constructs (lazy setext
  * underlines, tabs inside container prefixes, link labels with nested brackets) may render differently, but the result
  * is always checked as Comment HTML, so a difference can only reject a comment or change its formatting.

@@ -1,7 +1,8 @@
 // JSON Feed 1.1 (https://www.jsonfeed.org/version/1.1/) with the extensions PUPS clients write:
-// _archive (RFC-13), _source (RFC-1: inReplyTo, markdown, comments), _image (alt text), _reactions (RFC-16), _shares (RFC-17),
-// _submissions.policies.reactions (RFC-16), _cards and _media (RFC-14, read by media.ts) and _access (RFC-18). Items become the Post
-// objects that postviewer (bigwide-net/lib) renders.
+// _archive (JSON Feed Archives), _source (JSON Feed Source: inReplyTo, markdown, comments), _image (alt text),
+// _reactions (Reactions), _shares (Sharing and Linking), _submissions.policies.reactions, _cards and _media (Card
+// Feeds, read by media.ts) and _access (Restricted Feeds). Items become the Post objects that postviewer
+// (bigwide-net/lib) renders.
 import { renderMarkdown } from '@lib/postviewer/src/markdown';
 import type {ExternalScript, Post, PostInReplyTo } from '@lib/postviewer/src/types';
 
@@ -17,7 +18,7 @@ export interface JsonFeedAttachment {
     title?: string;
     size_in_bytes?: number;
     duration_in_seconds?: number;
-    /** RFC-14; untrusted, read by media.ts. */
+    /** Card Feeds; untrusted, read by media.ts. */
     _media?: {width?: unknown, height?: unknown, description?: unknown, medium?: unknown, silent?: unknown, captions?: unknown};
 }
 
@@ -41,11 +42,11 @@ export interface JsonFeedItem {
     _source?: {inReplyTo?: string | {value?: string, isPermaLink?: boolean, feedUrl?: string, feedTitle?: string}, markdown?: string,
         comments?: {feedUrl?: string, count?: number, total?: number}};
     _archive?: {index?: number};
-    /** Earlier drafts of RFC-7 kept the index here (RFC-13 "Earlier drafts"). */
+    /** Earlier drafts of PUPS Feeds kept the index here (JSON Feed Archives "Earlier drafts"). */
     _pups?: {index?: number};
-    /** RFC-16: emoji → count; untrusted, read with postviewer's parseReactions. */
+    /** The Reactions RFC: emoji → count; untrusted, read with postviewer's parseReactions. */
     _reactions?: unknown;
-    /** RFC-17: `{count}`, an integer or a capped count like "100+"; untrusted, read with parseShares. */
+    /** Sharing and Linking: `{count}`, an integer or a capped count like "100+"; untrusted, read with parseShares. */
     _shares?: unknown;
 }
 
@@ -62,13 +63,13 @@ export interface JsonFeed {
     language?: string;
     items: JsonFeedItem[];
     _archive?: {archive_url?: string, archive_template?: string, archive_size?: number, updates_url?: string, number?: number};
-    /** Earlier drafts of RFC-7 kept archive_url and updates_url here (RFC-13 "Earlier drafts"). */
+    /** Earlier drafts of PUPS Feeds kept archive_url and updates_url here (JSON Feed Archives "Earlier drafts"). */
     _pups?: {pupsControlled?: boolean, archive_url?: string, updates_url?: string};
-    /** RFC-4; of it, webpup reads only the reactions the feed takes (RFC-16). */
+    /** Feed Submissions; of it, webpup reads only the reactions the feed takes (Reactions). */
     _submissions?: {policies?: {reactions?: unknown}};
-    /** RFC-14: whether the feed is meant to be shown as cards; read with cardsOf. */
+    /** Card Feeds: whether the feed is meant to be shown as cards; read with cardsOf. */
     _cards?: {layout?: unknown, orientation?: unknown};
-    /** RFC-18: who may read the feed; read with isPublicFile. */
+    /** Restricted Feeds: who may read the feed; read with isPublicFile. */
     _access?: unknown;
 }
 
@@ -97,7 +98,7 @@ function markdownToHtml(markdown: string, base: string): string {
     return div.innerHTML;
 }
 
-/** The vendor scripts that the embeds in a post body need (RFC-2, Script embeds). */
+/** The vendor scripts that the embeds in a post body need (Feed HTML, Script embeds). */
 const EMBED_MARKERS: [RegExp, ExternalScript][] = [
     [/class=["'][^"']*\btwitter-tweet\b/, 'x-widget'],
     [/class=["'][^"']*\btiktok-embed\b/, 'tiktok-embed'],
@@ -172,7 +173,7 @@ export function attachmentDetails(a: JsonFeedAttachment): string[] {
 }
 
 /** A JSON Feed item as a Post of postviewer. The body is content_html, else the Markdown of
- *  _source.markdown (RFC-1), else content_text. Relative URLs are resolved against `base`. */
+ *  _source.markdown (JSON Feed Source), else content_text. Relative URLs are resolved against `base`. */
 export function toPost(item: JsonFeedItem, base: string): Post {
     const markdown = str(item._source?.markdown);
     const description = typeof item.content_html == 'string' ? item.content_html
@@ -201,7 +202,7 @@ export function toPost(item: JsonFeedItem, base: string): Post {
 /** An item's id as a string, for #fragments and de-duplication. */
 export const itemId = (item: JsonFeedItem) => item.id != undefined ? String(item.id) : undefined;
 
-/** The item's index (_archive.index, RFC-13; _pups.index in earlier drafts), if it has a valid one. */
+/** The item's index (_archive.index, JSON Feed Archives; _pups.index in earlier drafts), if it has a valid one. */
 export const itemIndex = (item: JsonFeedItem) => {
     const i = item._archive?.index ?? item._pups?.index;
     return Number.isInteger(i) && i! >= 0 ? i : undefined;
@@ -211,7 +212,7 @@ export const itemIndex = (item: JsonFeedItem) => {
 export const itemTags = (item: JsonFeedItem) =>
     (Array.isArray(item.tags) ? item.tags : []).map(str).filter((t): t is string => !!t);
 
-/** Where an item's comments are (RFC-1 `_source.comments`): the comment feed, resolved against `base`, and how many
+/** Where an item's comments are (JSON Feed Source `_source.comments`): the comment feed, resolved against `base`, and how many
  *  there are on all levels (`total`, else the direct replies, `count`), if the feed says. Undefined without a comment
  *  feed, or when the counts say there are none. */
 export function itemComments(item: JsonFeedItem, base: string): {feedUrl: string, count?: number} | undefined {

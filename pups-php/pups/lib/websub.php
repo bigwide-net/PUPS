@@ -3,7 +3,7 @@
 namespace Pups;
 
 /**
- * A minimal WebSub hub (https://www.w3.org/TR/websub/) for the owner's kept feeds (RFC-7 "Real-time updates").
+ * A minimal WebSub hub (https://www.w3.org/TR/websub/) for the owner's kept feeds (PUPS Feeds "Real-time updates").
  * pups-feeds' websub.ts is a port of this file.
  *
  * - Only the feed files of kept feeds are topics: no archives, no comment feeds. While the hub is on, the server writes
@@ -323,7 +323,7 @@ function subscriptionStats(Ctx $ctx): array
 /** After an app changed a kept feed: its subscribers are notified after the response (and the next requests). */
 function websubChanged(Ctx $ctx, string $path): void
 {
-    // A restricted feed is no topic (RFC-18).
+    // A restricted feed is no topic (Restricted Feeds).
     if (!websubOn($ctx) || restrictedFeed($path, $ctx))
         return;
     $topic = publicUrl($path, $ctx->config);

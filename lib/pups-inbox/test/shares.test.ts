@@ -50,10 +50,11 @@ async function setupShares() {
   return { ...t, bob, mention, archived }
 }
 
-describe('shares (RFC-17)', () => {
+describe('shares (Sharing and Linking)', () => {
   it('are counted in the post and delivered to the inbox as such, once per source, and withdrawn when the source is gone', async () => {
     const t = await setupShares()
-    // A share in Bob's own feed answers the post too (RFC-17 "inReplyTo"); the card makes it a share, not a reply.
+    // A share in Bob's own feed answers the post too (Sharing and Linking "inReplyTo"); the card makes it a share, not
+    // a reply.
     t.bob(`${card('sharing-card h-cite u-repost-of')}<p>Worth reading.</p>`, { _source: { accounts: { socialspec: '@bob.example' }, inReplyTo: TARGET } })
     expect((await t.mention()).status).toBe(202)
     const [item] = inbox(t.files).items

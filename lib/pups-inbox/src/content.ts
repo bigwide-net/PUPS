@@ -3,7 +3,8 @@ import { parseDocument } from 'htmlparser2'
 import { escapeHtml as h, isHostName, stripUnsafe } from 'pups-ui'
 
 /**
- * The text of incoming posts (RFC-11 mentions, RFC-4 comments): their visible text, the handles in it, and excerpts.
+ * The text of incoming posts (mentions, Feed Submissions comments): their visible text, the handles in it, and
+ * excerpts.
  * The HTML of comments is checked by comment-html.ts.
  */
 
@@ -15,7 +16,7 @@ export const HIDDEN_TAGS = new Set(['script', 'style', 'template', 'noscript', '
   'select', 'textarea', 'button'])
 
 /**
- * A handle (RFC-11 "Handles"): `@` and a host name of at least two labels, the last one starting with a letter.
+ * A handle (Mentions "Handles"): `@` and a host name of at least two labels, the last one starting with a letter.
  * Before it: the start, whitespace, or punctuation other than `. _ - + / @` (no e-mail addresses). After it: the
  * end, whitespace, or punctuation other than `- _ / @`, where a `.` ends the handle unless a letter or digit follows
  * (no fediverse addresses, no paths). A `/` directly between two handles separates them: `@a.example/@b.example`
@@ -38,16 +39,16 @@ export const parseHtml = (html: string) => parseDocument(wellFormed(html)).child
 export const normalizeSpace = (s: string) => stripUnsafe(wellFormed(s), ' ').replace(/\s+/g, ' ').trim()
 
 /**
- * Whether an element is fallback HTML (RFC-8) that a received post is shown and published without, with all it contains:
- * that of feed actions (RFC-9, `without-extension-actions`), links to the actions of the system the post comes from,
- * which are no part of the post and only that system's own. Other fallbacks stay.
+ * Whether an element is fallback HTML that a received post is shown and published without, with all it contains:
+ * that of feed actions (Feed Actions, `without-extension-actions`), links to the actions of the system the post comes
+ * from, which are no part of the post and only that system's own. Other fallbacks stay.
  */
 export const isRemovedFallback = (className: string | undefined) =>
   !!className && /(?:^|\s)without-extension-actions(?:\s|$)/.test(className)
 
 /**
- * The visible text of HTML, without the fallbacks of isRemovedFallback(). `skipCode` leaves out `code`, `pre` and RFC-17
- * cards (`sharing-card`, another author's post), as handles there don't count (RFC-11).
+ * The visible text of HTML, without the fallbacks of isRemovedFallback(). `skipCode` leaves out `code`, `pre` and
+ * sharing cards (`sharing-card`, another author's post), as handles there don't count (Mentions).
  */
 export function visibleText(html: string, skipCode = false): string {
   let out = ''
@@ -108,7 +109,7 @@ export function handleText(item: PostText): string {
   return `${item.title ?? ''} ${body}`.trim()
 }
 
-/** The plain text of a post, for excerpts and length rules: Markdown is preferred, as in RFC-4. */
+/** The plain text of a post, for excerpts and length rules: Markdown is preferred, as in Feed Submissions. */
 export const plainText = (item: PostText) => item.markdown != undefined ? normalizeSpace(item.markdown)
   : item.html != undefined ? visibleText(item.html) : normalizeSpace(item.text ?? '')
 

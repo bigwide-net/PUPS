@@ -1,12 +1,12 @@
 package pups
 
-// Dismissing, approving and rejecting inbox items: the RFC-9 actions that readers send (POST /pups/inbox/action,
+// Dismissing, approving and rejecting inbox items: the feed actions that readers send (POST /pups/inbox/action,
 // with `do=approve` for Approve, `do=reject` for Reject), and, for readers without actions, the pages that the
 // fallback links open (/pups/inbox/dismiss, /pups/inbox/approve, /pups/inbox/reject), where the owner confirms. All
 // are authorized by the inbox's capability key, which only apps that can read the private inbox know.
 
 // dismissItem removes an item from the inbox. A comment that could have been approved is rejected: its status page
-// says so (RFC-4 `moderation-rejected`). Returns whether the item was there.
+// says so (Feed Submissions `moderation-rejected`). Returns whether the item was there.
 func dismissItem(ctx *Ctx, id, via string) bool {
 	item := findInboxItem(ctx, id)
 	removed := removeInboxItem(ctx, id)
@@ -47,7 +47,7 @@ func approveItem(ctx *Ctx, id, via string) string {
 }
 
 // rejectItem removes a comment that auto-moderation published, and the replies to it, from the comment feeds
-// (withdrawComment()), removes it from the inbox, and tells its author on the status page (RFC-4
+// (withdrawComment()), removes it from the inbox, and tells its author on the status page (Feed Submissions
 // `moderation-rejected`). Returns whether the comment was still published. Panics 404 if the item isn't in the
 // inbox, 409 if it can't be rejected.
 func rejectItem(ctx *Ctx, id, via string) bool {
@@ -65,7 +65,7 @@ func rejectItem(ctx *Ctx, id, via string) bool {
 	return len(removed) > 0
 }
 
-// inboxActionEndpoint is POST /pups/inbox/action?id=…&key=… (RFC-9 "Performing an action").
+// inboxActionEndpoint is POST /pups/inbox/action?id=…&key=… (Feed Actions "Performing an action").
 func inboxActionEndpoint(req *Request, ctx *Ctx) (res *Response) {
 	if req.Method != "POST" {
 		panic(methodNotAllowed("POST, OPTIONS"))
@@ -111,7 +111,7 @@ func inboxActionEndpoint(req *Request, ctx *Ctx) (res *Response) {
 }
 
 // dismissPage is the page of the fallback links: GET shows the item and a button, POST dismisses, approves or
-// rejects it (RFC-9: a link never acts by itself). do is "approve", "reject", or "" or "dismiss" to dismiss. The
+// rejects it (Feed Actions: a link never acts by itself). do is "approve", "reject", or "" or "dismiss" to dismiss. The
 // values shown come from the inbox file, which apps with access may write: they are cut to sensible lengths.
 func dismissPage(req *Request, ctx *Ctx, do string) (res *Response) {
 	if do == "" {

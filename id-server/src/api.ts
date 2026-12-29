@@ -188,7 +188,7 @@ async function post(req: Request, u: UserRow, env: Env, c: Config) {
 }
 
 /**
- * POST /users/<userId>/identity-tokens: an identity token (RFC-10) with which Downread acts as the user at `audience`,
+ * POST /users/<userId>/identity-tokens: an identity token with which Downread acts as the user at `audience`,
  * the origin of another site; with `read`, a read token for fetching feeds there.
  */
 async function identityToken(req: Request, u: UserRow, env: Env, c: Config) {
@@ -207,8 +207,8 @@ async function identityUses(u: UserRow, env: Env) {
 }
 
 /**
- * GET and PUT /users/<userId>/mention-senders: the hosts whose forwarded mentions (RFC-11 "Forwarded mentions") the id
- * accepts. PUT replaces the list with a JSON array of at most 100 distinct host names.
+ * GET and PUT /users/<userId>/mention-senders: the hosts whose forwarded mentions (Mentions "Forwarded mentions") the
+ * id accepts. PUT replaces the list with a JSON array of at most 100 distinct host names.
  */
 async function mentionSenders(req: Request, u: UserRow, env: Env) {
   const id = stub(env, u.host)

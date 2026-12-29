@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { storage, web } from './fakes'
 import { bearer, call, connect, form, mockClientFetch, ORIGIN, PASSWORD, put, registerClient, settle, setupOwner, testEnv, useEnv } from './helpers'
 
-/** Kept feeds (RFC-7) on Bunny. pups-feeds has the detailed tests of the archives. */
+/** Kept feeds (PUPS Feeds) on Bunny. pups-feeds has the detailed tests of the archives. */
 const app = registerClient('feed-app.example')
 let token: string
 
@@ -83,8 +83,8 @@ describe('kept feeds', () => {
     expect(item.url).toBe(`${ORIGIN}/p/feed/post/${item._archive.index}`)
   })
 
-  it("name the mention endpoint in _mentions while mentions are on (RFC-11), the server's, not in archives", async () => {
-    const MENTIONS = { about: 'https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md', url: `${ORIGIN}/pups/mention` }
+  it("name the mention endpoint in _mentions while mentions are on (Mentions), the server's, not in archives", async () => {
+    const MENTIONS = { about: 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Mentions.md', url: `${ORIGIN}/pups/mention` }
     expect((await put('/feed/m.json', token, feedBody({ _mentions: { url: 'https://elsewhere.example/mention' } }), { 'if-none-match': '*' })).status).toBe(201)
     expect((await post('/feed/m.json', { id: 'p0', content_text: 'Post 0' })).status).toBe(201)
     expect(stored('/feed/m.json')._mentions).toEqual(MENTIONS)
@@ -124,7 +124,7 @@ describe('kept feeds', () => {
     expect((await stored('/feed/talk.json')).items[0]._source.comments).toEqual({ feedUrl: `${ORIGIN}/feed/talk/comments/0.json`, count: 1, total: 1 })
     expect(await (await call(statusUrl)).json()).toMatchObject({ status: 'success', pubUrl: address })
     expect((await stored('/feed/talk/comments/0.json'))._mentions).toBeUndefined()
-    expect((await stored('/feed/talk.json'))._mentions).toEqual({ about: 'https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md', url: `${ORIGIN}/pups/mention` })
+    expect((await stored('/feed/talk.json'))._mentions).toEqual({ about: 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Mentions.md', url: `${ORIGIN}/pups/mention` })
     expect((await put('/feed/talk/comments/0.json', token, feedBody())).status).toBe(403)
     expect((await call('/feed/talk/comments/0.json')).status).toBe(200)
 

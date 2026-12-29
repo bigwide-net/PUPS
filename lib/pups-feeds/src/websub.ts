@@ -1,6 +1,6 @@
 /**
- * A minimal WebSub hub (https://www.w3.org/TR/websub/) for the owner's kept feeds (RFC-7 "Real-time updates"); a port of
- * pups-php's lib/websub.php.
+ * A minimal WebSub hub (https://www.w3.org/TR/websub/) for the owner's kept feeds (PUPS Feeds "Real-time updates"); a
+ * port of pups-php's lib/websub.php.
  *
  * - Only the feed files of kept feeds are topics: no archives, no comment feeds. While the hub is on, the server writes
  *   `hubs` into them (kept.ts) and serves them with `Link: <hub>; rel="hub", <feed>; rel="self"`.
@@ -132,7 +132,7 @@ export interface Hub {
   log(event: string, data: Record<string, unknown>): void
 }
 
-/** A refused request: the hub answers with the status and the RFC-6 error code. */
+/** A refused request: the hub answers with the status and the PUPS error code. */
 export class HubError extends Error {
   constructor(public status: number, public code: string, message: string) {
     super(message)

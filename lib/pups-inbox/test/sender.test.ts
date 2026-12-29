@@ -32,7 +32,7 @@ async function withBob(policy: Record<string, unknown> = {}, bobItem: Record<str
   return { ...s, bob, bobs, bobSubmit }
 }
 
-describe('sending mentions (RFC-11)', () => {
+describe('sending mentions', () => {
   it('a published reply notifies the author of the comment it answers, and the handles it names', async () => {
     const { r, web, posted, jobs, replyTo, action, files, bob, bobs, status } = await withBob({ allowCode: true })
     expect(posted).toEqual([])
@@ -54,7 +54,7 @@ describe('sending mentions (RFC-11)', () => {
 
   it('notifyReplies: false is republished, and stops reply mentions but not mentions by name', async () => {
     const { r, web, posted, stored, replyTo, action, files, bobs } = await withBob({}, { _commenting: { notifyReplies: false } })
-    expect(stored('/feed/comments/0.json').items[0]._commenting).toEqual({ about: 'https://github.com/bigwide-net/RFCs/blob/main/RFC-4-Feed-Submissions.md', notifyReplies: false })
+    expect(stored('/feed/comments/0.json').items[0]._commenting).toEqual({ about: 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md', notifyReplies: false })
     mentionable(web, 'bob.example')
     await replyTo('carol.example', bobs, 'r-1', '<p>I agree.</p>')
     await action(inbox(files).items[0].id, 'approve')

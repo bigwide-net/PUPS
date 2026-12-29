@@ -3,7 +3,7 @@
 namespace Pups;
 
 /**
- * The text of incoming posts (RFC-11 mentions, RFC-4 comments): their visible text, the
+ * The text of incoming posts (mentions, Feed Submissions comments): their visible text, the
  * handles in it, and excerpts. The HTML of comments is checked by commenthtml.php.
  */
 
@@ -14,7 +14,7 @@ const BLOCK_TAGS = ['address', 'article', 'aside', 'blockquote', 'br', 'dd', 'di
 const HIDDEN_TAGS = ['script', 'style', 'template', 'noscript', 'iframe', 'object', 'embed', 'svg', 'math', 'head', 'title', 'select', 'textarea', 'button'];
 
 /**
- * A handle (RFC-11 "Handles"): `@` and a host name of at least two labels, the last one
+ * A handle (Mentions "Handles"): `@` and a host name of at least two labels, the last one
  * starting with a letter. Before it: the start, whitespace, or punctuation other than
  * `. _ - + / @` (no e-mail addresses). After it: the end, whitespace, or punctuation other
  * than `- _ / @`, where a `.` ends the handle unless a letter or digit follows (no fediverse
@@ -44,9 +44,9 @@ function normalizeSpace(string $s): string
 }
 
 /**
- * Whether an element is fallback HTML (RFC-8) that a received post is shown and published without, with all it
- * contains: that of feed actions (RFC-9, `without-extension-actions`), links to the actions of the system the post
- * comes from, which are no part of the post and only that system's own. Other fallbacks stay.
+ * Whether an element is fallback HTML that a received post is shown and published without, with all it
+ * contains: that of feed actions (Feed Actions, `without-extension-actions`), links to the actions of the system the
+ * post comes from, which are no part of the post and only that system's own. Other fallbacks stay.
  */
 function isRemovedFallback(?string $className): bool
 {
@@ -54,8 +54,8 @@ function isRemovedFallback(?string $className): bool
 }
 
 /**
- * The visible text of HTML, without the fallbacks of isRemovedFallback(). `skipCode` leaves out `code`, `pre` and RFC-17
- * cards (`sharing-card`, another author's post), as handles there don't count (RFC-11).
+ * The visible text of HTML, without the fallbacks of isRemovedFallback(). `skipCode` leaves out `code`, `pre` and
+ * sharing cards (`sharing-card`, another author's post), as handles there don't count (Mentions).
  */
 function visibleText(string $html, bool $skipCode = false): string
 {
@@ -119,7 +119,7 @@ function handleText(array $item): string
     return trim(($item['title'] ?? '') . ' ' . $body);
 }
 
-/** The plain text of a post, for excerpts and length rules: Markdown is preferred, as in RFC-4. */
+/** The plain text of a post, for excerpts and length rules: Markdown is preferred, as in Feed Submissions. */
 function plainText(array $item): string
 {
     return $item['markdown'] !== null ? normalizeSpace($item['markdown'])

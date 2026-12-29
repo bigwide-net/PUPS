@@ -4,9 +4,9 @@ import { replyRef } from './feeds'
 import { type InboxItem, SOURCE_ABOUT } from './inbox'
 
 /**
- * Publishing approved comments (RFC-7 "Publishing comments", RFC-4 `republish: "full"` or `"summary"`): the comment as it is republished,
- * from its inbox item. The comment feeds themselves are the server's (pups-feeds `commentFeeds()`), reached through
- * `Receiver.commentFeeds`.
+ * Publishing approved comments (PUPS Feeds "Publishing comments", Feed Submissions `republish: "full"` or `"summary"`):
+ * the comment as it is republished, from its inbox item. The comment feeds themselves are the server's (pups-feeds
+ * `commentFeeds()`), reached through `Receiver.commentFeeds`.
  */
 
 /**
@@ -23,11 +23,11 @@ export interface CommentFeeds {
    * of the post's feed, and whether the post takes comments. Undefined if the comment isn't published.
    */
   reply(target: string): Promise<{ depth: number; submissions?: Record<string, any>; open: boolean } | undefined>
-  /** Whether `host` may not read, and therefore not comment on, `target`: its feed is restricted (RFC-18) and doesn't list the host. */
+  /** Whether `host` may not read, and therefore not comment on, `target`: its feed is restricted (Restricted Feeds) and doesn't list the host. */
   refuses(target: string, host: string): Promise<boolean>
-  /** The restricted feed (RFC-18) that a URL belongs to, if it does. */
+  /** The restricted feed that a URL belongs to, if it does. */
   restricted(url: string): Promise<string | undefined>
-  /** Whether the members' comments on `target` are published without review (RFC-18 `autoApprove`). `refuses` tells who is a member. */
+  /** Whether the members' comments on `target` are published without review (Restricted Feeds `autoApprove`). `refuses` tells who is a member. */
   autoApproves(target: string): Promise<boolean>
   /** The title and URL of the post that `target`, a post or a comment in its thread, belongs to. */
   post(target: string): Promise<{ title?: string; url?: string } | undefined>
@@ -47,17 +47,17 @@ export interface CommentFeeds {
   unpublish(target: string, id: string): Promise<{ item: Record<string, any>; address: string }[]>
   /**
    * Sets the reaction of `account` (a host) to `target`, a post or a published comment, as submitted in `source`, or
-   * removes it without `reaction`, and writes the item's counts in the order of `order` (RFC-16). Refuses a `target` that
-   * doesn't exist (anymore).
+   * removes it without `reaction`, and writes the item's counts in the order of `order` (Reactions). Refuses a `target`
+   * that doesn't exist (anymore).
    */
   react(target: string, account: string, reaction: string | undefined, source: string, order: string[]): Promise<void>
   /** Removes the reaction to `target` that came from `source`, if it is still its account's. Returns whether there was one. */
   unreact(target: string, source: string, order: string[]): Promise<boolean>
 }
 
-/** RFC-4, whose `_commenting` carries `notifyReplies`. */
-export const COMMENTING_ABOUT = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-4-Feed-Submissions.md'
-/** The values of RFC-4 `republish` under which approved comments are published. */
+/** Feed Submissions, whose `_commenting` carries `notifyReplies`. */
+export const COMMENTING_ABOUT = 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md'
+/** The values of Feed Submissions `republish` under which approved comments are published. */
 export const PUBLISHING = ['full', 'summary']
 /** An abstract (`republish: "summary"`) has at most this many characters. */
 const SUMMARY_CHARS = 150
@@ -68,12 +68,12 @@ export const refusal = (e: unknown): { status: number; code: string; message: st
     ? { status: (e as any).status, code: typeof (e as any).code == 'string' ? (e as any).code : 'conflict', message: e.message } : undefined
 
 /**
- * The comment as republished (RFC-4 "What is republished"), from its inbox item: the title, the content as the inbox
- * keeps it (RFC-5 Comment HTML) and the Markdown it came from, the author's name, link and verified account, its date, `_source.inReplyTo`,
- * and `_commenting.notifyReplies` if its author opted out of reply mentions. Its id is the guid of the
- * submission. With `republish: "summary"` (`mode`, by default what the author agreed to), the content is an abstract: the
- * plain text, cut off after 150 characters, as `content_text`; `url` links to the full text. The server that publishes it adds
- * the title of the feed to `inReplyTo` (pups-feeds' publishComment()).
+ * The comment as republished (Feed Submissions "What is republished"), from its inbox item: the title, the content as
+ * the inbox keeps it (Comment HTML) and the Markdown it came from, the author's name, link and verified account, its
+ * date, `_source.inReplyTo`, and `_commenting.notifyReplies` if its author opted out of reply mentions. Its id is the
+ * guid of the submission. With `republish: "summary"` (`mode`, by default what the author agreed to), the content is an
+ * abstract: the plain text, cut off after 150 characters, as `content_text`; `url` links to the full text. The server
+ * that publishes it adds the title of the feed to `inReplyTo` (pups-feeds' publishComment()).
  */
 export function commentItem(item: InboxItem, mode?: string): Record<string, any> {
   const all = String(item.content_html ?? '')

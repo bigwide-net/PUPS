@@ -2,15 +2,16 @@ import type { CommentFeedOptions } from './comments'
 import { archiveOwner, isFeedPath, isKept, itemId, itemIndex, type JsonObject, KeptFeed, parseJsonFeed } from './kept'
 
 /**
- * Share counts (RFC-17 "Share counts"): which sources shared, quoted or linked to the posts of a kept feed, as the
- * built-in receiver (pups-inbox) verified them, and the counts that the items carry in `_shares`. Unlike comments and
- * reactions, this works for every kept feed of the owner, whatever its `_submissions`: the notifications go to the
- * owner's mention endpoint, not to a feed's.
+ * Share counts (Sharing and Linking "Share counts"): which sources shared, quoted or linked to the posts of a kept
+ * feed, as the built-in receiver (pups-inbox) verified them, and the counts that the items carry in `_shares`. Unlike
+ * comments and reactions, this works for every kept feed of the owner, whatever its `_submissions`: the notifications
+ * go to the owner's mention endpoint, not to a feed's.
  *
  * Every post that was shared has one record, a JSON file in the owner's private area:
  * `/pups/private/shares/<feed path without .json>/<index>.json`, e.g. /pups/private/shares/feed/47.json. It holds the
- * sources, once each, and `capped` once SHARE_LIMIT of them were counted (RFC-4 "Capped counts"). From then on the post
- * takes no more shares and shows `"100+"`, also when sources are removed later. The feeds publish only the counts.
+ * sources, once each, and `capped` once SHARE_LIMIT of them were counted (Feed Submissions "Capped counts"). From then
+ * on the post takes no more shares and shows `"100+"`, also when sources are removed later. The feeds publish only the
+ * counts.
  */
 
 export const SHARES_DIR = '/pups/private/shares'
@@ -63,7 +64,7 @@ export type ShareCounterOptions = Pick<CommentFeedOptions, 'host' | 'wellKnown' 
 
 /**
  * The share counts of a server's kept feeds, by the item addresses of their posts: what the built-in receiver
- * (pups-inbox) needs to count verified shares, quotes and links (RFC-17 "Share counts").
+ * (pups-inbox) needs to count verified shares, quotes and links (Sharing and Linking "Share counts").
  */
 export function shareCounter(o: ShareCounterOptions) {
   /** The feed file and the id of a post that `target` (feed or archive URL + `#id`) may name. */

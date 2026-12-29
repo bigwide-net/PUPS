@@ -2,7 +2,7 @@
   "name": "webpup",
   "version": "0.1.0",
   "private": true,
-  "description": "A single-page website for a PUPS domain: the owner's profile (SocialSpec) and feeds (RFC-7), rendered in the browser from host-meta.json, the /.well-known/ files and the JSON Feeds.",
+  "description": "A single-page website for a PUPS domain: the owner's profile (SocialSpec) and feeds (PUPS Feeds), rendered in the browser from host-meta.json, the /.well-known/ files and the JSON Feeds.",
   "license": "MIT",
   "scripts": {
     "build": "node scripts/build.mjs",

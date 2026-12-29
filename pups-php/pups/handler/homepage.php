@@ -10,9 +10,9 @@ namespace Pups;
 
 /** The line webpup's index.html carries; it tells webpup's index.html from the owner's own. */
 const WEBPUP_GENERATOR = '<meta name="generator" content="webpup">';
-/** The site property that tells apps the URL of a post's page (RFC-6 "Site properties", RFC-7 items). */
+/** The site property that tells apps the URL of a post's page (PUPS "Site properties", PUPS Feeds items). */
 const POST_URL_TEMPLATE_PROP = 'https://bigwide.net/ns/post-url-template';
-/** The page link property that makes a page the site's home page (RFC-6 "Pages"). */
+/** The page link property that makes a page the site's home page (PUPS "Pages"). */
 const WEBPUP_HOMEPAGE_PROP = 'https://bigwide.net/ns/webpup-homepage';
 /** webpup's files besides index.html, the themes and the config, served as they are. */
 const WEBPUP_ASSETS = ['/webpups.js' => 'text/javascript', '/webpup.css' => 'text/css', '/theme.css' => 'text/css', '/pups-badge.png' => 'image/png'];
@@ -149,7 +149,7 @@ function webpupPostUrlTemplate(Config $c): string
 
 /**
  * Sets the post URL template in host-meta.json to webpup's (`$on`), or removes it if it is still
- * webpup's. Apps that write the feeds then give new posts the URL of their page (RFC-7).
+ * webpup's. Apps that write the feeds then give new posts the URL of their page (PUPS Feeds).
  */
 function setPostUrlTemplate(Ctx $ctx, bool $on): void
 {

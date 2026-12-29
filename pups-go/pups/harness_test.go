@@ -25,7 +25,7 @@ const ORIGIN = "https://alice.pups.test"
 const PASSWORD = "correct horse battery staple"
 const SETUP_SECRET = "the-setup-secret-for-tests"
 
-// IDENTITY_LINK is the link to the keys of the identity tokens (RFC-10), which the server puts into host-meta.json.
+// IDENTITY_LINK is the link to the keys of the identity tokens, which the server puts into host-meta.json.
 var IDENTITY_LINK = obj{"rel": "https://bigwide.net/ns/identity-keys", "type": "application/jwk-set+json", "href": ORIGIN + "/pups/jwks.json",
 	"properties": obj{"https://bigwide.net/ns/issuer": ORIGIN}}
 

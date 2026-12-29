@@ -3,15 +3,15 @@
 namespace Pups;
 
 /**
- * Comment HTML and Comment Markdown (RFC-5): the content of a comment, checked against the features of the feed's
- * policy and normalized. Markdown (preferred) is rendered by markdown.php, plain text becomes paragraphs; the HTML
- * is then checked with a strict tokenizer. A comment that breaks a rule is rejected with the first problem, never
- * repaired; only unknown attributes, and the fallback HTML of feed actions (RFC-9, `without-extension-actions`),
+ * Comment HTML and Comment Markdown (Comment HTML): the content of a comment, checked against the features of the
+ * feed's policy and normalized. Markdown (preferred) is rendered by markdown.php, plain text becomes paragraphs; the
+ * HTML is then checked with a strict tokenizer. A comment that breaks a rule is rejected with the first problem, never
+ * repaired; only unknown attributes, and the fallback HTML of feed actions (Feed Actions, `without-extension-actions`),
  * are removed. A port of pups-inbox's comment-html.ts;
  * both run the cases in lib/pups-inbox/test/comment-html-cases.json.
  */
 
-/** The features of RFC-5, as boolean rules of an RFC-4 policy. */
+/** The features of Comment HTML, as boolean rules of a Feed Submissions policy. */
 const COMMENT_FEATURES = ['allowStyle', 'allowLinks', 'allowCode', 'allowQuote', 'allowImages', 'allowTables', 'allowLists', 'allowHeadlines'];
 const COMMENT_MAX_URL = 512;
 const COMMENT_MAX_LINK_TEXT = 120;
@@ -49,7 +49,7 @@ final class CommentRefused extends \Exception
     }
 }
 
-/** Escapes text and attribute values as RFC-5 normalizes them: `&`, `<`, `>` and `"`. */
+/** Escapes text and attribute values as Comment HTML normalizes them: `&`, `<`, `>` and `"`. */
 function commentEscape(string $s): string
 {
     return str_replace(['&', '<', '>', '"'], ['&amp;', '&lt;', '&gt;', '&quot;'], $s);
@@ -78,7 +78,7 @@ function textCommentHtml(string $text): string
     return implode('', array_map(fn($p) => '<p>' . str_replace("\n", '<br>', commentEscape(trim($p))) . '</p>', $paragraphs));
 }
 
-/** An absolute http(s) URL without whitespace, of at most 512 characters (RFC-5 "URLs"). */
+/** An absolute http(s) URL without whitespace, of at most 512 characters (Comment HTML "URLs"). */
 function isCommentUrl(string $url): bool
 {
     return strlen($url) <= COMMENT_MAX_URL && preg_match('/^https?:\/\/[^\/?#\s]+(?:[\/?#]\S*)?$/iu', $url) === 1;
@@ -235,7 +235,7 @@ function commentAutoLink(array $tokens): array
     return $out;
 }
 
-/** The visible text (RFC-5 "Length"): entities decoded, block elements and `br` separate words, whitespace collapsed. */
+/** The visible text (Comment HTML "Length"): entities decoded, block elements and `br` separate words, whitespace collapsed. */
 function commentVisibleText(array $tokens): string
 {
     $s = implode('', array_map(fn($t) => $t[0] === 'text' ? commentDecode($t[1]) : (in_array($t[1], COMMENT_INLINE, true) ? '' : ' '), $tokens));
@@ -280,7 +280,7 @@ function commentWithoutFallbacks(array $tokens): array
 }
 
 /**
- * Submitted HTML without the fallbacks, whose length counts (RFC-4: they are removed before the
+ * Submitted HTML without the fallbacks, whose length counts (Feed Submissions: they are removed before the
  * length is checked). As it is if it has none, or can't be tokenized, which the checks after report.
  */
 function commentCountedHtml(string $html): string
@@ -304,7 +304,8 @@ function commentCountedHtml(string $html): string
 }
 
 /**
- * Checks a comment (a post of feeds.php, or [markdown, html, text]) against RFC-5 and the policy's features and lengths.
+ * Checks a comment (a post of feeds.php, or [markdown, html, text]) against Comment HTML and the policy's features and
+ * lengths.
  * Returns ['html' => normalized HTML, 'markdown' => the Markdown it came from or null, 'length' => of the visible text],
  * or ['code', 'text'] of the first problem. The first form present counts: Markdown, HTML, text.
  */

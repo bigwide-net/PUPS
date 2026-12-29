@@ -1,7 +1,7 @@
 {
   "name": "pups-cloudflare",
   "version": "0.1.0",
-  "description": "Personal Upload Server (RFC-6) reference implementation for Cloudflare Workers",
+  "description": "Personal Upload Server reference implementation for Cloudflare Workers",
   "license": "MIT",
   "private": true,
   "type": "module",

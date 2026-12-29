@@ -7,7 +7,7 @@ import {
 const b64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0))
 const part = (token: string, i: number) => JSON.parse(new TextDecoder().decode(b64(token.split('.')[i]!)))
 
-describe('identity tokens (RFC-10)', () => {
+describe('identity tokens', () => {
   it('accept only one canonical https origin as audience', () => {
     for (const ok of ['https://polls.example.com', 'https://polls.example.com:8443', 'https://xn--bcher-kva.example'])
       expect(isAudience(ok), ok).toBe(true)

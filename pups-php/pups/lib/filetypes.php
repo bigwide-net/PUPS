@@ -3,7 +3,7 @@
 namespace Pups;
 
 /**
- * The fixed allowlist of RFC-6 "File types". The extension decides the type:
+ * The fixed allowlist of PUPS "File types". The extension decides the type:
  * extension => [type it is served with, accepted upload Content-Types, text (UTF-8, charset=utf-8)].
  */
 const FILE_TYPES = [

@@ -1,6 +1,6 @@
 package pups
 
-// Restricted feeds (RFC-18): a feed file whose `_access` names the domains that may read it. The restriction covers
+// Restricted feeds: a feed file whose `_access` names the domains that may read it. The restriction covers
 // the feed file, its archives and its comment feeds. Every doubt counts as restricted: an unknown level, or an
 // `_access` that isn't valid. The feed file decides, for all of them. Archives and comment feeds only say
 // `{"level": "restricted"}`, without the domains: that keeps them closed if the feed file is lost, e.g. because it was
@@ -15,11 +15,11 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// ACCESS_PROP is the link property that announces a restricted feed in host-meta.json (RFC-15).
+// ACCESS_PROP is the link property that announces a restricted feed in host-meta.json (Site Profiles).
 const ACCESS_PROP = "https://bigwide.net/ns/access"
 
 // MAX_DOMAINS: a list has at most this many domains: restricted feeds are for small groups, such as families or
-// friends (RFC-18).
+// friends (Restricted Feeds).
 const MAX_DOMAINS = 100
 
 var (
@@ -73,12 +73,12 @@ func readersOfText(text *string) (domains []string, restricted bool) {
 func checkAccess(body any, kept bool, storedText *string) {
 	v, has := asObj(body)["_access"]
 	if _, restricted := readersOfText(storedText); restricted && !(has && kept) {
-		fail(409, "access_missing", `This feed is restricted. Send its _access and _pups along, or open it with "level": "public" in _access first (RFC-18).`)
+		fail(409, "access_missing", `This feed is restricted. Send its _access and _pups along, or open it with "level": "public" in _access first (Restricted Feeds).`)
 	}
 	if !has {
 		return
 	}
-	bad := func(message string) { fail(400, "invalid_access", "_access: "+message+" (RFC-18)") }
+	bad := func(message string) { fail(400, "invalid_access", "_access: "+message+" (Restricted Feeds)") }
 	a := asObj(v)
 	if a == nil {
 		bad("must be an object")
@@ -190,7 +190,7 @@ func checkRemains(ctx *Ctx, path string, body any, kept bool, stored *string) {
 		return
 	}
 	if _, restricted := readersOfText(ctx.Files.Read(archivePath(path, 0))); restricted {
-		fail(409, "access_missing", "There are archives of a restricted feed at "+path+`. Send _access and _pups along, with "level": "public" to open them (RFC-18).`)
+		fail(409, "access_missing", "There are archives of a restricted feed at "+path+`. Send _access and _pups along, with "level": "public" to open them (Restricted Feeds).`)
 	}
 }
 
@@ -255,7 +255,7 @@ func refusesReader(ctx *Ctx, target, host string) bool {
 }
 
 // autoApproves: whether the comments of the members on target are published without review: in a restricted feed,
-// unless its `_access` says `"autoApprove": false` (RFC-18). refusesReader() decides who is a member.
+// unless its `_access` says `"autoApprove": false` (Restricted Feeds). refusesReader() decides who is a member.
 func autoApproves(ctx *Ctx, target string) bool {
 	path := ownerStoragePath(target, ctx.Config)
 	if path == nil {
@@ -271,12 +271,12 @@ func autoApproves(ctx *Ctx, target string) bool {
 }
 
 // authorizeReader: may the request read files of a restricted feed? Decided before anything tells whether the file
-// exists: with an identity token (RFC-10) of the owner or a listed domain, or an access token that may write the feed
+// exists: with an identity token of the owner or a listed domain, or an access token that may write the feed
 // file. Panics 401, 403 or 429.
 func authorizeReader(req *Request, feed *RestrictedFeed, ctx *Ctx) {
 	auth := req.HeaderValue("authorization")
 	if len(auth) < 6 || !strings.EqualFold(auth[:6], "Bearer") {
-		fail(401, "identity_required", "Only the members of this feed can read it. Subscribe with a reader that supports identity tokens (RFC-10).",
+		fail(401, "identity_required", "Only the members of this feed can read it. Subscribe with a reader that supports identity tokens.",
 			H{"WWW-Authenticate": `Bearer identity="required"`})
 	}
 	// Our own access tokens have no dots.
@@ -314,9 +314,9 @@ func setLinkAccess(link obj, restricted bool) bool {
 	return true
 }
 
-// announceAccess brings the access of a feed's links in host-meta.json up to date (RFC-18 "In host-meta.json"),
-// whoever added them, under the storage lock. The links don't protect the feed, so a host-meta.json that can't be
-// changed doesn't make the write of the feed fail.
+// announceAccess brings the access of a feed's links in host-meta.json up to date (Restricted Feeds "In
+// host-meta.json"), whoever added them, under the storage lock. The links don't protect the feed, so a host-meta.json
+// that can't be changed doesn't make the write of the feed fail.
 func announceAccess(ctx *Ctx, path string, restricted bool) {
 	if e := try[error](func() {
 		changeHostMeta(ctx, func(doc obj) bool {

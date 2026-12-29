@@ -227,8 +227,8 @@ describe('kept feeds', () => {
     expect(Object.keys(res.body.item)[0]).toBe('id')
   })
 
-  it("name the mention endpoint in _mentions while the receiver takes mentions (RFC-11), the server's, not in archives", async () => {
-    const MENTIONS = { about: 'https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md', url: `${ORIGIN}/pups/mention` }
+  it("name the mention endpoint in _mentions while the receiver takes mentions, the server's, not in archives", async () => {
+    const MENTIONS = { about: 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Mentions.md', url: `${ORIGIN}/pups/mention` }
     const t = server(undefined, { mentionEndpoint: MENTIONS.url })
     await t.put('/feed.json', feedBody({ _mentions: { url: 'https://elsewhere.example/mention' } }))
     await t.post({ id: 'p0', content_text: 'Post 0' })
@@ -245,7 +245,7 @@ describe('kept feeds', () => {
   })
 })
 
-describe('share counts (RFC-17)', () => {
+describe('share counts (Sharing and Linking)', () => {
   /** The main feed with a post `p1` in archive 0, and a share counter on it; the feed doesn't take comments. */
   async function shares() {
     const t = server()

@@ -1,5 +1,6 @@
 <?php
-// The built-in receiver: mentions (RFC-11) and comments (RFC-4) into the inbox (RFC-12), with Dismiss (RFC-9, RFC-8).
+// The built-in receiver: mentions and comments (Feed Submissions) into the inbox (PUPS Inbox), with Dismiss (Feed
+// Actions, Fallback HTML).
 
 namespace Pups\Test;
 
@@ -92,7 +93,7 @@ test('receiver: on by default; announced in host-meta.json once and in the confi
     eq(json_decode($u->ctx->files->read($file), true)['links'], [], 'not added again');
 });
 
-test('handles: found as RFC-11 describes, not in e-mail and fediverse addresses or paths', function () {
+test('handles: found as the Mentions RFC describes, not in e-mail and fediverse addresses or paths', function () {
     eq(handles('Great talk by @Tim.Example.com yesterday. Thanks, @alice.pups.test.'), ['tim.example.com', 'alice.pups.test']);
     eq(handles('(@a.example), "@b.example"! @c.example: @d.example;'), ['a.example', 'b.example', 'c.example', 'd.example']);
     eq(handles('tim@tim.example.com @tim@social.example @x.example/path @x-.example @nolabel @1.2 x@y.example.com .@z.example'), []);
@@ -101,7 +102,7 @@ test('handles: found as RFC-11 describes, not in e-mail and fediverse addresses 
     eq(handles("I did this thanks to @foo.com. And @bar.com!\nAlso @baz.com."), ['foo.com', 'bar.com', 'baz.com']);
     eq(handles('Thanks to @a.example/@b.example/@c.example! @d.example/@e.example/path x/@f.example @g.example/@nodot'), ['a.example', 'b.example', 'c.example']);
     eq(\Pups\visibleText('<p>Hi <a href="https://alice.pups.test/">@alice.pups.test</a></p><pre>@code.example</pre>', true), 'Hi @alice.pups.test');
-    // RFC-9's action fallbacks are no part of the post.
+    // Feed Actions' action fallbacks are no part of the post.
     eq(\Pups\visibleText('<blockquote class="sharing-card h-cite u-repost-of"><p>By @b.example</p></blockquote><p>Hi @alice.pups.test</p>', true), 'Hi @alice.pups.test');
     eq(\Pups\visibleText('<p>Vote!</p><p class="poll without-extension-actions"><a href="https://polls.example/p">Vote on the website</a></p>'), 'Vote!');
 });
@@ -257,7 +258,7 @@ test('replies: to the owner\'s items, also in archives, and to items republished
     ok(str_starts_with($r1['content_html'], '<p>Re</p><p class="without-extension-actions">'), 'the excerpt, then the inbox\'s fallback');
 });
 
-test('replies: to the owner\'s comments in RFC-7 comment feeds, whose feed file has the submissions', function () {
+test('replies: to the owner\'s comments in PUPS Feeds comment feeds, whose feed file has the submissions', function () {
     // As on rhinoreader.com: the owner commented on a post that is in an archive by now. The comment
     // feeds carry no _submissions; their _pups.inReplyTo leads to the archive, whose updates_url
     // leads to the feed file that has them.
@@ -318,7 +319,7 @@ test('comments: on the owner\'s posts, checked against the feed\'s rules, into t
     $s = $status($statusUrl);
     eq([$s['status'], isset($s['pubUrl'])], ['success', false], 'republish: no');
     eq(array_map(fn($u) => $status($u)['code'], $urls), ['c-18' => 'too-short', 'c-19' => 'socialspec-mismatch', 'c-20' => 'in-reply-to-mismatch', 'c-21' => 'title-not-allowed',
-        'c-22' => 'forbidden-element', 'c-23' => 'forbidden-element'], 'RFC-5: no script, and no links without allowLinks');
+        'c-22' => 'forbidden-element', 'c-23' => 'forbidden-element'], 'Comment HTML: no script, and no links without allowLinks');
     $items = inbox($t)['items'];
     eq(count($items), 1);
     $item = $items[0];
@@ -360,7 +361,8 @@ test('comments: only on posts of feeds that name the endpoint; edits and deletes
         processQueue($t->ctx);
         return $t->get(substr($res->header('location'), strlen(ORIGIN)))->json();
     };
-    // A 404, or any other error but 410, deletes nothing (RFC-4 "Edits and deletes"); the empty feed is in comment_feed_test.php.
+    // A 404, or any other error but 410, deletes nothing (Feed Submissions "Edits and deletes"); the empty feed is in
+    // comment_feed_test.php.
     foreach ([404, 403, 500] as $status) {
         $t->web['https://bob.example/comments.json']['status'] = $status;
         $s = $resend();
@@ -371,7 +373,7 @@ test('comments: only on posts of feeds that name the endpoint; edits and deletes
     eq($t->get('/pups/comments/status/s-AAAAAAAAAAAAAAAA')->status, 404);
 });
 
-test('comments: on archived posts as the feed file says, whatever the archive says (RFC-7)', function () {
+test('comments: on archived posts as the feed file says, whatever the archive says (PUPS Feeds)', function () {
     $t = receiver();
     $archive = ORIGIN . '/feed/feed.000000.json';
     ownerFeed($t, [], [], ['_archive' => ['archive_url' => $archive]]);
@@ -414,7 +416,7 @@ test('inbox limits: 100 items, 10 per source host; old mentions make room, waiti
     eq([$res->status, $res->json()['error']], [400, 'moderation-unavailable']);
 });
 
-test('dismiss: the RFC-9 action with the inbox key, and the fallback page that asks first', function () {
+test('dismiss: the feed action with the inbox key, and the fallback page that asks first', function () {
     $t = receiver();
     serve($t, 'https://bob.example/f.json', [['id' => 'a', 'title' => 'Hi', 'content_text' => 'Hello @alice.pups.test'], ['id' => 'b', 'content_text' => 'Again @alice.pups.test']]);
     webmention($t, MENTION, 'https://bob.example/f.json#a', ORIGIN . '/');

@@ -22,7 +22,7 @@ const bobComment = (extra: Record<string, unknown> = {}) => ({
 })
 
 describe('handles', () => {
-  it('are found as RFC-11 describes, not in e-mail and fediverse addresses or paths', () => {
+  it('are found as the Mentions RFC describes, not in e-mail and fediverse addresses or paths', () => {
     expect(handles('Great talk by @Tim.Example.com yesterday. Thanks, @alice.pups.test.')).toEqual(['tim.example.com', 'alice.pups.test'])
     expect(handles('(@a.example), "@b.example"! @c.example: @d.example;')).toEqual(['a.example', 'b.example', 'c.example', 'd.example'])
     expect(handles('tim@tim.example.com @tim@social.example @x.example/path @x-.example @nolabel @1.2 x@y.example.com .@z.example')).toEqual([])
@@ -33,7 +33,7 @@ describe('handles', () => {
       .toEqual(['a.example', 'b.example', 'c.example'])
     expect(handles('Grüße an @müller.example')).toEqual(['xn--mller-kva.example'])
     expect(visibleText('<p>Hi <a href="https://alice.pups.test/">@alice.pups.test</a></p><pre>@code.example</pre>', true)).toBe('Hi @alice.pups.test')
-    // RFC-9's action fallbacks are no part of the post.
+    // Feed Actions' action fallbacks are no part of the post.
     expect(visibleText('<blockquote class="sharing-card h-cite u-repost-of"><p>By @b.example</p></blockquote><p>Hi @alice.pups.test</p>', true)).toBe('Hi @alice.pups.test')
     expect(visibleText('<p>Vote!</p><p class="poll without-extension-actions"><a href="https://polls.example/p">Vote on the website</a></p>')).toBe('Vote!')
   })
@@ -199,7 +199,7 @@ describe('mentions', () => {
     expect(r1.content_html.startsWith('<p>Re</p><p class="without-extension-actions">')).toBe(true)
   })
 
-  it("arrive as replies to the owner's comments in RFC-7 comment feeds, whose feed file has the submissions", async () => {
+  it("arrive as replies to the owner's comments in PUPS Feeds comment feeds, whose feed file has the submissions", async () => {
     // As on rhinoreader.com: the owner commented on a post that is in an archive by now. The comment feeds carry no
     // _submissions; their _pups.inReplyTo leads to the archive, whose updates_url leads to the feed file that has them.
     const { r, files, web } = await testReceiver()
@@ -315,7 +315,8 @@ describe('comments', () => {
       const statusUrl = res.headers.get('location')!
       return (await commentStatusEndpoint(new Request(statusUrl), statusUrl.split('/').pop()!, r))!.json()
     }
-    // A 404, or any other error but 410, deletes nothing (RFC-4 "Edits and deletes"); the empty feed is in comments.test.ts.
+    // A 404, or any other error but 410, deletes nothing (Feed Submissions "Edits and deletes"); the empty feed is in
+    // comments.test.ts.
     for (const status of [404, 403, 500]) {
       web.get('https://bob.example/comments.json')!.status = status
       expect(await resend()).toMatchObject({ status: 'failure', code: 'fetch-failed' })
@@ -327,7 +328,7 @@ describe('comments', () => {
     expect((await commentStatusEndpoint(new Request(`${COMMENTS}/status/s-AAAAAAAAAAAAAAAA`), 's-AAAAAAAAAAAAAAAA', r))!.status).toBe(404)
   })
 
-  it('on archived posts follow the feed file, whatever the archive says (RFC-7)', async () => {
+  it('on archived posts follow the feed file, whatever the archive says (PUPS Feeds)', async () => {
     const { r, files, web } = await testReceiver()
     const archive = `${ORIGIN}/feed/feed.000000.json`
     ownerFeed(files, {}, [], { _archive: { archive_url: archive } })
@@ -372,7 +373,7 @@ describe('the inbox', () => {
     expect(await inboxSummary(r)).toMatchObject({ mentions: 50, comments: 50, queued: 0 })
   })
 
-  it('dismisses items with the RFC-9 action and the inbox key, and on the fallback page that asks first', async () => {
+  it('dismisses items with the feed action and the inbox key, and on the fallback page that asks first', async () => {
     const { r, files, web } = await testReceiver()
     web.set('https://bob.example/f.json', feedDoc([{ id: 'a', title: 'Hi', content_text: 'Hello @alice.pups.test' }, { id: 'b', content_text: 'Again @alice.pups.test' }]))
     await mentionEndpoint(webmention(MENTION, 'https://bob.example/f.json#a', `${ORIGIN}/`), r)

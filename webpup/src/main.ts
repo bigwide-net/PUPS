@@ -1,4 +1,4 @@
-// webpup: a single-page website for a domain with a Personal Upload Server (RFC-6). index.html loads
+// webpup: a single-page website for a domain with a Personal Upload Server. index.html loads
 // this script, which reads the site's files (data.ts) and renders the page for the URL (router.ts,
 // view.ts). See README.md.
 import { initFollow } from '@lib/follow/src/follow';

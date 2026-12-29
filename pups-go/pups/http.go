@@ -14,7 +14,7 @@ import (
 // *RuntimeError (a failure of the server, 500) or an *ArgError (invalid configuration or arguments); handle()
 // recovers them. try() catches one kind, like PHP's catch.
 
-// HttpError becomes a JSON response {"error", "message"} (RFC-6 "Errors").
+// HttpError becomes a JSON response {"error", "message"} (PUPS "Errors").
 type HttpError struct {
 	Status  int
 	Code    string
@@ -472,7 +472,7 @@ func errorResponse(e *HttpError) *Response {
 
 const EXPOSE_HEADERS = "ETag, Location, WWW-Authenticate, Retry-After"
 
-// corsHeaders are for everything but the owner pages (RFC-6 "CORS"). Safe as a wildcard: auth uses bearer tokens,
+// corsHeaders are for everything but the owner pages (PUPS "CORS"). Safe as a wildcard: auth uses bearer tokens,
 // never cookies.
 func corsHeaders() H {
 	return H{"Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": EXPOSE_HEADERS}

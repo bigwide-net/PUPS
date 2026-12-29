@@ -1,7 +1,7 @@
 package pups
 
-// Kept feeds (RFC-7): the server keeps the archives (RFC-13) of feed files with the _pups marker. A port of pups-php's
-// tests/feed_test.php.
+// Kept feeds (PUPS Feeds): the server keeps the archives (JSON Feed Archives) of feed files with the _pups marker. A
+// port of pups-php's tests/feed_test.php.
 
 import (
 	"fmt"
@@ -280,9 +280,9 @@ func TestFeedPostUrls(t *testing.T) {
 	eq(t, asObj(feedStored(a, "/feed/photos.json")["_archive"])["archive_template"], ORIGIN+"/feed/photos/feed.{number}.json")
 }
 
-// kept feeds: name the mention endpoint in _mentions while mentions are on (RFC-11), the server's, not in archives
+// kept feeds: name the mention endpoint in _mentions while mentions are on (Mentions), the server's, not in archives
 func TestFeedMentions(t *testing.T) {
-	mentions := obj{"about": "https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md", "url": ORIGIN + "/pups/mention"}
+	mentions := obj{"about": "https://github.com/bigwide-net/RFCs/blob/main/Interactions/Mentions.md", "url": ORIGIN + "/pups/mention"}
 	a, tok := feedApp(t, map[string]any{"mentions": true})
 	feedCreate(a, tok, "/feed.json", obj{"_mentions": obj{"url": "https://elsewhere.example/mention"}})
 	feedPost(a, tok, obj{"id": "a", "content_text": "A"})

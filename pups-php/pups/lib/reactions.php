@@ -3,7 +3,7 @@
 namespace Pups;
 
 /**
- * Reactions (RFC-16): the emoji a feed takes (`_submissions.policies.reactions`), what a submission to such a feed is
+ * Reactions: the emoji a feed takes (`_submissions.policies.reactions`), what a submission to such a feed is
  * (a reaction, the removal of one, or a comment), and which account gave which reaction, with the counts that the
  * items carry in `_reactions`. Reactions are counted only in the owner's kept feeds, whose items this server writes.
  *
@@ -14,9 +14,9 @@ namespace Pups;
  * The feeds publish only the counts. pups-inbox's reactions.ts and pups-feeds' reactions.ts are the TypeScript port.
  */
 
-const REACTIONS_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-16-Reactions.md';
+const REACTIONS_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md#reactions';
 const REACTIONS_DIR = '/pups/private/reactions';
-/** RFC-16 "Few": readers show at most this many, and this server takes no more. */
+/** Reactions "Few": readers show at most this many, and this server takes no more. */
 const MAX_REACTIONS = 20;
 
 /** The user-perceived characters of a text (Unicode UAX #29 grapheme clusters). */
@@ -26,7 +26,7 @@ function graphemes(string $s): array
     return $m[0];
 }
 
-/** A reaction as compared (RFC-16 "Comparing emoji"): without variation selectors and skin tone modifiers. */
+/** A reaction as compared (Reactions "Comparing emoji"): without variation selectors and skin tone modifiers. */
 function reactionKey(string $s): string
 {
     return preg_replace('/[\x{FE0E}\x{FE0F}\x{1F3FB}-\x{1F3FF}]/u', '', $s);
@@ -63,9 +63,9 @@ function matchReaction(string $text, array $list): ?string
 }
 
 /**
- * What a submission to a feed with reactions is (RFC-16 "What makes a submission a reaction"), by the grapheme clusters
- * of its visible text (RFC-5): none, a removal (also a comment that is only an image); one, a reaction; more, a
- * comment. A submission that isn't valid Comment HTML at all is a comment, whose check then says why.
+ * What a submission to a feed with reactions is (Reactions "What makes a submission a reaction"), by the grapheme
+ * clusters of its visible text (Comment HTML): none, a removal (also a comment that is only an image); one, a reaction;
+ * more, a comment. A submission that isn't valid Comment HTML at all is a comment, whose check then says why.
  * @return array ['kind' => 'removal' | 'reaction' | 'comment', 'text' => the reaction]
  */
 function submissionKind(array $post): array
@@ -123,8 +123,8 @@ function writeReactions(Ctx $ctx, string $path, array $record): void
 }
 
 /**
- * The counts of an item's reactions for `_reactions` (RFC-16 "The counts"): the emoji of `order`, the policy's, in its
- * order, then those that the policy no longer lists, in the order they first appear. Null if there are none.
+ * The counts of an item's reactions for `_reactions` (Reactions "Reaction counts"): the emoji of `order`, the policy's,
+ * in its order, then those that the policy no longer lists, in the order they first appear. Null if there are none.
  */
 function countReactions(array $entries, array $order): ?\stdClass
 {
@@ -153,9 +153,10 @@ function setReactions(\stdClass $item, ?\stdClass $counts): void
 }
 
 /**
- * Changes the reactions to `target`, a post of a kept feed or a published comment (RFC-16 "One reaction per account"),
- * and its counts, under the storage lock. `change` gets the item's reactions by account, by reference, and returns
- * whether it changed them; nothing is written if it didn't. Returns that, or null if `target` doesn't exist (anymore).
+ * Changes the reactions to `target`, a post of a kept feed or a published comment (Reactions "One reaction per
+ * account"), and its counts, under the storage lock. `change` gets the item's reactions by account, by reference, and
+ * returns whether it changed them; nothing is written if it didn't. Returns that, or null if `target` doesn't exist
+ * (anymore).
  */
 function changeReactions(Ctx $ctx, string $target, array $order, callable $change): ?bool
 {
@@ -213,7 +214,7 @@ function react(Ctx $ctx, string $target, string $account, ?string $reaction, str
 
 /**
  * Removes the reaction to `target` that came from the submission `source`, if it is still the current reaction of
- * its account (RFC-16: deleting the item removes it). Returns whether there was one.
+ * its account (the Reactions RFC: deleting the item removes it). Returns whether there was one.
  */
 function unreact(Ctx $ctx, string $target, string $source, array $order): bool
 {

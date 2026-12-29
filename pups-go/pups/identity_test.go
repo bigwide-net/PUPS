@@ -1,6 +1,6 @@
 package pups
 
-// Identity tokens (RFC-10): the scope, the token exchange, the JWK Set and the log on the apps page. Ported from
+// Identity tokens: the scope, the token exchange, the JWK Set and the log on the apps page. Ported from
 // pups-php's tests/identity_test.php.
 
 import (

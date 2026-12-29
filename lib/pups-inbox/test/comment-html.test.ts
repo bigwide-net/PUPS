@@ -6,7 +6,7 @@ import { setupComments } from './comments-setup'
 import { COMMENTS, feedDoc, inbox, ORIGIN, webmention } from './helpers'
 import markdownCases from './markdown-cases.json'
 
-describe('comment html (RFC-5)', () => {
+describe('comment html', () => {
   it('markdown-it renders the Markdown cases as recorded', () => {
     for (const [md, html] of markdownCases as [string, string][]) expect(markdownHtml(md), JSON.stringify(md)).toBe(html)
   })

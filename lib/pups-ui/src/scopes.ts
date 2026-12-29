@@ -3,7 +3,7 @@ import { visible } from './sanitize'
 import { t } from './texts'
 
 /**
- * Is a normalized path (or scope prefix) private (RFC-6 "Private areas")? Paths in /pups/private/
+ * Is a normalized path (or scope prefix) private (PUPS "Private areas")? Paths in /pups/private/
  * and in an app's /appdata/<client-host>/private/. Case-insensitive: on a case-insensitive disk,
  * /APPDATA/x/PRIVATE/a.json is the same file.
  */
@@ -22,7 +22,7 @@ export interface WellKnownView {
 export type PathScopeView = { kind: 'write' | 'read'; prefix: string; wellKnown?: WellKnownView }
 /**
  * A parsed scope. Without `wellKnown`, a path scope is the app's own directory. `identity-tokens` lets the app act as the
- * owner on other sites (RFC-10).
+ * owner on other sites (Identity Tokens).
  */
 export type ScopeView = { kind: 'identify' } | { kind: 'identity-tokens' } | PathScopeView
 
@@ -30,7 +30,7 @@ const FEED_PATHS = ['/feed.json', '/feed/', '/.well-known/following.opml']
 /** The groups with path scopes, in the order of the consent screen. */
 const PATH_GROUPS = ['appdata', 'feeds', 'profile', 'private'] as const
 
-/** The consent screen's group of a scope (RFC-6 "Consent", RFC-10 "Scope and consent"). */
+/** The consent screen's group of a scope (PUPS "Consent", Identity Tokens "Scope and consent"). */
 export const scopeGroup = (sc: ScopeView) => sc.kind == 'identify' ? 'identity' : sc.kind == 'identity-tokens' ? 'actAs' : !sc.wellKnown ? 'appdata'
   : isPrivate(sc.wellKnown.path) ? 'private' : FEED_PATHS.includes(sc.wellKnown.path) ? 'feeds' : 'profile'
 

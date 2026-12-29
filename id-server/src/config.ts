@@ -48,7 +48,7 @@ export interface Config {
   checksPerUser: number
   checksPerDayTotal: number
   renameIntervalMs: number
-  /** The `client_id` of the ids' identity tokens (RFC-10): the app that acts for the users, Downread. */
+  /** The `client_id` of the ids' identity tokens: the app that acts for the users, Downread. */
   identityClientId: string
   /** Identity tokens per id and minute (0: unlimited). */
   identityTokensPerMinute: number

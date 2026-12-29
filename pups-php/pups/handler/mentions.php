@@ -3,19 +3,19 @@
 namespace Pups;
 
 /**
- * The built-in receiver: mentions of the owner (RFC-11) at /pups/mention, linked from
- * host-meta.json, and comments on the owner's posts (RFC-4) at /pups/comments, named in
- * the feeds' `_submissions` by the client. Both go into the inbox (RFC-12). Comments on a
+ * The built-in receiver: mentions of the owner (Mentions) at /pups/mention, linked from
+ * host-meta.json, and comments on the owner's posts (Feed Submissions) at /pups/comments, named in
+ * the feeds' `_submissions` by the client. Both go into the inbox (PUPS Inbox). Comments on a
  * feed with `republish: "full"` or `"summary"` wait there for the owner's approval, and are then
  * published in the post's comment feed (comments.php), in full or as an abstract; with
  * `republish: "no"` (or a value this server doesn't know), the owner only reads them.
  *
- * Kept feeds may also take reactions (RFC-16, reactions.php), submitted like comments: a submission of one
+ * Kept feeds may also take reactions (Reactions, reactions.php), submitted like comments: a submission of one
  * emoji that the feed lists sets its author's reaction, an empty one removes it. Reactions never go into
  * the inbox; this server counts them in the items' `_reactions`.
  *
- * Mentions whose source links to a post of the owner with `data-feed-href` are shares, quotes or links (RFC-17,
- * shares.php): they go into the inbox, and this server counts them in the post's `_shares`.
+ * Mentions whose source links to a post of the owner with `data-feed-href` are shares, quotes or links (Sharing and
+ * Linking, shares.php): they go into the inbox, and this server counts them in the post's `_shares`.
  *
  * The endpoints do the cheap checks and queue the rest in data/mentions/queue/. The queue
  * is worked through after the response has been sent (see processQueue()), because every
@@ -29,15 +29,15 @@ const MAX_QUEUE = 100;
 const MAX_QUEUE_PER_HOST = 5;
 /** A job that fails this often (e.g. because it crashed the worker) is dropped. */
 const MAX_ATTEMPTS = 3;
-/** Comment status pages are kept this long (RFC-4: at least an hour); those of comments waiting for approval longer. */
+/** Comment status pages are kept this long (Feed Submissions: at least an hour); those of comments waiting for approval longer. */
 const STATUS_KEEP_MS = 24 * 3600_000;
 const PENDING_KEEP_MS = 30 * 24 * 3600_000;
-/** A comment keeps its own date if it is at most this far from the time of submission (RFC-4). */
+/** A comment keeps its own date if it is at most this far from the time of submission (Feed Submissions). */
 const DATE_SLACK_MS = 30 * 60_000;
-/** The policy defaults of RFC-4 "Policies". */
+/** The policy defaults of Feed Submissions "Policies". */
 const POLICY_DEFAULTS = ['title' => 'none', 'minLength' => 2, 'maxLength' => 2000, 'requireSocialSpec' => false, 'allowEdit' => false, 'allowDelete' => false,
     'commentLimit' => COMMENT_POLICY_LIMIT, 'maxDepth' => MAX_DEPTH_DEFAULT,
-    // The features of RFC-5: a missing one is off.
+    // The features of Comment HTML: a missing one is off.
     'allowStyle' => false, 'allowLinks' => false, 'allowCode' => false, 'allowQuote' => false, 'allowImages' => false, 'allowTables' => false,
     'allowLists' => false, 'allowHeadlines' => false, 'urlAutoLinking' => false];
 const MAX_TITLE_CHARS = 300;
@@ -83,7 +83,7 @@ function isRefId(mixed $id): bool
     return is_string($id) && preg_match('/^[a-z]-[A-Za-z0-9_-]{16}$/D', $id) === 1;
 }
 
-/** The `source` and `target` of a webmention, form-encoded or JSON, and its `source_key` (RFC-19) as it was sent, or null. Throws 400. */
+/** The `source` and `target` of a webmention, form-encoded or JSON, and its `source_key` (Encrypted Submissions) as it was sent, or null. Throws 400. */
 function webmentionParams(Request $req): array
 {
     if ($req->method !== 'POST')
@@ -106,7 +106,7 @@ function webmentionParams(Request $req): array
 
 // --- Endpoints -----------------------------------------------------------------------------
 
-/** POST /pups/mention (RFC-11 "Receiving"): checks the request, queues it and answers 202. */
+/** POST /pups/mention (Mentions "Receiving"): checks the request, queues it and answers 202. */
 function mentionEndpoint(Request $req, Ctx $ctx): ?Response
 {
     $c = $ctx->config;
@@ -120,7 +120,7 @@ function mentionEndpoint(Request $req, Ctx $ctx): ?Response
 }
 
 /**
- * POST /pups/comments (RFC-4 "Submitting"): comments on posts of the owner's feeds whose
+ * POST /pups/comments (Feed Submissions "Submitting"): comments on posts of the owner's feeds whose
  * `_submissions.url` is this endpoint, and replies to the comments published in their comment feeds.
  * Answers 201 with a status page.
  */
@@ -131,7 +131,7 @@ function commentEndpoint(Request $req, Ctx $ctx): ?Response
         return null;
     [$source, $target, $key] = webmentionParams($req);
     if ($key !== null && !isSourceKey($key))
-        throw new HttpError(400, 'invalid_request', 'source_key must be 32 bytes in base64url without padding, 43 characters (RFC-19)');
+        throw new HttpError(400, 'invalid_request', 'source_key must be 32 bytes in base64url without padding, 43 characters (Encrypted Submissions)');
     if ($key !== null && !decryptsFeeds($c))
         throw new HttpError(400, 'encryption-unsupported', 'This server can\'t decrypt comments');
     $post = commentTarget($ctx, $target);
@@ -146,8 +146,10 @@ function commentEndpoint(Request $req, Ctx $ctx): ?Response
     }
     if ($existing && !sameRef($existing['_inbox']['target'] ?? null, $target))
         throw new HttpError(400, 'in-reply-to-mismatch', 'This source was submitted to another post');
-    // A published comment may always be sent again, to change notifyReplies (RFC-4 "Edits and deletes"); processComment() decides.
-    // So may a reaction, which can always be changed (RFC-16): in a feed with reactions, only processComment() can tell.
+    // A published comment may always be sent again, to change notifyReplies (Feed Submissions "Edits and deletes");
+    // processComment() decides.
+    // So may a reaction, which can always be changed (Reactions): in a feed with reactions, only processComment() can
+    // tell.
     if ($existing && !$post['reactions'] && !$post['policy']['allowEdit'] && !$post['policy']['allowDelete'] && !isPublished($ctx, $target, $id))
         throw new HttpError(400, 'edit-not-allowed', 'This comment was submitted already, and the feed allows neither edits nor deletes');
     try {
@@ -166,11 +168,12 @@ function commentEndpoint(Request $req, Ctx $ctx): ?Response
 /**
  * What a comment answers, if it may be commented on or reacted to here: a post, or a comment published in
  * a comment feed of a kept feed (a reply). Returns, of the post's feed:
- * - 'policy': the comments policy, or null if it takes none; with reactions, with a `minLength` of at least 2 (RFC-16);
+ * - 'policy': the comments policy, or null if it takes none; with reactions, with a `minLength` of at least 2
+ *   (Reactions);
  * - 'republish';
  * - 'reactions': the reactions it takes, in its order, if this server counts them (in a kept feed), else [];
  * - 'depth': the depth a comment would have, 1 on a post.
- * Throws 400 otherwise (RFC-4: the cheap checks are synchronous).
+ * Throws 400 otherwise (Feed Submissions: the cheap checks are synchronous).
  */
 function commentTarget(Ctx $ctx, string $target): array
 {
@@ -197,7 +200,8 @@ function commentTarget(Ctx $ctx, string $target): array
     if (($s['url'] ?? null) !== commentUrl($ctx->config))
         throw new HttpError(400, 'invalid_request', 'This feed doesn\'t accept comments at this endpoint');
     $policy = is_array($s['policies'] ?? null) && is_array($s['policies']['comments'] ?? null) ? policy($s['policies']['comments']) : null;
-    // Reactions are counted only where this server writes the items: in a kept feed (RFC-16 "Notes for servers").
+    // Reactions are counted only where this server writes the items: in a kept feed (Reactions "Reactions on the
+    // server").
     $reactions = $exists ? reactionList(is_array($s['policies'] ?? null) ? $s['policies']['reactions'] ?? null : null) : [];
     if ($reactions && commentThread($ctx, $target) === null)
         $reactions = [];
@@ -207,7 +211,8 @@ function commentTarget(Ctx $ctx, string $target): array
         throw new HttpError(400, 'target-gone', 'The post doesn\'t exist');
     if (!$open)
         throw new HttpError(400, 'comments-disabled', 'The post is closed for comments');
-    // With reactions, which have no depth, processComment() checks it once it knows that the submission is a comment (RFC-16 "Synchronous checks").
+    // With reactions, which have no depth, processComment() checks it once it knows that the submission is a comment
+    // (Reactions "Synchronous checks").
     if ($policy !== null && !$reactions && $depth > $policy['maxDepth'])
         throw new HttpError(400, 'max-depth', "Replies are nested at most {$policy['maxDepth']} levels deep here");
     if ($policy !== null && $reactions)
@@ -216,8 +221,8 @@ function commentTarget(Ctx $ctx, string $target): array
 }
 
 /**
- * The `_submissions` that apply to a feed of the owner. For an RFC-13 archive, those of its feed
- * file at `_archive.updates_url`: archives don't carry their own (RFC-7 "Receiving comments", RFC-13).
+ * The `_submissions` that apply to a feed of the owner. For a JSON Feed archive, those of its feed
+ * file at `_archive.updates_url`: archives don't carry their own (PUPS Feeds "Receiving comments", JSON Feed Archives).
  */
 function submissionsOf(Ctx $ctx, array $feed): ?array
 {
@@ -233,7 +238,7 @@ function submissionsOf(Ctx $ctx, array $feed): ?array
     }
 }
 
-/** A comments policy with the defaults of RFC-4, and values of the wrong type ignored. */
+/** A comments policy with the defaults of Feed Submissions, and values of the wrong type ignored. */
 function policy(array $p): array
 {
     $out = POLICY_DEFAULTS;
@@ -247,7 +252,7 @@ function policy(array $p): array
     return $out;
 }
 
-/** GET /pups/comments/status/<id> (RFC-4 "Response and status"). */
+/** GET /pups/comments/status/<id> (Feed Submissions "Response and status"). */
 function commentStatusEndpoint(Request $req, string $id, Ctx $ctx): ?Response
 {
     if (!$ctx->config->comments || !preg_match('/^s-[A-Za-z0-9_-]{16}$/D', $id))
@@ -265,7 +270,7 @@ function statusFile(Ctx $ctx, string $id): string
     return mentionsDir($ctx->config) . "/status/$id.json";
 }
 
-/** Writes a status page, kept for `keep` milliseconds; by default as long as RFC-4 asks, and longer while it is pending. */
+/** Writes a status page, kept for `keep` milliseconds; by default as long as Feed Submissions asks, and longer while it is pending. */
 function writeStatus(Ctx $ctx, string $id, array $status, ?int $keep = null): void
 {
     @mkdir(dirname(statusFile($ctx, $id)), 0755, true);
@@ -287,7 +292,7 @@ function readStatus(Ctx $ctx, string $id): ?array
 /**
  * Queues a job. The file name starts with a hash of the source host, so that the limit per
  * host is a glob; the same source and target replace a waiting job instead of adding one, unless
- * their key differs: anybody can send a webmention with a wrong one (RFC-19).
+ * their key differs: anybody can send a webmention with a wrong one (Encrypted Submissions).
  */
 function enqueue(Ctx $ctx, array $job): void
 {
@@ -405,13 +410,14 @@ function finishResponse(): string
     return 'flush';
 }
 
-// --- Mentions (RFC-11 "Verifying") -------------------------------------------------------------
+// --- Mentions (Mentions "Verifying") -------------------------------------------------------------
 
 /**
- * Verifies a mention (RFC-11) and puts it into the inbox, or removes it from there if it no longer verifies. A target
- * with `#id` is a share, quote or link if the source links to it with `data-feed-href` (RFC-17 "Receiving"), counted in
- * the post's `_shares`, and else a reply. Shares, quotes and links have the inbox id of a reply, so that a source that
- * changes from one to the other replaces its item; one that no longer verifies as a share is no longer counted.
+ * Verifies a mention and puts it into the inbox, or removes it from there if it no longer verifies. A target
+ * with `#id` is a share, quote or link if the source links to it with `data-feed-href` (Sharing and Linking
+ * "Receiving"), counted in the post's `_shares`, and else a reply. Shares, quotes and links have the inbox id of a
+ * reply, so that a source that changes from one to the other replaces its item; one that no longer verifies as a share
+ * is no longer counted.
  */
 function processMention(Ctx $ctx, array $job): void
 {
@@ -420,7 +426,7 @@ function processMention(Ctx $ctx, array $job): void
     $reply = str_contains($target, '#');
     $id = ($reply ? 'r-' : 'm-') . refId($source, $target);
     $log = fn(string $result, array $extra = []) => Log::event("mention.$result", ['source' => $source, 'target' => $target] + $extra);
-    // A share that no longer verifies is no longer counted (RFC-17 "Share counts").
+    // A share that no longer verifies is no longer counted (Sharing and Linking "Share counts").
     $uncount = function () use ($ctx, $reply, $source, $target) {
         if ($reply && changeShares($ctx, $target, $source, false) === true)
             Log::event('share.removed', ['source' => $source, 'target' => $target]);
@@ -428,7 +434,7 @@ function processMention(Ctx $ctx, array $job): void
     try {
         $found = findItem($ctx, $source);
     } catch (FetchError $e) {
-        // A deleted post withdraws its mention; any other error changes nothing (RFC-11 "Delivering").
+        // A deleted post withdraws its mention; any other error changes nothing (Mentions "Delivering").
         if ($e->gone)
             $uncount();
         if ($e->gone && removeInboxItem($ctx, $id))
@@ -451,7 +457,8 @@ function processMention(Ctx $ctx, array $job): void
         $log('ignored', ['reason' => 'the owner\'s own post']);
         return;
     }
-    // A link to the target with data-feed-href makes a share, quote or link (RFC-17 "Receiving"); only without one is it a reply.
+    // A link to the target with data-feed-href makes a share, quote or link (Sharing and Linking "Receiving"); only
+    // without one is it a reply.
     $kind = $reply ? shareKind($post['feedLinks'], $target) : null;
     if ($kind === null)
         $uncount();
@@ -465,7 +472,7 @@ function processMention(Ctx $ctx, array $job): void
         removeInboxItem($ctx, $id) ? $log('removed', ['reason' => 'no longer mentions the owner']) : $log('invalid', ['reason' => 'doesn\'t mention the owner']);
         return;
     }
-    // A share is counted, unless the post takes no more (RFC-17 "Share counts").
+    // A share is counted, unless the post takes no more (Sharing and Linking "Share counts").
     if ($kind !== null && changeShares($ctx, $target, $source, true) === 'capped') {
         Log::event('share.capped', ['source' => $source, 'target' => $target]);
         return;
@@ -481,8 +488,8 @@ function processMention(Ctx $ctx, array $job): void
 }
 
 /**
- * Does a post answer the target, and is the target the owner's item (RFC-11 "Verifying a
- * reply")? With `linked`, the post links to the target (RFC-17), and only the target is checked.
+ * Does a post answer the target, and is the target the owner's item (Mentions "Verifying a
+ * reply")? With `linked`, the post links to the target (Sharing and Linking), and only the target is checked.
  * Null if that can't be decided now.
  */
 function replyTargetsOwner(Ctx $ctx, array $post, array $feed, string $target, bool $linked = false): ?bool
@@ -518,8 +525,8 @@ function replyTargetsOwner(Ctx $ctx, array $post, array $feed, string $target, b
 const MAX_FEED_HOPS = 13;
 
 /**
- * The RFC-4 `_submissions` that apply to a feed on another host (RFC-7 "Receiving comments"): its
- * own; for an RFC-13 archive, those of its feed file (`_archive.updates_url`); for an RFC-7 comment
+ * The Feed Submissions `_submissions` that apply to a feed on another host (PUPS Feeds "Receiving comments"): its
+ * own; for a JSON Feed archive, those of its feed file (`_archive.updates_url`); for a PUPS Feeds comment
  * feed, which carries none, those of the feed it belongs to, found by following `_pups.inReplyTo`
  * (a post in the feed file or an archive, or a comment in the comment feed one level up). Only
  * on the same host. Null if there are none.
@@ -542,7 +549,7 @@ function republishedFeedSubmissions(Ctx $ctx, array $feed): ?array
 }
 
 /**
- * The author's name and account for the inbox (RFC-11 "Delivering", RFC-4 "Authorship"). An
+ * The author's name and account for the inbox (Mentions "Delivering", Feed Submissions "Authorship"). An
  * account on the source's own host is the author's; one on another host only if the source
  * is a feed that republishes submissions, which checked it. The feed's account is the
  * author's only in a feed without submissions.
@@ -555,7 +562,7 @@ function attribution(array $post, array $feed, string $sourceUrl): array
     return [$post['author'] ?? urlHost($sourceUrl), $trusted ? '@' . $host : null];
 }
 
-// --- Comments (RFC-4) ------------------------------------------------------------------------
+// --- Comments (Feed Submissions) ------------------------------------------------------------------------
 
 /**
  * Removes a published comment and the replies to it from the comment feeds (unpublishComment())
@@ -623,13 +630,14 @@ function processComment(Ctx $ctx, array $job)
         $found = findItem($ctx, $source, $key);
         $gone = !$found['item'] && $found['complete'];
     } catch (FetchError $e) {
-        // Only a 410 deletes; a 404 or any other error changes nothing (RFC-4 "Edits and deletes").
+        // Only a 410 deletes; a 404 or any other error changes nothing (Feed Submissions "Edits and deletes").
         if ($e->status !== 410)
             return $fail($e->failure ?? 'fetch-failed', $e->getMessage());
         $gone = true;
     }
     if ($gone) {
-        // A deleted reaction is removed, if it is still its account's current one (RFC-16 "One reaction per account").
+        // A deleted reaction is removed, if it is still its account's current one (Reactions "One reaction per
+        // account").
         if ($reactions && unreact($ctx, $target['ref'], $source, $reactions)) {
             writeStatus($ctx, $id, ['status' => 'deleted']);
             Log::event('reaction.deleted', ['source' => $source, 'target' => $target['ref']]);
@@ -654,7 +662,8 @@ function processComment(Ctx $ctx, array $job)
         return $fail('in-reply-to-missing', 'The comment has no inReplyTo.');
     if (!sameRef($post['inReplyTo'], $target['ref']))
         return $fail('in-reply-to-mismatch', 'The comment\'s inReplyTo is not the post it was submitted to.');
-    // Only those who may read a restricted feed may answer in it (RFC-18); checked after the source, so that an answer never tells who is a member.
+    // Only those who may read a restricted feed may answer in it (Restricted Feeds); checked after the source, so that
+    // an answer never tells who is a member.
     $own = isOwnerUrl($ctx, $source) && isOwnerUrl($ctx, $found['feed']['url']);
     if (!$own && refusesReader($ctx, $target['ref'], urlHost($found['feed']['url'])))
         return $fail('restricted', 'Only the members of this feed can comment here.');
@@ -690,10 +699,11 @@ function processComment(Ctx $ctx, array $job)
         return $fail('title-not-allowed', 'Comments here have no title.');
     if ($title !== null && mb_strlen($title) > MAX_TITLE_CHARS)
         return $fail('title-too-long', 'The title is longer than ' . MAX_TITLE_CHARS . ' characters.');
-    // The content as RFC-5 allows it with the policy's features, normalized; it is what the inbox shows and what is published.
+    // The content as Comment HTML allows it with the policy's features, normalized; it is what the inbox shows and what
+    // is published.
     $content = commentContent($post, $policy);
     if (isset($content['code']))
-        // The status page is public: it says nothing about what is in an encrypted comment (RFC-19).
+        // The status page is public: it says nothing about what is in an encrypted comment (Encrypted Submissions).
         return $fail($content['code'], $key === null || in_array($content['code'], ['empty-content', 'too-short', 'too-long'], true) ? $content['text']
             : 'The formatting of the comment isn\'t allowed here.');
 
@@ -736,7 +746,8 @@ function processComment(Ctx $ctx, array $job)
         Log::event("comment.$why", ['source' => $source, 'target' => $target['ref'], 'published' => true, 'url' => $url] + $extra);
         return $url;
     };
-    // A change of notifyReplies alone needs neither approval nor allowEdit (RFC-4 "Edits and deletes"), and changes no mentions.
+    // A change of notifyReplies alone needs neither approval nor allowEdit (Feed Submissions "Edits and deletes"), and
+    // changes no mentions.
     if ($published && isSameComment($item, $published, true)) {
         $publishNow('notify-replies');
         return;
@@ -784,7 +795,7 @@ function processComment(Ctx $ctx, array $job)
 }
 
 /**
- * A reaction (RFC-16): `text`, one emoji, sets the reaction of the submission's account to the target, without it the
+ * A reaction: `text`, one emoji, sets the reaction of the submission's account to the target, without it the
  * submission removes it. It always needs a socialspec account on the host of the author feed, which is its author,
  * and is never published or put into the inbox; this server counts it. A comment from the same item that waits for
  * approval (`waiting`) is replaced by it.

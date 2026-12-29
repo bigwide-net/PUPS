@@ -3,21 +3,22 @@
 namespace Pups;
 
 /**
- * Shares, quotes and links (RFC-17): the links to feed items in a post's HTML (`data-feed-href`), with the kind of the
- * card they are in, and the count of the verified sharing posts of each post of the owner's kept feeds, which the
- * items carry in `_shares`. The mention endpoint (handler/mentions.php) verifies them.
+ * Shares, quotes and links (Sharing and Linking): the links to feed items in a post's HTML (`data-feed-href`), with the
+ * kind of the card they are in, and the count of the verified sharing posts of each post of the owner's kept feeds,
+ * which the items carry in `_shares`. The mention endpoint (handler/mentions.php) verifies them.
  *
  * Every post that was shared has one record, a JSON file in the owner's private area, like the reactions':
  * `/pups/private/shares/<feed path without .json>/<index>.json`, e.g. /pups/private/shares/feed/47.json. It holds the
  * sources that link to the post (`sources`), and `capped: true` once SHARE_LIMIT of them were counted: from then on the
- * post takes no more shares, and its count stays "100+" (RFC-4 "Capped counts"). The feeds publish only the counts.
+ * post takes no more shares, and its count stays "100+" (Feed Submissions "Capped counts"). The feeds publish only the
+ * counts.
  * pups-inbox's and pups-feeds' shares.ts are the TypeScript port.
  */
 
 const SHARES_DIR = '/pups/private/shares';
 /** Shares are counted up to this many; then the count is "100+", and the post takes no more. */
 const SHARE_LIMIT = 100;
-/** The elements that can be cards: `blockquote`, and `div` and `aside`, which readers accept too (RFC-17 "The patterns"). */
+/** The elements that can be cards: `blockquote`, and `div` and `aside`, which readers accept too (Sharing and Linking "The patterns"). */
 const CARD_ELEMENTS = ['blockquote', 'div', 'aside'];
 
 /** The value of the attribute `name` in the attributes of a tag, decoded; null if it has none. */
@@ -28,7 +29,7 @@ function tagAttribute(string $attrs, string $name): ?string
     return html_entity_decode($m[1] . ($m[2] ?? '') . ($m[3] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 }
 
-/** The kind of a card element by its classes (RFC-17 "The marker class"); null if it is no card. */
+/** The kind of a card element by its classes (Sharing and Linking "The marker class"); null if it is no card. */
 function cardKind(string $class): ?string
 {
     $c = preg_split('/\s+/', $class, -1, PREG_SPLIT_NO_EMPTY);
@@ -38,10 +39,10 @@ function cardKind(string $class): ?string
 }
 
 /**
- * Every `a` with `data-feed-href` in a post's HTML (RFC-17 "Links to feeds and feed items"), in document order, as
- * ['href', 'kind'], with the kind of the nearest card that encloses it: `share` for `u-repost-of`, `quote` for
- * `u-quotation-of`, `link` for a link card, a plain link, or one in an `h-cite` without the marker `sharing-card`.
- * A small tag scanner, enough for the patterns of RFC-17.
+ * Every `a` with `data-feed-href` in a post's HTML (Sharing and Linking "Links to feeds and feed items"), in document
+ * order, as ['href', 'kind'], with the kind of the nearest card that encloses it: `share` for `u-repost-of`, `quote`
+ * for `u-quotation-of`, `link` for a link card, a plain link, or one in an `h-cite` without the marker `sharing-card`.
+ * A small tag scanner, enough for the patterns of Sharing and Linking.
  */
 function shareLinks(string $html): array
 {
@@ -64,7 +65,7 @@ function shareLinks(string $html): array
     return $out;
 }
 
-/** The kind of a post's links (shareLinks()) to `target`: a share or quote wins over a link (RFC-17 "Receiving"). Null without one. */
+/** The kind of a post's links (shareLinks()) to `target`: a share or quote wins over a link (Sharing and Linking "Receiving"). Null without one. */
 function shareKind(array $links, string $target): ?string
 {
     $kinds = array_column(array_filter($links, fn($l) => sameRef($l['href'], $target)), 'kind');

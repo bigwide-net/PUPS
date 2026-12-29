@@ -16,7 +16,7 @@ const isDeclaredWellKnownFile = (path: string, s: Settings) =>
   path.startsWith('/.well-known/') && s.wellKnown.some(e => e.path == path)
 
 /**
- * Validates a storage path (RFC-6 "Paths"). `raw` is percent-encoded and starts with `/`.
+ * Validates a storage path (PUPS "Paths"). `raw` is percent-encoded and starts with `/`.
  * Returns the decoded, normalized path, or an error message.
  */
 export function parsePath(raw: string, s: Settings): { path: string } | { error: string } {
@@ -63,7 +63,7 @@ export const appdataPrefix = (clientHost: string) => `/appdata/${clientHost}/`
 
 /**
  * Parses one scope string for a client. Returns undefined if the scope is invalid: only
- * `identify`, `identity-tokens` (RFC-10), the app's own directory, declared well-known paths
+ * `identify`, `identity-tokens` (Identity Tokens), the app's own directory, declared well-known paths
  * and, with `read:`, declared private paths in /pups/private/ exist.
  */
 export function parseScope(scope: string, clientHost: string, s: Settings): Scope | undefined {
@@ -120,7 +120,7 @@ export const canReadPrivate = (scope: string, path: string) =>
 
 /**
  * Does a scope need step-up confirmation? Everything but `identify` and the app's own directory does, `identity-tokens`
- * always, so that its consent screen is never skipped (RFC-10 "Scope and consent").
+ * always, so that its consent screen is never skipped (Identity Tokens "Scope and consent").
  */
 export const needsStepUp = (scope: Scope, clientHost: string) =>
   scope.kind == 'identity-tokens' || scope.kind != 'identify' && scope.prefix != appdataPrefix(clientHost)

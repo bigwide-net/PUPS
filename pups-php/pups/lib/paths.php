@@ -25,7 +25,7 @@ const MAX_SEGMENT_BYTES = 255;
 const PATH_LOOKALIKES = '[\x{2024}-\x{2026}\x{2100}-\x{2101}\x{2105}-\x{2106}\x{2488}-\x{249b}\x{2a74}\x{33c2}\x{33c7}\x{33d8}\x{fe13}\x{fe19}\x{fe30}\x{fe52}\x{fe55}\x{fe68}\x{ff0e}-\x{ff0f}\x{ff1a}\x{ff3c}\x{1f100}]';
 
 /**
- * Validates a storage path (RFC-6 "Paths"). `raw` is percent-encoded and starts with `/`.
+ * Validates a storage path (PUPS "Paths"). `raw` is percent-encoded and starts with `/`.
  * Returns the decoded, normalized path, or throws 400.
  */
 function parsePath(string $raw, Config $c): string
@@ -95,7 +95,7 @@ function appdataPrefix(string $clientHost): string
 }
 
 /**
- * Is a normalized path (or scope prefix) in a private area (RFC-6 "Private areas"): in
+ * Is a normalized path (or scope prefix) in a private area (PUPS "Private areas"): in
  * /pups/private/, or in the private folder of an app's directory? Case-insensitive, because
  * the disk may be: /APPDATA/x/Private/a.json must not serve /appdata/x/private/a.json publicly.
  */
@@ -105,8 +105,8 @@ function isPrivate(string $path): bool
 }
 
 /**
- * Parses one scope string for a client (RFC-6 "Scopes"). Null if the scope is invalid: only
- * `identify`, `identity-tokens` (RFC-10, if the server issues them), the app's own directory,
+ * Parses one scope string for a client (PUPS "Scopes"). Null if the scope is invalid: only
+ * `identify`, `identity-tokens` (Identity Tokens, if the server issues them), the app's own directory,
  * declared well-known paths and, for reading, declared paths in /pups/private/ exist.
  * Returns ['kind' => 'identify'|'identity-tokens'] or ['kind' => 'write'|'read', 'prefix' => …, 'wellKnown' => entry|null].
  */
@@ -187,7 +187,7 @@ function needsStepUp(array $scope, string $clientHost): bool
     return $scope['kind'] === IDENTITY_SCOPE || $scope['kind'] !== 'identify' && $scope['prefix'] !== appdataPrefix($clientHost);
 }
 
-/** The public URL of a stored file (RFC-6 "Public URLs"). */
+/** The public URL of a stored file (PUPS "Public URLs"). */
 function publicUrl(string $path, Config $c): string
 {
     foreach ($c->wellKnown as $e)

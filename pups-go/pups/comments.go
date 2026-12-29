@@ -1,12 +1,12 @@
 package pups
 
-// Comment feeds (RFC-7 "Publishing comments"): the comments on the owner's posts, and the replies to them, that the
-// owner approved in the inbox, republished by this server (RFC-4 `republish: "full"` or `"summary"`). Every post or
-// comment with replies has one comment feed of its direct replies, newest first: a post's is
+// Comment feeds (PUPS Feeds "Publishing comments"): the comments on the owner's posts, and the replies to them, that
+// the owner approved in the inbox, republished by this server (Feed Submissions `republish: "full"` or `"summary"`).
+// Every post or comment with replies has one comment feed of its direct replies, newest first: a post's is
 // `<feed dir>/comments/<index>.json`, a comment's `<feed dir>/comments/<index>/<comment id>.json`, whatever its depth
-// (see commentFeedPath()). The item's `_source.comments` (RFC-1) names it with the counts, and the comment feed names
-// the item it answers in `_pups.inReplyTo`. Replies are nested as deep as the feed's policy allows (RFC-4
-// `maxDepth`), and at most MAX_DEPTH_LIMIT levels.
+// (see commentFeedPath()). The item's `_source.comments` (JSON Feed Source) names it with the counts, and the comment
+// feed names the item it answers in `_pups.inReplyTo`. Replies are nested as deep as the feed's policy allows (Feed
+// Submissions `maxDepth`), and at most MAX_DEPTH_LIMIT levels.
 
 import (
 	"fmt"
@@ -14,26 +14,26 @@ import (
 	"strings"
 )
 
-// COMMENT_POLICY_LIMIT is RFC-4's default `commentLimit`: the comments a post may have, on all levels.
+// COMMENT_POLICY_LIMIT is Feed Submissions' default `commentLimit`: the comments a post may have, on all levels.
 const COMMENT_POLICY_LIMIT = 1000
 
-// MAX_DEPTH_DEFAULT is RFC-4's default `maxDepth`; MAX_DEPTH_LIMIT the deepest nesting this server publishes.
+// MAX_DEPTH_DEFAULT is Feed Submissions' default `maxDepth`; MAX_DEPTH_LIMIT the deepest nesting this server publishes.
 const MAX_DEPTH_DEFAULT = 5
 const MAX_DEPTH_LIMIT = 10
 
-// PUBLISHING are the values of RFC-4 `republish` under which approved comments are published.
+// PUBLISHING are the values of Feed Submissions `republish` under which approved comments are published.
 var PUBLISHING = []string{"full", "summary"}
 
-// COMMENTING_ABOUT is RFC-4, whose `_commenting` carries `notifyReplies`.
-const COMMENTING_ABOUT = "https://github.com/bigwide-net/RFCs/blob/main/RFC-4-Feed-Submissions.md"
+// COMMENTING_ABOUT is Feed Submissions, whose `_commenting` carries `notifyReplies`.
+const COMMENTING_ABOUT = "https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md"
 
 // SUMMARY_CHARS: an abstract (`republish: "summary"`) has at most this many characters.
 const SUMMARY_CHARS = 150
 
 var commentIdRe = regexp.MustCompile(`^` + COMMENT_ID + `$`)
 
-// maxDepthOf is a policy's `maxDepth` as this server applies it: RFC-4's default if it is missing, and between 1 and
-// MAX_DEPTH_LIMIT.
+// maxDepthOf is a policy's `maxDepth` as this server applies it: Feed Submissions' default if it is missing, and
+// between 1 and MAX_DEPTH_LIMIT.
 func maxDepthOf(v any) int {
 	if n, ok := asInt(v); ok {
 		return int(max(1, min(MAX_DEPTH_LIMIT, n)))
@@ -281,11 +281,11 @@ func newCommentFeed(ctx *Ctx, thread *CommentThreadResult) obj {
 		"home_page_url": home,
 		"feed_url":      publicUrl(threadFeed(thread).Path, c),
 		"user_comment": what + thread.ParentAddress + " that the owner approved, " +
-			"republished by a Personal Upload Server (PUPS) following " + FEED_SPEC + " and https://github.com/bigwide-net/RFCs/blob/main/RFC-4-Feed-Submissions.md.",
+			"republished by a Personal Upload Server (PUPS) following " + FEED_SPEC + " and https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md.",
 		"_pups": obj{"about": FEED_SPEC, "pupsControlled": true, "inReplyTo": thread.ParentAddress},
 		"items": []any{},
 	}
-	// As the archives of a restricted feed (RFC-18).
+	// As the archives of a restricted feed.
 	markAccess(doc, thread.Feed.Restricted())
 	return doc
 }
@@ -298,8 +298,8 @@ func firstAuthorName(item obj) string {
 	return ""
 }
 
-// commentItem is the comment as republished (RFC-4 "What is republished"), from its inbox item: the title, the
-// content as the inbox keeps it (RFC-5 Comment HTML) and the Markdown it came from, the author's name, link and
+// commentItem is the comment as republished (Feed Submissions "What is republished"), from its inbox item: the title,
+// the content as the inbox keeps it (Comment HTML) and the Markdown it came from, the author's name, link and
 // verified account, its date, `_source.inReplyTo`, and `_commenting.notifyReplies` if its author opted out of reply
 // mentions. Its id is the guid of the submission. With `republish: "summary"` (mode, by default ("") what the author
 // agreed to), the content is an abstract: the plain text, cut off after 150 characters, as `content_text`; `url`
@@ -345,8 +345,8 @@ func commentItem(inboxItem obj, mode string) obj {
 	return rcvClone(out).(obj)
 }
 
-// setInReplyTo turns the target in a comment's `_source.inReplyTo` into RFC-1's object form, with the feed that
-// holds what it answers (the target without its `#id`) and a title, which a reader shows as "In reply to …": for a
+// setInReplyTo turns the target in a comment's `_source.inReplyTo` into JSON Feed Source's object form, with the feed
+// that holds what it answers (the target without its `#id`) and a title, which a reader shows as "In reply to …": for a
 // comment on a post, the title of the post's feed; for a reply, the title of the comment it answers, if it has one,
 // else none, so that the reader names it. The comment's content is left as it is: `inReplyTo` alone says what it
 // answers.
@@ -368,8 +368,8 @@ func setInReplyTo(comment obj, thread *CommentThreadResult) {
 	source["inReplyTo"] = ref
 }
 
-// commentCounts are the counts of a comment feed for `_source.comments` (RFC-1): its items, and with all replies to
-// them, as far as the items say.
+// commentCounts are the counts of a comment feed for `_source.comments` (JSON Feed Source): its items, and with all
+// replies to them, as far as the items say.
 func commentCounts(doc obj) (count, total int64) {
 	items := asList(doc["items"])
 	for _, item := range items {
@@ -486,7 +486,8 @@ func publishComment(ctx *Ctx, inboxItem obj) (string, obj) {
 			setComments(comment, open)
 			doc["items"] = append([]any{comment}, items...)
 		} else {
-			// An edit keeps the date of publication, the replies (RFC-4 "Edits and deletes") and the reactions (RFC-16).
+			// An edit keeps the date of publication, the replies (Feed Submissions "Edits and deletes") and the
+			// reactions.
 			old := asObj(items[at])
 			if d, ok := old["date_published"].(string); ok {
 				comment["date_published"] = d
@@ -522,8 +523,8 @@ type UnpublishCommentResult struct {
 	Address string
 }
 
-// unpublishComment removes a published comment, with all replies to it (RFC-4 "Edits and deletes"), from the comment
-// feed of what it answers, target, and updates the counts up to the post. Returns what was removed: the comment
+// unpublishComment removes a published comment, with all replies to it (Feed Submissions "Edits and deletes"), from the
+// comment feed of what it answers, target, and updates the counts up to the post. Returns what was removed: the comment
 // first, and every reply after what it answers; none if it wasn't there.
 func unpublishComment(ctx *Ctx, target, id string) []UnpublishCommentResult {
 	return lockedFiles(ctx.Files, func() []UnpublishCommentResult {
@@ -563,7 +564,7 @@ func unpublishComment(ctx *Ctx, target, id string) []UnpublishCommentResult {
 		doc["items"] = kept
 		dropReplies(ctx, thread.Path, thread.Index, id, 0)
 		writeThread(ctx, thread)
-		// Their reactions go with them (RFC-16 "Notes for servers").
+		// Their reactions go with them (Reactions "Reactions on the server").
 		ids := []string{}
 		for _, r := range removed {
 			if s := itemId(r.Item); s != nil {

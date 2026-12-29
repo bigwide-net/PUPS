@@ -51,7 +51,7 @@ http.createServer((req, res) => {
     let body = fs.readFileSync(file);
     const headers = { 'Content-Type': (TYPES[ext] ?? 'application/octet-stream') + (TEXT.has(ext) || own ? '; charset=utf-8' : ''), 'Cache-Control': 'no-cache' };
     if (!own) {
-        // As PUPS serves uploads (RFC-6, Serving files).
+        // As PUPS serves uploads (PUPS, Serving files).
         Object.assign(headers, { 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox' });
         if (TEXT.has(ext))
             body = body.toString('utf8').replaceAll('https://tim.example', origin);

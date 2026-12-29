@@ -97,7 +97,7 @@ function tabBar(s: Site, current: Route): HTMLElement {
 /** "shop.example.com/cv" for https://shop.example.com/cv: a web link's text without a label. */
 const shortUrl = (url: string) => url.replace(/^https?:\/\//i, '').replace(/\/$/, '');
 
-/** The named links below the summary (RFC-15), ul.wp-links: a web link's label is its text, a profile link's
+/** The named links below the summary (Site Profiles), ul.wp-links: a web link's label is its text, a profile link's
  *  label stands in front of the domain ("Editor at: twowaves.example"). webpup shows one site only, so a
  *  profile link opens the domain itself, like the rows of the Following tab. */
 const profileLinks = (links: ProfileLink[]) =>
@@ -122,7 +122,7 @@ function header(s: Site, feed: SiteFeed | undefined): HTMLElement {
         addHtml(banner, 'img', {src: s.props.banner, alt: ''});
     const head = addHtml(top, 'div', {class: 'wp-head'});
     // No image of its own: the avatar stays empty (no guessing from icons).
-    // The shape the site chose for it (RFC-15): rounded, unless it says circle or square.
+    // The shape the site chose for it (Site Profiles): rounded, unless it says circle or square.
     const shape = s.props.avatar && s.props.avatarShape ? ` wp-avatar-${s.props.avatarShape}` : '';
     const avatar = addHtml(head, 'div', {class: s.props.avatar ? 'wp-avatar' + shape : 'wp-avatar wp-avatar-empty'});
     if (s.props.avatar)

@@ -9,8 +9,8 @@ import { pathFromPublicUrl } from './paths'
 import type { Env, Settings } from './settings'
 
 /**
- * Restricted feeds (RFC-18, pups-feeds' access.ts): who may read the feed file, the archives and the comment feeds of a
- * feed whose `_access` names its readers, and how host-meta.json announces it.
+ * Restricted feeds (Restricted Feeds, pups-feeds' access.ts): who may read the feed file, the archives and the comment
+ * feeds of a feed whose `_access` names its readers, and how host-meta.json announces it.
  */
 
 /** The keys of other domains, per environment (one per isolate in production). */
@@ -24,11 +24,11 @@ export const restrictsFeeds = (s: Settings) => s.wellKnown.some(e => e.rels.incl
 
 /**
  * May the request read files of a restricted feed? Decided before anything tells whether the file exists: with an
- * identity token (RFC-10) of the owner or a listed domain, or an access token that may write the feed file.
+ * identity token of the owner or a listed domain, or an access token that may write the feed file.
  */
 export async function authorizeReader(req: Request, feed: { feedPath: string; domains: string[] }, s: Settings, env: Env) {
   if (!/^Bearer(\s|$)/i.test(req.headers.get('authorization') ?? ''))
-    throw new HttpError(401, 'identity_required', 'Only the members of this feed can read it. Subscribe with a reader that supports identity tokens (RFC-10).',
+    throw new HttpError(401, 'identity_required', 'Only the members of this feed can read it. Subscribe with a reader that supports identity tokens.',
       { 'WWW-Authenticate': 'Bearer identity="required"' })
   const token = bearerToken(req)
   if (!token || !isIdentityToken(token)) return requireScope(await authenticate(req, s, env), feed.feedPath)
@@ -52,8 +52,9 @@ export async function authorizeReader(req: Request, feed: { feedPath: string; do
 }
 
 /**
- * Brings the access of a feed's links in host-meta.json up to date (RFC-18 "In host-meta.json"), whoever added them. The
- * links don't protect the feed, so a host-meta.json that can't be changed doesn't make the write of the feed fail.
+ * Brings the access of a feed's links in host-meta.json up to date (Restricted Feeds "In host-meta.json"), whoever
+ * added them. The links don't protect the feed, so a host-meta.json that can't be changed doesn't make the write of the
+ * feed fail.
  */
 export async function announceAccess(feedPath: string, restricted: boolean, s: Settings, env: Env) {
   try {

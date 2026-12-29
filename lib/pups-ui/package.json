@@ -1,7 +1,7 @@
 {
   "name": "pups-ui",
   "version": "0.1.0",
-  "description": "Owner pages of the Personal Upload Server (RFC-6): consent screen, apps page, setup, login and password, shared by the TypeScript implementations",
+  "description": "Owner pages of the Personal Upload Server: consent screen, apps page, setup, login and password, shared by the TypeScript implementations",
   "license": "MIT",
   "private": true,
   "main": "src/index.ts",

@@ -1,14 +1,14 @@
 /**
- * The owner's feeds, kept by the server (RFC-7 "Kept feeds"); a port of pups-php's lib/archive.php. Apps write a feed
- * file with PUT, or send single items with POST; the server keeps the archives of RFC-13. It gives new items their
- * index and post URL, puts every item into exactly one archive, starts a new archive when the newest is full, applies
- * edits and deletes in the item's archive, and writes the feed file with copies of the newest items. Apps never write
- * archives.
+ * The owner's feeds, kept by the server (PUPS Feeds "Kept feeds"); a port of pups-php's lib/archive.php. Apps write a
+ * feed file with PUT, or send single items with POST; the server keeps the archives of JSON Feed Archives. It gives new
+ * items their index and post URL, puts every item into exactly one archive, starts a new archive when the newest is
+ * full, applies edits and deletes in the item's archive, and writes the feed file with copies of the newest items. Apps
+ * never write archives.
  *
  * If the feed's `_submissions` names the server's comment endpoint, the server also keeps the posts'
- * `_source.comments` (RFC-1): the comment feed and the counts that comments.ts writes; and their `_reactions`
- * (RFC-16), the counts of their reactions, which apps can't set. In every kept feed, the server keeps the posts'
- * `_shares` (RFC-17), the counts of the shares that the built-in receiver verified (shares.ts).
+ * `_source.comments` (JSON Feed Source): the comment feed and the counts that comments.ts writes; and their
+ * `_reactions` (Reactions), the counts of their reactions, which apps can't set. In every kept feed, the server keeps
+ * the posts' `_shares` (Sharing and Linking), the counts of the shares that the built-in receiver verified (shares.ts).
  *
  * Only feed files with `"_pups": { "pupsControlled": true }` are kept; others are ordinary files. Documents stay plain
  * JSON values, so that fields the server doesn't know survive unchanged.
@@ -22,15 +22,15 @@ import { REACTIONS_DIR, reactionsPath, setReactions } from './reactions'
 import { type ShareCount, SHARES_DIR, sharesPath, setShares } from './shares'
 
 export const FEED_REL = 'https://bigwide.net/ns/feed'
-export const FEED_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-7-Feed-Publishing-with-PUPS.md'
-export const ARCHIVE_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-13-JSON-Feed-Archives.md'
+export const FEED_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/PUPS/PUPS-Feeds.md'
+export const ARCHIVE_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Archives.md'
 export const POST_URL_TEMPLATE_PROP = 'https://bigwide.net/ns/post-url-template'
-const MENTIONS_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md'
-export const SOURCE_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-1-Source-for-JSON-Feeds.md'
+const MENTIONS_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Mentions.md'
+export const SOURCE_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Source.md'
 const JSON_FEED_VERSION = 'https://jsonfeed.org/version/1.1'
-/** Items in the feed file (RFC-7 "Feed size"). */
+/** Items in the feed file (PUPS Feeds "Feed size"). */
 export const FEED_ITEMS = 30
-/** Items in an archive of a new feed (RFC-7 "Archives"). */
+/** Items in an archive of a new feed (PUPS Feeds "Archives"). */
 export const ARCHIVE_SIZE = 20
 const FEED_NAME = '[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?'
 const MAX_ITEM_ID = 200
@@ -38,7 +38,7 @@ const FEED_COMMENT = `This feed is kept by a Personal Upload Server (PUPS), foll
   'It contains the newest items; all items are in the archives, starting with the one at _archive.archive_url.'
 /** Top-level fields of the feed file that the server sets, not the apps. */
 const MANAGED_FIELDS = ['version', 'home_page_url', 'feed_url', 'user_comment', 'next_url', 'items', '_archive', 'hubs', '_mentions']
-/** Names in `/feed/` that belong to the main feed, so no named feed can have them (RFC-7 "Named feeds"). */
+/** Names in `/feed/` that belong to the main feed, so no named feed can have them (PUPS Feeds "Named feeds"). */
 export const RESERVED_FEED_NAMES = ['images', 'media', 'comments']
 
 import { checkAccess, checkRemains, markAccess, readersOf, readersOfText } from './access'
@@ -48,7 +48,7 @@ export type Json = null | boolean | number | string | Json[] | JsonObject
 export interface JsonObject { [key: string]: Json }
 type Item = JsonObject
 
-/** An error with an HTTP status and an RFC-6 error code; the server answers with it. */
+/** An error with an HTTP status and a PUPS error code; the server answers with it. */
 export class FeedError extends Error {
   constructor(public status: number, public code: string, message: string, public headers: Record<string, string> = {}) {
     super(message)
@@ -65,23 +65,23 @@ export interface FeedHost {
   pathFromPublicUrl(url: string): string | undefined
   /** A stored file as text, or undefined if it doesn't exist. */
   read(path: string): Promise<string | undefined>
-  /** The value of the post URL template property in the stored host-meta.json, if any (RFC-6 "Post URLs"). */
+  /** The value of the post URL template property in the stored host-meta.json, if any (PUPS "Post URLs"). */
   postUrlTemplate(): Promise<unknown>
   /** ms since the epoch. */
   now(): number
   /**
-   * The built-in receiver's comment endpoint, if it takes comments (RFC-6 "Built-in receiver"). Posts of feeds whose
+   * The built-in receiver's comment endpoint, if it takes comments (PUPS "Built-in receiver"). Posts of feeds whose
    * `_submissions.url` names it get their `_source.comments` from the server.
    */
   commentEndpoint?: string
   /**
-   * The content encryption algorithms that the comment endpoint can decrypt (RFC-19). Feeds whose comments go there get
-   * them as `_submissions.encryption`, whatever an app wrote; without any, they get none.
+   * The content encryption algorithms that the comment endpoint can decrypt (Encrypted Submissions). Feeds whose
+   * comments go there get them as `_submissions.encryption`, whatever an app wrote; without any, they get none.
    */
   encryption?: string[]
   /** The server's WebSub hub, while it is on (websub.ts): feed files get it as their `hubs`. */
   hub?: string
-  /** The built-in receiver's mention endpoint, if it takes mentions (RFC-11 "In the feed"): feed files get it as their `_mentions`. */
+  /** The built-in receiver's mention endpoint, if it takes mentions (Mentions "In the feed"): feed files get it as their `_mentions`. */
   mentionEndpoint?: string
 }
 
@@ -101,7 +101,7 @@ export const newItemId = () => 'p-' + b64url(crypto.getRandomValues(new Uint8Arr
 const rawurlencode = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())
 
 /**
- * Whether `path` is a feed file (RFC-7 "Feeds and their files"): a declared file with the feed relation, such as
+ * Whether `path` is a feed file (PUPS Feeds "Feeds and their files"): a declared file with the feed relation, such as
  * /feed.json, or `<name>.json` directly in a declared directory with it.
  */
 export function isFeedPath(path: string, wellKnown: FeedPathEntry[]): boolean {
@@ -133,7 +133,7 @@ export function keptFileOwner(path: string, wellKnown: FeedPathEntry[]): string 
 export const COMMENT_ID = /^[A-Za-z0-9_-]{1,64}$/
 
 /**
- * A comment feed (RFC-7 "Publishing comments"): with the post's `index` alone, that of the post,
+ * A comment feed (PUPS Feeds "Publishing comments"): with the post's `index` alone, that of the post,
  * `<feed dir>/comments/<index>.json`, e.g. /feed/comments/47.json; with a comment's id, the replies to that comment, on
  * any level, `<feed dir>/comments/<index>/<comment id>.json`.
  */
@@ -182,7 +182,7 @@ export function parseJsonFeed(text: string | undefined): JsonObject | undefined 
     ? doc : undefined
 }
 
-/** Whether a document carries the marker of RFC-7. */
+/** Whether a document carries the marker of PUPS Feeds. */
 export const isKept = (doc: unknown) => isObject(doc) && isObject(doc._pups) && doc._pups.pupsControlled === true
 
 /** Whether a feed file's text is a kept feed. */
@@ -206,7 +206,7 @@ function setIndex(item: Item, index: number | undefined) {
   else delete item._archive
 }
 
-/** An item's `_source.comments` (RFC-1), if it has a valid `count`. */
+/** An item's `_source.comments` (JSON Feed Source), if it has a valid `count`. */
 export function commentsOf(item: JsonObject): JsonObject | undefined {
   const c = isObject(item._source) ? item._source.comments : undefined
   return isObject(c) && Number.isInteger(c.count) && (c.count as number) >= 0 ? c : undefined
@@ -223,7 +223,7 @@ export function setComments(item: JsonObject, comments: JsonObject | undefined) 
   else delete item._source
 }
 
-/** Whether an item accepts comments, as far as it says (RFC-4 `_commenting`, default true). */
+/** Whether an item accepts comments, as far as it says (Feed Submissions `_commenting`, default true). */
 export const allowsComments = (item: JsonObject) => !(isObject(item._commenting) && item._commenting.allowComments === false)
 
 /** A JSON value with the keys of every object sorted, for comparing items. */
@@ -270,8 +270,8 @@ export interface Committed {
   /** The feed file as written. */
   text: string
   /**
-   * A feed file to write before everything else, if this change restricts the feed (RFC-18): the old one with the new
-   * `_access`, so that no new item is readable for everybody, also if the server stops halfway.
+   * A feed file to write before everything else, if this change restricts the feed (Restricted Feeds): the old one with
+   * the new `_access`, so that no new item is readable for everybody, also if the server stops halfway.
    */
   guard?: string
   /** Whether the feed is restricted now. */
@@ -282,8 +282,8 @@ export interface Committed {
 
 /**
  * A feed file and its archives while the server changes them, under its lock. Archives are read when needed;
- * commit() returns the changed archives, from the oldest to the newest, and then the feed file (RFC-13 "The archive
- * comes first").
+ * commit() returns the changed archives, from the oldest to the newest, and then the feed file (JSON Feed Archives "The
+ * archive comes first").
  */
 export class KeptFeed {
   /** The feed file's fields. Its items are rebuilt from the archives on commit(). */
@@ -293,7 +293,7 @@ export class KeptFeed {
   private size = ARCHIVE_SIZE
   /** The number of the newest archive, or undefined for a feed without archives (no item yet). */
   private newest: number | undefined
-  /** The index of the next new item (RFC-13 "Indexes"). */
+  /** The index of the next new item (JSON Feed Archives "Indexes"). */
   private next = 0
   /** `next_url` of a handed-over feed without archives: the oldest archive continues it. */
   private oldChain: string | undefined
@@ -340,8 +340,8 @@ export class KeptFeed {
   }
 
   /**
-   * Starts the archives of a feed that has none (RFC-13 "Starting the archives"): its items get indexes, from the
-   * oldest to the newest, and go into archives of 20, the oldest first.
+   * Starts the archives of a feed that has none (JSON Feed Archives "Starting the archives"): its items get indexes,
+   * from the oldest to the newest, and go into archives of 20, the oldest first.
    */
   private async start() {
     const items = [...this.items(this.doc)]
@@ -371,7 +371,7 @@ export class KeptFeed {
 
   private archiveUrl = (n: number) => this.host.publicUrl(archivePath(this.path, n))
 
-  /** The item's address: its archive's URL + `#id` (RFC-13 "Items"). */
+  /** The item's address: its archive's URL + `#id` (JSON Feed Archives "Items"). */
   address = (n: number, id: string) => `${this.archiveUrl(n)}#${rawurlencode(id)}`
 
   /** An archive, or undefined if it is missing or isn't a JSON Feed. */
@@ -392,8 +392,8 @@ export class KeptFeed {
   }
 
   /**
-   * Creates archive `n` with the feed fields of the feed file (RFC-13 "Feed fields of an archive"), without the fields
-   * that describe the live feed.
+   * Creates archive `n` with the feed fields of the feed file (JSON Feed Archives "Feed fields of an archive"), without
+   * the fields that describe the live feed.
    */
   private async create(n: number, items: Item[]): Promise<JsonObject> {
     const a: JsonObject = { version: JSON_FEED_VERSION }
@@ -432,8 +432,9 @@ export class KeptFeed {
   }
 
   /**
-   * Finds an item: with its index as RFC-13 "Finding an item by index" describes, else in the feed file and the newest
-   * archive, and with `everywhere` in all archives. Without `id`, the item with `index`. Returns [archive number, position].
+   * Finds an item: with its index as JSON Feed Archives "Finding an item by index" describes, else in the feed file and
+   * the newest archive, and with `everywhere` in all archives. Without `id`, the item with `index`. Returns [archive
+   * number, position].
    */
   async find(id: string | undefined, index: number | undefined, everywhere = false): Promise<[number, number] | undefined> {
     if (this.newest == undefined || id == undefined && index == undefined) return
@@ -460,7 +461,7 @@ export class KeptFeed {
     }
   }
 
-  /** The post URL template from host-meta.json (RFC-6 "Post URLs"), or undefined. */
+  /** The post URL template from host-meta.json (PUPS "Post URLs"), or undefined. */
   private async postUrlTemplate(): Promise<string | undefined> {
     if (this.template === false) {
       let t: unknown
@@ -474,7 +475,7 @@ export class KeptFeed {
     return this.template
   }
 
-  /** Gives an item without `url` the URL of its page (RFC-7 "Post URLs"). */
+  /** Gives an item without `url` the URL of its page (PUPS Feeds "Post URLs"). */
   private async withPostUrl(item: Item) {
     const index = itemIndex(item)
     if (typeof item.url == 'string' && item.url || index == undefined) return
@@ -509,7 +510,7 @@ export class KeptFeed {
 
   /**
    * Gives an item the `_reactions` of `old`, the stored item, in a feed whose comments the server keeps: they are the
-   * server's (RFC-16), and what the app sent is ignored. Elsewhere the item keeps what the app sent.
+   * server's (Reactions), and what the app sent is ignored. Elsewhere the item keeps what the app sent.
    */
   private withReactions(item: Item, old: Item | undefined) {
     if (!this.ownsComments()) return
@@ -517,8 +518,8 @@ export class KeptFeed {
   }
 
   /**
-   * Gives an item the `_shares` of `old`, the stored item, in every kept feed: they are the server's (RFC-17), and what
-   * the app sent is ignored.
+   * Gives an item the `_shares` of `old`, the stored item, in every kept feed: they are the server's (Sharing and
+   * Linking), and what the app sent is ignored.
    */
   private withShares(item: Item, old: Item | undefined) {
     setShares(item, old && isObject(old._shares) ? deepCopy(old._shares) : undefined)
@@ -542,8 +543,8 @@ export class KeptFeed {
   }
 
   /**
-   * Sets a post's comment feed and counts (RFC-1 `_source.comments`) after a comment was published or removed. The
-   * post isn't modified otherwise and gets no `date_modified`. False if there is no such post.
+   * Sets a post's comment feed and counts (JSON Feed Source `_source.comments`) after a comment was published or
+   * removed. The post isn't modified otherwise and gets no `date_modified`. False if there is no such post.
    */
   async setCommentCounts(id: string, feedUrl: string, count: number, total: number): Promise<boolean> {
     const at = await this.find(id, undefined, true)
@@ -557,7 +558,7 @@ export class KeptFeed {
   }
 
   /**
-   * Sets a post's `_reactions` (RFC-16) after its reactions changed. The post isn't modified otherwise and gets no
+   * Sets a post's `_reactions` (Reactions) after its reactions changed. The post isn't modified otherwise and gets no
    * `date_modified`. False if there is no such post.
    */
   async setReactionCounts(id: string, counts: JsonObject | undefined): Promise<boolean> {
@@ -571,8 +572,8 @@ export class KeptFeed {
   }
 
   /**
-   * Sets a post's `_shares` (RFC-17) after its shares changed: `{count}` with a count, none without. The post isn't
-   * modified otherwise and gets no `date_modified`. False if there is no such post.
+   * Sets a post's `_shares` (Sharing and Linking) after its shares changed: `{count}` with a count, none without. The
+   * post isn't modified otherwise and gets no `date_modified`. False if there is no such post.
    */
   async setShareCounts(id: string, count: ShareCount | undefined): Promise<boolean> {
     const at = await this.find(id, undefined, true)
@@ -648,7 +649,7 @@ export class KeptFeed {
     return { item: item!, address: this.address(at[0], id) }
   }
 
-  /** Replaces the owner's fields of the feed file with those of `body` (RFC-7 "Fields"). */
+  /** Replaces the owner's fields of the feed file with those of `body` (PUPS Feeds "Fields"). */
   setFields(body: JsonObject) {
     const doc: JsonObject = {}
     for (const [k, v] of Object.entries(body))
@@ -689,10 +690,10 @@ export class KeptFeed {
     for (const [k, v] of Object.entries(this.doc))
       if (!['version', 'items', 'author', 'next_url', '_archive', 'hubs', '_mentions'].includes(k)) d[k] = v
     if (isObject(this.doc.author) && d.authors == undefined) d.authors = [this.doc.author]
-    // A restricted feed is no topic of the hub (RFC-18 "WebSub").
+    // A restricted feed is no topic of the hub (Restricted Feeds "WebSub").
     if (this.host.hub && !readersOf(this.doc)) d.hubs = feedHubs(this.host.hub)
     if (this.host.mentionEndpoint) d._mentions = { about: MENTIONS_SPEC, url: this.host.mentionEndpoint }
-    // Whether the comments that come here may be encrypted (RFC-19): only the server knows.
+    // Whether the comments that come here may be encrypted (Encrypted Submissions): only the server knows.
     if (this.ownsComments()) {
       const { encryption: _, ...s } = d._submissions as JsonObject
       d._submissions = { ...s, ...this.host.encryption?.length && { encryption: this.host.encryption } }
@@ -728,7 +729,7 @@ export class KeptFeed {
 
   /**
    * An archive on this server that the feed, or what an app sent for it, links to, but that isn't one of the feed's own:
-   * the server couldn't restrict it (RFC-18). Undefined if there is none.
+   * the server couldn't restrict it (Restricted Feeds). Undefined if there is none.
    */
   async foreignArchive(body: JsonObject): Promise<string | undefined> {
     const own = this.host.publicUrl(this.path), dir = `${this.path.slice(0, -5)}/`
@@ -787,23 +788,23 @@ function withAbout(about: string, fields: JsonObject): JsonObject {
   return out
 }
 
-// --- The requests of RFC-7 ---------------------------------------------------------------------
+// --- The requests of PUPS Feeds ---------------------------------------------------------------------
 
 /**
- * PUT of a kept feed file (RFC-7 "Writing the feed file"), after the server checked the preconditions, under its
+ * PUT of a kept feed file (PUPS Feeds "Writing the feed file"), after the server checked the preconditions, under its
  * lock: applies the body to the stored feed file (if any) and its archives.
  */
 export async function putKeptFeed(host: FeedHost, path: string, text: string, storedText: string | undefined): Promise<Committed> {
   const body = parseJsonFeed(text)
-  if (!body) throw new FeedError(400, 'invalid_request', 'A feed file with the _pups marker must be a JSON Feed (RFC-7)')
+  if (!body) throw new FeedError(400, 'invalid_request', 'A feed file with the _pups marker must be a JSON Feed (PUPS Feeds)')
   checkAccess(body, true, storedText)
   if (readersOf(body) && !host.publicUrl(path).startsWith(host.me))
-    throw new FeedError(409, 'access_unsupported', `This server can't restrict ${path}: its public URL is not on ${host.me} (RFC-18)`)
+    throw new FeedError(409, 'access_unsupported', `This server can't restrict ${path}: its public URL is not on ${host.me} (Restricted Feeds)`)
   await checkRemains(path, body, true, storedText, host.read)
   const feed = await KeptFeed.open(host, path, parseJsonFeed(storedText))
   const foreign = readersOf(body) && !readersOfText(storedText) && await feed.foreignArchive(body)
   if (foreign)
-    throw new FeedError(409, 'access_unsupported', `The feed links to ${foreign}, an archive that this server didn't make and can't restrict. Move its items to the feed and delete it first (RFC-18).`)
+    throw new FeedError(409, 'access_unsupported', `The feed links to ${foreign}, an archive that this server didn't make and can't restrict. Move its items to the feed and delete it first (Restricted Feeds).`)
   await feed.apply(body)
   return feed.commit()
 }
@@ -835,9 +836,9 @@ export const feedFiles = async (path: string, list: ListFiles) => {
 }
 
 /**
- * What a restricted feed file takes along when it is deleted (RFC-18): its archives, its comment feeds, and what the
- * server stored about reactions and shares. Without the feed file, nobody but the owner could read them. Undefined if
- * the feed isn't restricted.
+ * What a restricted feed file takes along when it is deleted (Restricted Feeds): its archives, its comment feeds, and
+ * what the server stored about reactions and shares. Without the feed file, nobody but the owner could read them.
+ * Undefined if the feed isn't restricted.
  */
 export async function restrictedFeedFiles(path: string, storedText: string | undefined, list: ListFiles): Promise<string[] | undefined> {
   if (!readersOfText(storedText)) return
@@ -847,7 +848,7 @@ export async function restrictedFeedFiles(path: string, storedText: string | und
   ])).flat()
 }
 
-/** Checks the body of a POST to a feed file (RFC-7 "Posting items") and returns the item. Throws 415 and 400. */
+/** Checks the body of a POST to a feed file (PUPS Feeds "Posting items") and returns the item. Throws 415 and 400. */
 export function readItem(contentType: string | null, text: string): JsonObject {
   const type = (contentType ?? '').split(';')[0]!.trim().toLowerCase()
   if (type != 'application/json' && type != 'application/feed+json') throw new FeedError(415, 'unsupported_type', 'An item is sent as application/json')
@@ -873,15 +874,15 @@ export interface PostResult {
 }
 
 /**
- * POST of an item to a kept feed file (RFC-7 "Posting items"), under the server's lock: adds the item, replaces the
- * one it names, or, with `"_pups": { "delete": true }`, deletes it. Answers with the item as stored (or deleted) and
- * its address; a new item gets 201 and its address as Location.
+ * POST of an item to a kept feed file (PUPS Feeds "Posting items"), under the server's lock: adds the item, replaces
+ * the one it names, or, with `"_pups": { "delete": true }`, deletes it. Answers with the item as stored (or deleted)
+ * and its address; a new item gets 201 and its address as Location.
  */
 export async function postItem(host: FeedHost, path: string, item: JsonObject, storedText: string | undefined): Promise<PostResult> {
   const stored = parseJsonFeed(storedText)
   if (!stored) throw new FeedError(404, 'not_found', `There is no feed at ${path}`)
   if (!isKept(stored))
-    throw new FeedError(409, 'not_pups_controlled', `${path} has no "_pups": { "pupsControlled": true }, so this server doesn't keep it (RFC-7)`)
+    throw new FeedError(409, 'not_pups_controlled', `${path} has no "_pups": { "pupsControlled": true }, so this server doesn't keep it (PUPS Feeds)`)
   const feed = await KeptFeed.open(host, path, stored)
   if (isObject(item._pups) && item._pups.delete === true) {
     const id = itemId(item)

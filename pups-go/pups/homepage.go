@@ -21,11 +21,11 @@ import (
 // WEBPUP_GENERATOR is the line webpup's index.html carries; it tells webpup's index.html from the owner's own.
 const WEBPUP_GENERATOR = `<meta name="generator" content="webpup">`
 
-// POST_URL_TEMPLATE_PROP is the site property that tells apps the URL of a post's page (RFC-6 "Site properties",
-// RFC-7 items).
+// POST_URL_TEMPLATE_PROP is the site property that tells apps the URL of a post's page (PUPS "Site properties",
+// PUPS Feeds items).
 const POST_URL_TEMPLATE_PROP = "https://bigwide.net/ns/post-url-template"
 
-// WEBPUP_HOMEPAGE_PROP is the page link property that makes a page the site's home page (RFC-6 "Pages").
+// WEBPUP_HOMEPAGE_PROP is the page link property that makes a page the site's home page (PUPS "Pages").
 const WEBPUP_HOMEPAGE_PROP = "https://bigwide.net/ns/webpup-homepage"
 
 // WEBPUP_ASSETS are webpup's files besides index.html, the themes and the config, served as they are.

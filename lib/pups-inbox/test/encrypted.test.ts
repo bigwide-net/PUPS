@@ -4,7 +4,8 @@ import { commentEndpoint, decryptedBody, FetchError, type ModerationStore, proce
 import { setupComments, submissions } from './comments-setup'
 import { COMMENTS, feedDoc, inbox, jsonFeed, ORIGIN } from './helpers'
 
-// Encrypted submissions (RFC-19), and the comments of members on restricted feeds (RFC-18 `autoApprove`). The PHP tests are pups-php/tests/encrypted_test.php.
+// Encrypted submissions, and the comments of members on restricted feeds (Restricted Feeds `autoApprove`). The PHP
+// tests are pups-php/tests/encrypted_test.php.
 const FAMILY = `${ORIGIN}/feed/family.json`
 const TARGET = `${FAMILY}#first`
 const SECRET = 'https://bob.example/enc/x.json'
@@ -14,7 +15,7 @@ const b64url = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new 
 const bytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))
 const newKey = () => b64url(crypto.getRandomValues(new Uint8Array(32)))
 
-/** Encrypts `text` as RFC-19 says, with a header that `header` changes. */
+/** Encrypts `text` as Encrypted Submissions says, with a header that `header` changes. */
 async function encrypt(text: string, key: string, header: object = {}, tagLength = 16) {
   const prot = b64url(new TextEncoder().encode(JSON.stringify({ alg: 'dir', enc: 'A256GCM', cty: 'application/feed+json', ...header })))
   const iv = crypto.getRandomValues(new Uint8Array(12))
@@ -67,7 +68,7 @@ async function setupFamily(policy: Record<string, unknown> = {}, safe = 0.99) {
 }
 
 describe('encrypted submissions', () => {
-  it('decrypts the test vector of RFC-19, and nothing that is not valid', async () => {
+  it('decrypts the test vector of Encrypted Submissions, and nothing that is not valid', async () => {
     const key = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8'
     const jwe = {
       protected: 'eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIiwiY3R5IjoiYXBwbGljYXRpb24vZmVlZCtqc29uIn0', iv: 'ICEiIyQlJicoKSor',

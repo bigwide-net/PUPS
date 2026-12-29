@@ -13,7 +13,7 @@ beforeAll(async () => {
 })
 
 describe('the inbox', () => {
-  it('is an empty RFC-12 feed at first', async () => {
+  it('is an empty PUPS Inbox feed at first', async () => {
     const { status, body, res } = await api('GET', '/users/r-1/inbox')
     expect([status, res.headers.get('content-type')]).toEqual([200, 'application/feed+json; charset=utf-8'])
     expect(body).toMatchObject({ title: 'Inbox', _inbox: { writer: 'pups', categories: ['mentions'] }, items: [] })
@@ -22,7 +22,7 @@ describe('the inbox', () => {
     expect((await api('GET', '/users/nobody/inbox')).status).toBe(404)
   })
 
-  it('gets mentions by name, checked after the response, and dismisses them with the RFC-9 action', async () => {
+  it('gets mentions by name, checked after the response, and dismisses them with the feed action', async () => {
     const pre = await call(MENTION, { method: 'OPTIONS' })
     expect([pre.status, pre.headers.get('access-control-allow-origin'), pre.headers.get('access-control-allow-methods')]).toEqual([204, '*', 'POST, OPTIONS'])
     web.set('https://bob.example/feed.json', { body: jsonFeed([{ id: 'b-1', title: 'Hello', content_text: `Thanks, @${HOST}!`, authors: [{ name: 'Bob' }] }]) })

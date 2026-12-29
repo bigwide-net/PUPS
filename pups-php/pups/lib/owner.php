@@ -6,7 +6,7 @@ const MIN_PASSWORD_LENGTH = 12;
 
 /** The header in which owner.js sends its page session, or `new`, and gets the renewed one. */
 const PAGE_HEADER = 'PUPS-Session';
-/** A page session ends after this time without use, and this long after the confirmation (RFC-6 "Deployment modes"). */
+/** A page session ends after this time without use, and this long after the confirmation (PUPS "Deployment modes"). */
 const PAGE_IDLE_MS = 15 * 60_000;
 const PAGE_MAX_MS = 3600_000;
 
@@ -41,7 +41,7 @@ function pageSessionToken(Ctx $ctx, int $start): string
  * Verifies a fresh owner credential from a form: a passkey assertion (field `passkey`) or
  * the password (field `password`), which is not accepted while the owner has a passkey. The
  * server runs in same-domain mode only, so it never sets a cookie: a page session (above) is
- * enough for viewing, every change carries a credential (RFC-6 "Deployment modes"). Failed
+ * enough for viewing, every change carries a credential (PUPS "Deployment modes"). Failed
  * attempts are rate-limited: 5 per 15 minutes, then growing delays. Every attempt is logged.
  * Returns null on success, otherwise an error message.
  */
@@ -66,7 +66,7 @@ function verifyCredential(array $form, Ctx $ctx, string $action, array $details 
             $reason = $e->getMessage();
         }
     } elseif ($password !== null && $owner['passkeys']) {
-        // The password is kept for the day the passkeys are lost and removed (RFC-6 "Owner authentication").
+        // The password is kept for the day the passkeys are lost and removed (PUPS "Owner authentication").
         Log::event('login.failed', ['action' => $action] + $details + ['reason' => 'password while a passkey exists']);
         return 'Confirm with your passkey. The password works only while you have no passkey.';
     } elseif ($password !== null) {

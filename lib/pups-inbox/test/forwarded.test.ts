@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isSenderHost, mentionEndpoint, processQueue } from '../src'
 import { feedDoc, inbox, MENTION, ORIGIN, testReceiver } from './helpers'
 
-/** Forwarded mentions (RFC-11 "Forwarded mentions"): acme.example forwards its mentions to Alice. */
+/** Forwarded mentions (Mentions "Forwarded mentions"): acme.example forwards its mentions to Alice. */
 
 const ACME = 'https://acme.example/'
 const SRC = 'https://bob.example/feed.json'

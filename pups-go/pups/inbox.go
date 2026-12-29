@@ -1,11 +1,12 @@
 package pups
 
-// The owner's inbox (RFC-12): a private JSON Feed at /pups/private/inbox.json with the mentions (RFC-11) and the
-// comments waiting for the owner (RFC-4). This server writes it as `pups`, under the storage lock. Every item has a
-// Dismiss action (RFC-9) with a capability URL, and a link to a confirmation page for readers without actions (RFC-8).
-// Comments on feeds that republish them (RFC-4 `republish: "full"` or `"summary"`) also have an Approve action, which
-// publishes them in the post's comment feed (comments.go). Comments that auto-moderation published (moderation.go)
-// are replies with a Reject action instead, which removes them again.
+// The owner's inbox (PUPS Inbox): a private JSON Feed at /pups/private/inbox.json with the mentions and the
+// comments waiting for the owner (Feed Submissions). This server writes it as `pups`, under the storage lock. Every
+// item has a Dismiss action (Feed Actions) with a capability URL, and a link to a confirmation page for readers without
+// actions (Fallback HTML).
+// Comments on feeds that republish them (Feed Submissions `republish: "full"` or `"summary"`) also have an Approve
+// action, which publishes them in the post's comment feed (comments.go). Comments that auto-moderation published
+// (moderation.go) are replies with a Reject action instead, which removes them again.
 //
 // Items are JSON objects (obj, in a []any) as they are stored; inbox.go keeps only the items that are objects.
 
@@ -18,11 +19,11 @@ import (
 )
 
 const INBOX_WRITER = "pups"
-const INBOX_ABOUT = "https://github.com/bigwide-net/RFCs/blob/main/RFC-12-Inbox-Feeds.md"
-const ACTIONS_ABOUT = "https://github.com/bigwide-net/RFCs/blob/main/RFC-9-Feed-Actions.md"
-const SOURCE_ABOUT = "https://github.com/bigwide-net/RFCs/blob/main/RFC-1-Source-for-JSON-Feeds.md"
+const INBOX_ABOUT = "https://github.com/bigwide-net/RFCs/blob/main/PUPS/PUPS-Inbox.md"
+const ACTIONS_ABOUT = "https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/Feed-Actions.md"
+const SOURCE_ABOUT = "https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Source.md"
 
-// MENTION_KEEP_MS: mentions are kept this long (RFC-12 "Size"). Submissions stay until dismissed.
+// MENTION_KEEP_MS: mentions are kept this long (PUPS Inbox "Size"). Submissions stay until dismissed.
 const MENTION_KEEP_MS = 30 * 24 * 3600_000
 
 // MAX_INBOX_ITEMS: the inbox holds at most this many items. A new item pushes out the oldest mention; waiting
@@ -33,13 +34,13 @@ const MAX_INBOX_ITEMS = 100
 const MAX_ITEMS_PER_HOST = 10
 const EXCERPT_CHARS = 500
 
-// REJECT_CONFIRM is what readers ask before they send Reject Comment (RFC-9 `confirm`).
+// REJECT_CONFIRM is what readers ask before they send Reject Comment (Feed Actions `confirm`).
 const REJECT_CONFIRM = "Remove this comment from your site? Its author is told that you rejected it."
 
 // FALLBACK matches the links and notes that inboxItem() adds for readers without actions.
 var FALLBACK = regexp.MustCompile(`(?s)<p class="without-extension-actions">.*?</p>`)
 
-// ForeignInbox: the inbox is written by another system, or isn't an inbox (RFC-12 "One writer"). Panicked as a
+// ForeignInbox: the inbox is written by another system, or isn't an inbox (PUPS Inbox "One writer"). Panicked as a
 // pointer, caught with try[*ForeignInbox].
 type ForeignInbox struct{ Message string }
 
@@ -232,14 +233,14 @@ func isInboxKey(ctx *Ctx, key *string) bool {
 	return key != nil && safeEqual(inboxKey(ctx), *key)
 }
 
-// dismissPageUrl is the page where readers without actions dismiss, approve or reject an item (RFC-8 fallback); do
+// dismissPageUrl is the page where readers without actions dismiss, approve or reject an item (fallback); do
 // is "dismiss", "approve" or "reject".
 func dismissPageUrl(ctx *Ctx, id, do string) string {
 	return ctx.Config.Base + "/pups/inbox/" + do + "?id=" + rawurlencode(id) + "&key=" + inboxKey(ctx)
 }
 
-// fallbackLink is a link of the fallback for readers without actions (RFC-8), to the page where the owner confirms
-// do. label is HTML.
+// fallbackLink is a link of the fallback for readers without actions (Fallback HTML), to the page where the owner
+// confirms do. label is HTML.
 func fallbackLink(ctx *Ctx, id, do, label string) string {
 	return `<p class="without-extension-actions"><a href="` + h(dismissPageUrl(ctx, id, do)) + `">` + label + `</a></p>`
 }
@@ -311,7 +312,7 @@ func originText(typ, source, account string, edit, toComment bool) string {
 	return what + " from " + account + "."
 }
 
-// originHtml is originText() for readers without actions (RFC-8), linked to url ("" for no link).
+// originHtml is originText() for readers without actions (Fallback HTML), linked to url ("" for no link).
 func originHtml(text, url string) string {
 	text = h(text)
 	if url != "" {
@@ -325,7 +326,7 @@ func originHtml(text, url string) string {
 // publish gets Publish Comment (template `approve`) after the link to its origin, next to Dismiss, and
 // `_pups.republish`: publish, the feed's `republish` (`full` or `summary`) that its author agreed to ("" for a
 // mention, which can't be published). edit says that an earlier version is published already. The source of an
-// encrypted comment (post.Encrypted) can't be read, so nothing links to it (RFC-19).
+// encrypted comment (post.Encrypted) can't be read, so nothing links to it (Encrypted Submissions).
 func inboxItem(ctx *Ctx, id, typ, source, target string, post *FeedItem, content, author, account, publish string, edit bool) obj {
 	approve := publish != ""
 	origin := originText(typ, source, account, edit, typ == "submission" && isCommentRef(ctx, target))
@@ -396,7 +397,7 @@ func withModerationNote(item obj, rating *ModerationRating) obj {
 }
 
 // publishedItem is the inbox item for a comment that was published at url without review, from its item as a
-// submission: a reply (RFC-12), which needs no decision, with a link to the comment, Reject Comment and Dismiss.
+// submission: a reply (PUPS Inbox), which needs no decision, with a link to the comment, Reject Comment and Dismiss.
 // rating is auto-moderation's; without one (nil), its author is a member of the restricted feed (autoApproves()).
 func publishedItem(ctx *Ctx, item obj, url string, rating *ModerationRating) obj {
 	item = rcvClone(item).(obj)

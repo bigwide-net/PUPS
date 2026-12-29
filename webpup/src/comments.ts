@@ -1,8 +1,8 @@
-// Comments on posts: the comment feeds of RFC-1 `_source.comments`, which a PUPS server publishes for the comments
-// that the owner approved (RFC-7 "Publishing comments"), one feed of direct replies per post or comment. A post shows
-// how many comments it has; they open below it, and on the post's own page right away. The replies to a comment open
-// on demand, from their own feed. postviewer parses and renders them (RSS, Atom and JSON Feed comment feeds), with their
-// reactions (RFC-16) as reactions.ts shows them, by the reactions the post's feed takes.
+// Comments on posts: the comment feeds of JSON Feed Source `_source.comments`, which a PUPS server publishes for the
+// comments that the owner approved (PUPS Feeds "Publishing comments"), one feed of direct replies per post or comment.
+// A post shows how many comments it has; they open below it, and on the post's own page right away. The replies to a
+// comment open on demand, from their own feed. postviewer parses and renders them (RSS, Atom and JSON Feed comment
+// feeds), with their reactions as reactions.ts shows them, by the reactions the post's feed takes.
 import { createCommentList, parseCommentsFeed, type CommentOptions } from '@lib/postviewer/src/comments';
 import { addHtml, newHtml } from '@lib/postviewer/src/dom';
 import { markImageBlocks } from '@lib/postviewer/src/image-blocks';
@@ -30,7 +30,8 @@ async function fill(box: HTMLElement, feedUrl: string, count: number | undefined
     box.replaceChildren(newHtml('p', {class: 'wp-comments-note'}, 'Loading comments…'));
     try {
         const comments = await loadComments(feedUrl);
-        // RFC-1: if the counts promise comments that the feed doesn't have, say so instead of "No comments yet".
+        // JSON Feed Source: if the counts promise comments that the feed doesn't have, say so instead of "No comments
+        // yet".
         box.replaceChildren(!comments.length && count
             ? newHtml('p', {class: 'wp-comments-note'}, 'The comments aren’t available right now.')
             : createCommentList(comments, feedUrl, options));

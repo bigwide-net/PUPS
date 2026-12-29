@@ -6,10 +6,10 @@ import { isCleanUrlString, sanitizeText } from 'pups-ui'
 
 /**
  * A post of an id: a stand-alone JSON Feed with one item at https://<host>/posts/<id>, online for POST_TTL_HOURS, and
- * its delivery to the target. A target whose feed names an RFC-4 endpoint in `_submissions` (a feedboard group, a feed
- * that takes comments) gets the post as a submission; that server then tells those the post answers or names (RFC-11
- * "Who sends"). Any other target gets a webmention (RFC-11), at the endpoint that its host's host-meta.json names,
- * and every other host the post names with `@host` a mention by name, from the queue.
+ * its delivery to the target. A target whose feed names a Feed Submissions endpoint in `_submissions` (a feedboard
+ * group, a feed that takes comments) gets the post as a submission; that server then tells those the post answers or
+ * names (the Mentions RFC "Who sends"). Any other target gets a webmention (Mentions), at the endpoint that its host's
+ * host-meta.json names, and every other host the post names with `@host` a mention by name, from the queue.
  */
 
 export interface Profile {
@@ -32,7 +32,7 @@ export interface Delivery {
   endpoint: string
   /** The endpoint's HTTP status. */
   status: number
-  /** RFC-4: the status page of the submission. */
+  /** Feed Submissions: the status page of the submission. */
   statusUrl?: string
   /** What the endpoint said, if anything. */
   message?: string
@@ -44,7 +44,7 @@ export type Result<T> = { ok: true; value: T } | Failure
 export const fail = (status: number, error: string, message: string, delivery?: Delivery): Failure =>
   ({ ok: false, status, error, message, ...delivery && { delivery } })
 
-/** At most this many hosts get a mention by name (RFC-11 "Both"). */
+/** At most this many hosts get a mention by name (Mentions "Both"). */
 const MAX_NAMED = 20
 
 export const iso = (ms: number) => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z')
@@ -101,7 +101,7 @@ async function send(r: Receiver, protocol: Delivery['protocol'], endpoint: strin
 }
 
 /**
- * Delivers a post: as an RFC-4 submission if the target's feed (or the feed it belongs to, for comment feeds and
+ * Delivers a post: as a submission if the target's feed (or the feed it belongs to, for comment feeds and
  * archives) has `_submissions`, else as a webmention to the endpoint of the target's host.
  */
 export async function deliver(r: Receiver, source: string, target: string): Promise<Result<Delivery>> {
@@ -112,7 +112,8 @@ export async function deliver(r: Receiver, source: string, target: string): Prom
       submissions = await feedSubmissions(r.feeds, await loadFeed(r.feeds, url))
     } catch (e) {
       if (!(e instanceof FetchError)) throw e
-      // Posts here are public, and can't be encrypted (RFC-19): never an answer in a feed that only some may read (RFC-18).
+      // Posts here are public, and can't be encrypted (Encrypted Submissions): never an answer in a feed that only some
+      // may read (Restricted Feeds).
       if (e.status == 401 || e.status == 403) return fail(422, 'target_restricted', 'Only the members of this feed can read it, but posts of this id are public')
       return fail(e.gone ? 422 : 502, 'target_unreachable', `The target can't be read: ${e.message}`)
     }
@@ -121,7 +122,7 @@ export async function deliver(r: Receiver, source: string, target: string): Prom
   }
   const host = urlHost(url)!
   const endpoint = await mentionEndpointOf(r, host)
-  if (!endpoint) return fail(422, 'no_endpoint', `${host} takes neither submissions (RFC-4) for this target nor mentions (RFC-11)`)
+  if (!endpoint) return fail(422, 'no_endpoint', `${host} takes neither submissions (Feed Submissions) for this target nor mentions`)
   return send(r, 'rfc11', endpoint, source, target)
 }
 

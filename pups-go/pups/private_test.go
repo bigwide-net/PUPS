@@ -1,6 +1,6 @@
 package pups
 
-// Private areas (RFC-6 "Private areas"): /appdata/<client-host>/private/ and declared paths in /pups/private/. A port
+// Private areas (PUPS "Private areas"): /appdata/<client-host>/private/ and declared paths in /pups/private/. A port
 // of pups-php's tests/private_test.php.
 
 import (

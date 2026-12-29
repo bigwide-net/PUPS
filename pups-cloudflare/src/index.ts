@@ -122,7 +122,7 @@ function ownerRoutes(req: Request, url: URL, s: Settings, env: Env, ctx: Executi
     const raw = e.path + path.slice(urlPath.length)
     const file = () => cors(req, () => serve(req, raw, s, env))
     // In front of an existing website, a declared file that nobody has uploaded yet comes from the
-    // origin. Never a private one: its 404 must not reveal or hide anything (RFC-6 "Private areas").
+    // origin. Never a private one: its 404 must not reveal or hide anything (PUPS "Private areas").
     return s.originFallback && !isPrivateRaw(raw, s) ? file().then(r => r.status == 404 ? fetch(req) : r) : file()
   }
   // A public_base on the owner's domain with another path than storage_base.

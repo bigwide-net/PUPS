@@ -48,7 +48,7 @@ function etagMatches(string $header, string $etag): bool
 }
 
 /**
- * PUT or DELETE of a file (RFC-6 "Upload API"). `rawPath` is percent-encoded and relative
+ * PUT or DELETE of a file (PUPS "Upload API"). `rawPath` is percent-encoded and relative
  * to storage_base, starting with `/`. Shared by the direct API and the POST fallback.
  */
 function writeFile(Request $req, string $method, string $rawPath, Ctx $ctx): Response
@@ -61,7 +61,7 @@ function writeFile(Request $req, string $method, string $rawPath, Ctx $ctx): Res
     $ifNoneMatch = reqHeader($req, 'if-none-match');
     $files = $ctx->files;
     if (($owner = keptFileOwner($path, $c)) && isKeptFile($ctx, $owner))
-        throw new HttpError(403, 'forbidden', "This server writes the archives and comment feeds of $owner (RFC-7). Change its items with PUT or POST of $owner.");
+        throw new HttpError(403, 'forbidden', "This server writes the archives and comment feeds of $owner (PUPS Feeds). Change its items with PUT or POST of $owner.");
 
     if ($method === 'DELETE')
         return $files->locked(function () use ($files, $path, $ifMatch, $grant, $ctx) {
@@ -98,7 +98,7 @@ function writeFile(Request $req, string $method, string $rawPath, Ctx $ctx): Res
         fclose($out);
         if ($type[2] && !isUtf8(file_get_contents($tmp)))
             throw new HttpError(415, 'unsupported_type', 'Text files must be UTF-8');
-        // A feed file with the marker is kept by the server (RFC-7 "Kept feeds").
+        // A feed file with the marker is kept by the server (PUPS Feeds "Kept feeds").
         $kept = isFeedPath($path, $c) && isKept(json_decode(file_get_contents($tmp), false, 512)) ? file_get_contents($tmp) : null;
 
         // Under the lock, no other request can change the file between the precondition check and the write.
@@ -110,7 +110,7 @@ function writeFile(Request $req, string $method, string $rawPath, Ctx $ctx): Res
                 throw new HttpError(412, 'precondition_failed', $existing ? 'The file has changed' : 'The file does not exist');
             if ($kept !== null)
                 return putKeptFeed($ctx, $path, $rawPath, $kept, $existing, $grant);
-            // An ordinary file can't be restricted, nor replace a restricted feed (RFC-18).
+            // An ordinary file can't be restricted, nor replace a restricted feed.
             if (isFeedPath($path, $c)) {
                 $doc = json_decode(file_get_contents($tmp), false, 512);
                 checkAccess($doc, false, $files->read($path));
@@ -150,7 +150,7 @@ function postEndpoint(Request $req, Ctx $ctx): Response
 }
 
 /**
- * Headers on every uploaded file: they make sure an upload is always treated as data (RFC-6
+ * Headers on every uploaded file: they make sure an upload is always treated as data (PUPS
  * "Serving files"). A fresh read must not be stored by any cache; `Vary` keeps a cache that
  * stored a public read from answering a request with a token with it.
  */
@@ -171,11 +171,11 @@ const PRIVATE_HEADERS = ['Cache-Control' => 'no-store', 'Vary' => 'Authorization
 
 /**
  * Read of an uploaded file, with conditional and range requests. `rawPath` is percent-encoded.
- * With a bearer token of any scope, it is a fresh read (RFC-6 "Fresh reads"): caches pass it
+ * With a bearer token of any scope, it is a fresh read (PUPS "Fresh reads"): caches pass it
  * on, and an invalid token gets 401 instead of a public read. Files come from disk either way.
- * Private files (RFC-6 "Private areas") need a token whose scope covers them, which is checked
+ * Private files (PUPS "Private areas") need a token whose scope covers them, which is checked
  * before looking for the file, so that the answer never tells whether it exists. The same goes for
- * the files of a restricted feed (RFC-18), which its members can read with identity tokens.
+ * the files of a restricted feed, which its members can read with identity tokens.
  */
 function serveFile(Request $req, string $rawPath, Ctx $ctx): Response
 {

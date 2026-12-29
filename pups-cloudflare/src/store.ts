@@ -16,7 +16,7 @@ export const REFRESH_TTL = 180 * 24 * 3600_000
 export const SESSION_TTL = 30 * 24 * 3600_000
 /**
  * A replaced refresh token stays usable this long, as long as nothing issued by the refresh
- * that replaced it has been used (RFC-6 "Grace period": at least 60 s, at most 5 min).
+ * that replaced it has been used (PUPS "Grace period": at least 60 s, at most 5 min).
  */
 export const REFRESH_GRACE = 120_000
 const LOGIN_WINDOW = 15 * 60_000
@@ -104,7 +104,7 @@ export class PupsStore extends DurableObject<Env> {
     for (const [name, type] of [['current_refresh', 'TEXT'], ['prev_refresh', 'TEXT'], ['replaced_at', 'INTEGER'],
       ['successor_access', 'TEXT'], ['successor_used', 'INTEGER NOT NULL DEFAULT 0']])
       if (!columns.has(name)) this.sql.exec(`ALTER TABLE grants ADD COLUMN ${name} ${type}`)
-    // Read tokens (RFC-10) are marked in the log.
+    // Read tokens (Identity Tokens) are marked in the log.
     if (!this.sql.exec('PRAGMA table_info(identity_log)').toArray().some(r => r.name == 'read'))
       this.sql.exec('ALTER TABLE identity_log ADD COLUMN read INTEGER NOT NULL DEFAULT 0')
   }
@@ -167,7 +167,7 @@ export class PupsStore extends DurableObject<Env> {
     return s
   }
 
-  // --- Identity tokens (RFC-10) -----------------------------------------------------
+  // --- Identity tokens -----------------------------------------------------
 
   /** The key that signs identity tokens, if there is one. It never leaves this object but to sign. */
   signingKey(): SigningKey | undefined {
@@ -393,7 +393,7 @@ export class PupsStore extends DurableObject<Env> {
 
   /**
    * Rotates a refresh token. Reusing a token that was already replaced revokes the whole
-   * grant, because it means the token was copied. Exception (RFC-6 grace period): the
+   * grant, because it means the token was copied. Exception (PUPS grace period): the
    * token replaced last can be used again within REFRESH_GRACE as long as nothing issued by
    * its replacement has been used; the unused replacement tokens are then revoked.
    */

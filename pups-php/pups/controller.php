@@ -1,6 +1,6 @@
 <?php
 /**
- * The Personal Upload Server (RFC-6) for PHP: routing, error handling and sending the
+ * The Personal Upload Server for PHP: routing, error handling and sending the
  * response. index.php calls run(); the tests call handle() directly. See README.md.
  */
 

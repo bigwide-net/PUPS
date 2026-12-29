@@ -1,7 +1,7 @@
 package pups
 
-// Comment HTML and Markdown (RFC-5): commenthtml.go and markdown.go against the cases that pups-inbox (markdown-it)
-// runs too, and the rules applied to comments.
+// Comment HTML and Markdown (Comment HTML): commenthtml.go and markdown.go against the cases that pups-inbox
+// (markdown-it) runs too, and the rules applied to comments.
 
 import (
 	"os"
@@ -70,8 +70,8 @@ func TestCommentHtmlCases(t *testing.T) {
 	}
 }
 
-// comment html: the examples of RFC-5
-func TestCommentHtmlRfc5Examples(t *testing.T) {
+// comment html: the examples of Comment HTML
+func TestCommentHtmlRfcExamples(t *testing.T) {
 	all := obj{"minLength": 2, "maxLength": 2000, "allowStyle": true, "allowLinks": true, "allowCode": true}
 	md := "Works for me with `curl -I`.\n\nSee [RFC 5005](https://www.rfc-editor.org/rfc/rfc5005), *section 2*."
 	html := "<p>Works for me with <code>curl -I</code>.</p>\n<p>See <a href=\"https://www.rfc-editor.org/rfc/rfc5005\">RFC 5005</a>, <em>section 2</em>.</p>"
@@ -135,7 +135,7 @@ func mentionInboxAction(a *TestApp, id, do string) *Res {
 	return a.Req("POST", action[len(ORIGIN):], H{"content-type": "application/json"}, "{}")
 }
 
-// comments: checked against the features of the policy (RFC-5); published with their Markdown
+// comments: checked against the features of the policy (Comment HTML); published with their Markdown
 func TestCommentsFeaturesAndMarkdown(t *testing.T) {
 	a, tok := mentionCommentSetup(t, obj{"allowLists": true, "urlAutoLinking": true})
 	mentionPostTo(a, tok, obj{"id": "p-12", "content_text": "A post"})

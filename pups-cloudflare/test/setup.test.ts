@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { authorizeUrl, call, form, mockClientFetch, PASSWORD, pkce, registerClient } from './helpers'
 
-/** The setup that an app's authorization request starts (RFC-6 "First-run setup"). Own storage: this file sets up the owner itself. */
+/** The setup that an app's authorization request starts (PUPS "First-run setup"). Own storage: this file sets up the owner itself. */
 
 beforeAll(() => mockClientFetch())
 

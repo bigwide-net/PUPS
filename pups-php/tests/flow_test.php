@@ -557,7 +557,7 @@ test('host-meta.json: profile images in /pups/images/ and their URL properties',
     $banner = 'https://bigwide.net/ns/banner';
     eq($t->hostMeta($tok, ['action' => 'set-property', 'property' => $avatar, 'value' => ORIGIN . '/pups/images/x.png'])->status, 201);
     eq($t->hostMeta($tok, ['action' => 'set-property', 'property' => $banner, 'value' => ORIGIN . '/pups/images/sub/b.jpg'])->status, 201);
-    // How the avatar is shown (RFC-15 avatar-shape): text, not a URL
+    // How the avatar is shown (Site Profiles avatar-shape): text, not a URL
     $shape = 'https://bigwide.net/ns/avatar-shape';
     eq($t->hostMeta($tok, ['action' => 'set-property', 'property' => $shape, 'value' => 'circle'])->status, 201);
     foreach ([ORIGIN . '/feed/x.png', ORIGIN . '/pups/x.png', 'https://evil.example/pups/images/x.png'] as $value)

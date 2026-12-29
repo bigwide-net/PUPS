@@ -4,7 +4,7 @@ import { store } from '../src/settings'
 import { storage } from './fakes'
 import { bearer, call, connect, env, form, mockClientFetch, ORIGIN, PASSWORD, put, registerClient, setupOwner, testEnv, useEnv } from './helpers'
 
-// Identity tokens (RFC-10): the scope, the token exchange, the JWK Set and the log on the apps page. Ported from
+// Identity tokens: the scope, the token exchange, the JWK Set and the log on the apps page. Ported from
 // pups-cloudflare, with the place of the key and the log in the storage zone.
 
 const app = registerClient('reader.example')

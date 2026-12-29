@@ -3,7 +3,7 @@
 namespace Pups;
 
 /**
- * Dismissing, approving and rejecting inbox items: the RFC-9 actions that readers send (POST
+ * Dismissing, approving and rejecting inbox items: the feed actions that readers send (POST
  * /pups/inbox/action, with `do=approve` for Approve, `do=reject` for Reject), and, for readers
  * without actions, the pages that the fallback links open (/pups/inbox/dismiss,
  * /pups/inbox/approve, /pups/inbox/reject), where the owner confirms. All are authorized by the inbox's capability key, which only apps that can
@@ -12,7 +12,7 @@ namespace Pups;
 
 /**
  * Removes an item from the inbox. A comment that could have been approved is rejected: its status
- * page says so (RFC-4 `moderation-rejected`). Returns whether the item was there.
+ * page says so (Feed Submissions `moderation-rejected`). Returns whether the item was there.
  */
 function dismissItem(Ctx $ctx, string $id, string $via): bool
 {
@@ -47,7 +47,7 @@ function approveItem(Ctx $ctx, string $id, string $via): string
 
 /**
  * Removes a comment that auto-moderation published, and the replies to it, from the comment feeds
- * (withdrawComment()), removes it from the inbox, and tells its author on the status page (RFC-4
+ * (withdrawComment()), removes it from the inbox, and tells its author on the status page (Feed Submissions
  * `moderation-rejected`). Returns whether the comment was still published. Throws 404 if the item
  * isn't in the inbox, 409 if it can't be rejected.
  */
@@ -63,7 +63,7 @@ function rejectItem(Ctx $ctx, string $id, string $via): bool
     return (bool) $removed;
 }
 
-/** POST /pups/inbox/action?id=…&key=… (RFC-9 "Performing an action"). */
+/** POST /pups/inbox/action?id=…&key=… (Feed Actions "Performing an action"). */
 function inboxActionEndpoint(Request $req, Ctx $ctx): Response
 {
     if ($req->method !== 'POST')
@@ -94,7 +94,7 @@ function inboxActionEndpoint(Request $req, Ctx $ctx): Response
     return json(['message' => 'Removed from your inbox', 'actions' => [['type' => 'display', 'text' => 'Dismissed']]], 200, ['Cache-Control' => 'no-store']);
 }
 
-/** GET shows the item and a button, POST dismisses, approves or rejects it (RFC-9: a link never acts by itself). */
+/** GET shows the item and a button, POST dismisses, approves or rejects it (Feed Actions: a link never acts by itself). */
 function dismissPage(Request $req, Ctx $ctx, string $do = 'dismiss'): Response
 {
     $c = $ctx->config;

@@ -94,7 +94,7 @@ export interface ConfirmOptions {
 
 /**
  * How the owner confirms a form (`[data-confirm]`). With a passkey, the page shows nothing: owner.js asks for the
- * passkey when the form is submitted, and the server doesn't accept the password (RFC-6 "Owner authentication").
+ * passkey when the form is submitted, and the server doesn't accept the password (PUPS "Owner authentication").
  * Without one, owner.js asks for the password in a dialog; the page has a password field only without JavaScript
  * (`noscript`), or with `inline`.
  */

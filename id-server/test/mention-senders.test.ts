@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { api, call, jsonFeed, mockFetch, register, runAlarm, sql, web } from './helpers'
 
-/** Forwarded mentions (RFC-11 "Forwarded mentions"): org.example forwards the mentions it receives to the id. */
+/** Forwarded mentions (Mentions "Forwarded mentions"): org.example forwards the mentions it receives to the id. */
 
 const HOST = 'member.downread.test'
 const ORG = 'https://org.example/'

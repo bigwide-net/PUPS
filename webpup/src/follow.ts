@@ -6,7 +6,7 @@ import { addHtml, newHtml, newSvg } from '@lib/postviewer/src/dom';
 import { icon } from '@lib/socialspec/src/icons';
 
 /** Subscribe URLs: {url} = the feed URL encoded, {rawUrl} = as is, {site} = the domain. The feeds
- *  are JSON Feeds (RFC-7), so only readers that read JSON Feed belong here. */
+ *  are JSON Feeds (PUPS Feeds), so only readers that read JSON Feed belong here. */
 export const READERS: {name: string, url: string}[] = [
     {name: 'Downread', url: 'https://feeds.downread.com/add?url={url}'},
     {name: 'Feedbin', url: 'https://feedbin.com/?subscribe={url}'},

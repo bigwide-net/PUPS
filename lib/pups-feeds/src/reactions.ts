@@ -1,7 +1,7 @@
 import type { JsonObject } from './kept'
 
 /**
- * Reactions (RFC-16): which account gave which reaction to the posts of a kept feed and to the comments on them, kept
+ * Reactions: which account gave which reaction to the posts of a kept feed and to the comments on them, kept
  * by the server where nothing serves it, and the counts that the items carry in `_reactions`. A port of pups-php's
  * lib/reactions.php.
  *
@@ -11,7 +11,7 @@ import type { JsonObject } from './kept'
  * submission it came from, so that deleting that submission removes it. The feeds publish only the counts.
  */
 
-export const REACTIONS_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-16-Reactions.md'
+export const REACTIONS_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md#reactions'
 export const REACTIONS_DIR = '/pups/private/reactions'
 
 /** An account's reaction: the emoji as the policy spells it, and the submission it came from. */
@@ -69,8 +69,9 @@ export function reactionsText(record: ReactionRecord): string | undefined {
 }
 
 /**
- * The counts of an item's reactions for `_reactions` (RFC-16 "The counts"): the emoji of `order`, the policy's, in its
- * order, then those that the policy no longer lists, in the order they first appear. Undefined if there are none.
+ * The counts of an item's reactions for `_reactions` (Reactions "Reaction counts"): the emoji of `order`, the policy's,
+ * in its order, then those that the policy no longer lists, in the order they first appear. Undefined if there are
+ * none.
  */
 export function countReactions(e: Reactions, order: string[]): JsonObject | undefined {
   const counts = new Map<string, number>()

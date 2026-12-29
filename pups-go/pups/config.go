@@ -8,16 +8,16 @@ import (
 
 const VERSION = "0.1.0"
 
-// IMPLEMENTATION is the name in the configuration document's `implementation` (RFC-6).
+// IMPLEMENTATION is the name in the configuration document's `implementation` (PUPS).
 const IMPLEMENTATION = "pups-go"
 const SPEC_VERSION = "0.1"
 
-// PUPS_REL is the link relation of the configuration document in host-meta.json (placeholder, see RFC-6).
+// PUPS_REL is the link relation of the configuration document in host-meta.json (placeholder, see PUPS).
 const PUPS_REL = "https://bigwide.net/ns/personal-storage"
 
-// IDENTITY_KEYS_REL is the link relation of the JWK Set in host-meta.json (RFC-10 "Announcing the keys"): servers
-// that check an identity token find the keys there. Whoever can write a link with it can sign in as the owner, so no
-// app may.
+// IDENTITY_KEYS_REL is the link relation of the JWK Set in host-meta.json (Identity Tokens "Announcing the keys"):
+// servers that check an identity token find the keys there. Whoever can write a link with it can sign in as the owner,
+// so no app may.
 const IDENTITY_KEYS_REL = "https://bigwide.net/ns/identity-keys"
 
 // ISSUER_PROP is the property of that link with the issuer, which a token's `iss` must equal.
@@ -27,15 +27,15 @@ const ISSUER_PROP = "https://bigwide.net/ns/issuer"
 const PUPS_CLIENT_PROP = "https://bigwide.net/ns/pups#client"
 const PUPS_PROP_PREFIX = "https://bigwide.net/ns/pups#"
 
-// PAGES_REL links to the site's Markdown pages (RFC-15 "Pages").
+// PAGES_REL links to the site's Markdown pages (Site Profiles "Pages").
 const PAGES_REL = "https://bigwide.net/ns/pages"
 
 // LEGACY_PAGES_REL is the former name of PAGES_REL, accepted from apps, declarations and readers until a later
 // version.
 const LEGACY_PAGES_REL = "https://bigwide.net/ns/webpup-pages"
 
-// PROFILE_TYPE_PROP is the kind of site (RFC-15 "Profile types"), a top-level property of host-meta.json. Without
-// it, readers assume `person`.
+// PROFILE_TYPE_PROP is the kind of site (Site Profiles "Profile types"), a top-level property of host-meta.json.
+// Without it, readers assume `person`.
 const PROFILE_TYPE_PROP = "https://bigwide.net/ns/profile-type"
 
 var PROFILE_TYPES = []string{"person", "publication", "organization", "forum", "app"}
@@ -45,7 +45,7 @@ const HOST_META_PATH = "/.well-known/host-meta.json"
 const OAUTH_METADATA_PATH = "/.well-known/oauth-authorization-server"
 const MIN_SETUP_SECRET = 16
 
-// INBOX_PATH is the owner's inbox (RFC-12), written by the built-in mention and comment receiver.
+// INBOX_PATH is the owner's inbox (PUPS Inbox), written by the built-in mention and comment receiver.
 const INBOX_PATH = "/pups/private/inbox.json"
 
 // FORBIDDEN_WELL_KNOWN are files under /.well-known/ that may never be declared as well-known paths.
@@ -99,9 +99,10 @@ type Config struct {
 	MaxStorageBytes int64
 	WritesPerMinute int64
 	WellKnown       []WellKnown
-	// Mentions: receive mentions (RFC-11) at /pups/mention and write them into the inbox.
+	// Mentions: receive mentions at /pups/mention and write them into the inbox.
 	Mentions bool
-	// Comments: receive comments on the owner's feeds (RFC-4) at /pups/comments and write them into the inbox.
+	// Comments: receive comments on the owner's feeds (Feed Submissions) at /pups/comments and write them into the
+	// inbox.
 	Comments bool
 	// ProfileType that PUPS sets in host-meta.json (one of PROFILE_TYPES), or "" to set none.
 	ProfileType string
@@ -114,7 +115,8 @@ type Config struct {
 	ExtraCa              string
 	// RpId is the WebAuthn relying party ID: the owner's host without port.
 	RpId string
-	// IdentityTokens: whether the server issues identity tokens (RFC-10, identity.go). Always on; tests turn it off.
+	// IdentityTokens: whether the server issues identity tokens (Identity Tokens, identity.go). Always on; tests turn
+	// it off.
 	IdentityTokens bool
 	// TLSMode is the server's "tls" setting ("acme", "files" or "off"), for the checks of the server page; "" when
 	// the handler runs without Serve() (tests).
@@ -255,7 +257,7 @@ func (c *Config) Path(p string) string {
 }
 
 // The only well-known directories under the server's own /pups/: the site's profile images and pages, and the
-// private paths that extensions of RFC-6 define inside /pups/private/.
+// private paths that extensions of PUPS define inside /pups/private/.
 const IMAGES_PATH = "/pups/images/"
 const PAGES_PATH = "/pups/pages/"
 const PRIVATE_PATH = "/pups/private/"
@@ -263,7 +265,7 @@ const PRIVATE_PATH = "/pups/private/"
 // PUBLIC_ONLY_FIELDS are fields that private paths can't have: private files are never linked and have no public URL.
 var PUBLIC_ONLY_FIELDS = []string{"url", "rels", "properties", "link_properties", "url_properties", "single_rels"}
 
-// defaultWellKnown is the list of well-known paths (RFC-6), served at the domain root. In a folder installation only
+// defaultWellKnown is the list of well-known paths (PUPS), served at the domain root. In a folder installation only
 // /.well-known/ reaches PUPS at the domain root, so the feeds are left out there, and the profile images and pages
 // stay at storage_base.
 func defaultWellKnown(origin, basePath string) []any {
@@ -296,7 +298,7 @@ func defaultWellKnown(origin, basePath string) []any {
 			"properties": []any{ns + "webpup-footer"}, "url_properties": []any{ns + "webpup-footer"}, "description": "your site's pages"})
 }
 
-// inboxWellKnown is the inbox of RFC-12, a private path: it has nothing but the path.
+// inboxWellKnown is the inbox of PUPS Inbox, a private path: it has nothing but the path.
 func inboxWellKnown() obj {
 	return obj{"path": INBOX_PATH, "description": "your inbox"}
 }

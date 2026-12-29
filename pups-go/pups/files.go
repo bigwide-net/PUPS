@@ -1,6 +1,6 @@
 package pups
 
-// The upload API (RFC-6 "Upload API"): PUT and DELETE with preconditions, the POST fallback, and reads of uploaded
+// The upload API (PUPS "Upload API"): PUT and DELETE with preconditions, the POST fallback, and reads of uploaded
 // files with ETags, conditional and range requests, also of private files.
 
 import (
@@ -68,7 +68,7 @@ func etagMatches(header, etag string) bool {
 	return false
 }
 
-// writeFile is the PUT or DELETE of a file (RFC-6 "Upload API"). rawPath is percent-encoded and relative to
+// writeFile is the PUT or DELETE of a file (PUPS "Upload API"). rawPath is percent-encoded and relative to
 // storage_base, starting with `/`. Shared by the direct API and the POST fallback.
 func writeFile(req *Request, method, rawPath string, ctx *Ctx) *Response {
 	c := ctx.Config
@@ -79,7 +79,7 @@ func writeFile(req *Request, method, rawPath string, ctx *Ctx) *Response {
 	ifNoneMatch := reqHeader(req, "if-none-match")
 	files := ctx.Files
 	if owner := keptFileOwner(path, c); owner != "" && isKeptFile(ctx, owner) {
-		fail(403, "forbidden", fmt.Sprintf("This server writes the archives and comment feeds of %s (RFC-7). Change its items with PUT or POST of %s.", owner, owner))
+		fail(403, "forbidden", fmt.Sprintf("This server writes the archives and comment feeds of %s (PUPS Feeds). Change its items with PUT or POST of %s.", owner, owner))
 	}
 
 	if method == "DELETE" {
@@ -129,7 +129,7 @@ func writeFile(req *Request, method, rawPath string, ctx *Ctx) *Response {
 		if t.Text && !isUtf8(content) {
 			fail(415, "unsupported_type", "Text files must be UTF-8")
 		}
-		// A feed file with the marker is kept by the server (RFC-7 "Kept feeds").
+		// A feed file with the marker is kept by the server (PUPS Feeds "Kept feeds").
 		if isFeedPath(path, c) {
 			if doc, _ := jsonDecodeString(content); isKept(doc) {
 				kept = &content
@@ -153,7 +153,7 @@ func writeFile(req *Request, method, rawPath string, ctx *Ctx) *Response {
 		if kept != nil {
 			return putKeptFeed(ctx, path, rawPath, *kept, existing, grant)
 		}
-		// An ordinary file can't be restricted, nor replace a restricted feed (RFC-18).
+		// An ordinary file can't be restricted, nor replace a restricted feed.
 		if isFeedPath(path, c) {
 			doc, _ := jsonDecodeString(readFileOr(tmp, ""))
 			checkAccess(doc, false, files.Read(path))
@@ -208,7 +208,7 @@ func postEndpoint(req *Request, ctx *Ctx) *Response {
 	return writeFile(req, method, encodePath(*path), ctx)
 }
 
-// fileHeaders are the headers on every uploaded file: they make sure an upload is always treated as data (RFC-6
+// fileHeaders are the headers on every uploaded file: they make sure an upload is always treated as data (PUPS
 // "Serving files"). A fresh read must not be stored by any cache; `Vary` keeps a cache that stored a public read from
 // answering a request with a token with it.
 func fileHeaders(contentType string, fresh bool) H {
@@ -231,10 +231,10 @@ func fileHeaders(contentType string, fresh bool) H {
 var PRIVATE_HEADERS = H{"Cache-Control": "no-store", "Vary": "Authorization"}
 
 // serveFile is the read of an uploaded file, with conditional and range requests. rawPath is percent-encoded. With a
-// bearer token of any scope, it is a fresh read (RFC-6 "Fresh reads"): caches pass it on, and an invalid token gets
-// 401 instead of a public read. Files come from disk either way. Private files (RFC-6 "Private areas") need a token
+// bearer token of any scope, it is a fresh read (PUPS "Fresh reads"): caches pass it on, and an invalid token gets
+// 401 instead of a public read. Files come from disk either way. Private files (PUPS "Private areas") need a token
 // whose scope covers them, which is checked before looking for the file, so that the answer never tells whether it
-// exists. The same goes for the files of a restricted feed (RFC-18), which its members can read with identity tokens.
+// exists. The same goes for the files of a restricted feed, which its members can read with identity tokens.
 func serveFile(req *Request, rawPath string, ctx *Ctx) (res *Response) {
 	path := tryParsePath(rawPath, ctx.Config)
 	// Also for a path that is invalid, so that even its 404 is never cached.

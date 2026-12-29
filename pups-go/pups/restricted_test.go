@@ -1,6 +1,6 @@
 package pups
 
-// Restricted feeds (RFC-18): who reads the feed file, its archives and its comment feeds, and what host-meta.json
+// Restricted feeds: who reads the feed file, its archives and its comment feeds, and what host-meta.json
 // says. A port of pups-php's tests/restricted_test.php.
 
 import (
@@ -178,7 +178,7 @@ func TestRestrictedReaders(t *testing.T) {
 	eq(t, []any{a.Put("/feed/family/media/x9.json", tok, "{}").Status, statusAs(a, "/feed/family/media/x9.json", "")}, []any{201, 200})
 }
 
-// restricted feeds: identity tokens are checked as RFC-10 says, with the keys kept
+// restricted feeds: identity tokens are checked as Identity Tokens says, with the keys kept
 func TestRestrictedTokenChecks(t *testing.T) {
 	a, _ := familySetup(t)
 	const bob = "bob.example.net"

@@ -1,7 +1,7 @@
 {
   "name": "pups-bunny",
   "version": "0.1.0",
-  "description": "Personal Upload Server (RFC-6) for Bunny.net Edge Scripting and Bunny Storage",
+  "description": "Personal Upload Server for Bunny.net Edge Scripting and Bunny Storage",
   "private": true,
   "type": "module",
   "scripts": {

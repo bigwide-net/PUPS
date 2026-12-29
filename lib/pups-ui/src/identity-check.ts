@@ -1,14 +1,14 @@
 import { IDENTITY_KEYS_REL, ISSUER_PROP } from './identity-tokens'
 
 /**
- * Checking the identity tokens of others (RFC-10 "Checking a token"), for restricted feeds (RFC-18). The keys come from
+ * Checking the identity tokens of others (Identity Tokens "Checking a token"), for restricted feeds. The keys come from
  * the host-meta.json of the token's domain and the JWK Set it names. Only fetch() and Web Crypto, so that it runs on
  * Workers, Bunny and Node.
  */
 
 /** Seconds of clock skew. */
 const SKEW = 60
-/** Lifetimes that RFC-10 allows, in seconds: without a scope, and of a read token. */
+/** Lifetimes that Identity Tokens allows, in seconds: without a scope, and of a read token. */
 const MAX_TTL = 300
 const MAX_READ_TTL = 86_400
 const MAX_TOKEN = 4096
@@ -107,7 +107,7 @@ function bits(n: string): number {
   return first < 0 ? 0 : (b.length - first) * 8 - Math.clz32(b[first]!) + 24
 }
 
-/** Fetches a domain's issuer and keys (RFC-10 "Announcing the keys"). */
+/** Fetches a domain's issuer and keys (Identity Tokens "Announcing the keys"). */
 async function discover(c: IdentityChecker, host: string, now: number): Promise<Known> {
   try {
     const meta = await getJson(c, `https://${host}/.well-known/host-meta.json`)

@@ -7,25 +7,25 @@ import { autoApproves, readersOf, restriction } from './access'
 import { countReactions, parseReactions, type Reactions, reactionsPath, reactionsText, setReactions } from './reactions'
 
 /**
- * Comment feeds (RFC-7 "Publishing comments"): the comments on the owner's posts, and the replies to them, that the
- * owner approved in the inbox, republished by the server (RFC-4 `republish: "full"` or `"summary"`); a port of
- * pups-php's lib/comments.php. Every post or comment with replies has one comment feed of its direct replies, newest
- * first: a post's is `<feed dir>/comments/<index>.json`, a comment's `<feed dir>/comments/<index>/<comment id>.json`,
- * whatever its depth (see commentFeedPath()). The item's `_source.comments` (RFC-1) names it with the counts, and the
- * comment feed names the item it answers in `_pups.inReplyTo`. Replies are nested as deep as the feed's policy allows
- * (RFC-4 `maxDepth`), and at most MAX_DEPTH_LIMIT levels.
+ * Comment feeds (PUPS Feeds "Publishing comments"): the comments on the owner's posts, and the replies to them, that
+ * the owner approved in the inbox, republished by the server (Feed Submissions `republish: "full"` or `"summary"`); a
+ * port of pups-php's lib/comments.php. Every post or comment with replies has one comment feed of its direct replies,
+ * newest first: a post's is `<feed dir>/comments/<index>.json`, a comment's `<feed dir>/comments/<index>/<comment
+ * id>.json`, whatever its depth (see commentFeedPath()). The item's `_source.comments` (JSON Feed Source) names it with
+ * the counts, and the comment feed names the item it answers in `_pups.inReplyTo`. Replies are nested as deep as the
+ * feed's policy allows (Feed Submissions `maxDepth`), and at most MAX_DEPTH_LIMIT levels.
  *
  * Like kept.ts, this does no I/O of its own but reading: publishComment() and unpublishComment() return what to write.
  */
 
-/** RFC-4's default `commentLimit`: the comments a post may have, on all levels. */
+/** Feed Submissions' default `commentLimit`: the comments a post may have, on all levels. */
 export const COMMENT_LIMIT = 1000
-/** RFC-4's default `maxDepth`, and the deepest nesting the server publishes. */
+/** Feed Submissions' default `maxDepth`, and the deepest nesting the server publishes. */
 export const MAX_DEPTH = 5
 export const MAX_DEPTH_LIMIT = 10
-const RFC4_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-4-Feed-Submissions.md'
+const SUBMISSIONS_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md'
 
-/** A policy's `maxDepth` as the server applies it: RFC-4's default if it is missing, and between 1 and MAX_DEPTH_LIMIT. */
+/** A policy's `maxDepth` as the server applies it: Feed Submissions' default if it is missing, and between 1 and MAX_DEPTH_LIMIT. */
 export const maxDepthOf = (v: unknown) => Number.isInteger(v) ? Math.max(1, Math.min(MAX_DEPTH_LIMIT, v as number)) : MAX_DEPTH
 
 /** A comment feed of a thread: its path, the id of the item it answers, and the document as stored. */
@@ -140,19 +140,19 @@ function newCommentFeed(host: FeedHost, t: Thread): JsonObject {
     title: name,
     home_page_url: http(t.parent.url) ?? http(t.post.url) ?? host.me,
     feed_url: host.publicUrl(last(t.levels).path),
-    user_comment: `${t.depth == 1 ? 'The comments on' : 'The replies to'} ${t.parentAddress} that the owner approved, republished by a Personal Upload Server (PUPS) following ${FEED_SPEC} and ${RFC4_SPEC}.`,
+    user_comment: `${t.depth == 1 ? 'The comments on' : 'The replies to'} ${t.parentAddress} that the owner approved, republished by a Personal Upload Server (PUPS) following ${FEED_SPEC} and ${SUBMISSIONS_SPEC}.`,
     _pups: { about: FEED_SPEC, pupsControlled: true, inReplyTo: t.parentAddress },
-    // As the archives of a restricted feed (RFC-18).
+    // As the archives of a restricted feed.
     ...readersOf(t.feed.doc) && { _access: { level: 'restricted' } },
     items: [],
   }
 }
 
 /**
- * Turns the target in a comment's `_source.inReplyTo` into RFC-1's object form, with the feed that holds what it answers
- * (the target without its `#id`) and a title, which a reader shows as "In reply to …": for a comment on a post, the
- * title of the post's feed; for a reply, the title of the comment it answers, if it has one, else none, so that the
- * reader names it. The comment's content is left as it is: `inReplyTo` alone says what it answers.
+ * Turns the target in a comment's `_source.inReplyTo` into JSON Feed Source's object form, with the feed that holds
+ * what it answers (the target without its `#id`) and a title, which a reader shows as "In reply to …": for a comment on
+ * a post, the title of the post's feed; for a reply, the title of the comment it answers, if it has one, else none, so
+ * that the reader names it. The comment's content is left as it is: `inReplyTo` alone says what it answers.
  */
 function setInReplyTo(comment: JsonObject, t: Thread) {
   const source = comment._source
@@ -163,7 +163,7 @@ function setInReplyTo(comment: JsonObject, t: Thread) {
   source.inReplyTo = { value: target, feedUrl: splitRef(target)[0], ...title != undefined && { feedTitle: title } }
 }
 
-/** The counts of a comment feed for `_source.comments` (RFC-1): its items, and with all replies to them, as far as the items say. */
+/** The counts of a comment feed for `_source.comments` (JSON Feed Source): its items, and with all replies to them, as far as the items say. */
 export function commentCounts(doc: JsonObject | undefined): [number, number] {
   const items = doc?.items as JsonObject[] ?? []
   let total = 0
@@ -203,9 +203,9 @@ async function writeThread(host: FeedHost, t: Thread, drop: string[] = []): Prom
 /**
  * Publishes an approved comment in the comment feed of the post or comment it answers, or replaces it there (an approved
  * edit, which keeps the date of publication and the replies), and updates the counts up to the post. Under the feed's
- * lock. `build` makes the comment for the feed's current RFC-4 `republish`, `full` or `summary`. Returns the comment's
- * address and what to write. Throws 409 if the feed doesn't publish comments (this deep) anymore, or the post has as
- * many comments, on all levels, as its policy allows.
+ * lock. `build` makes the comment for the feed's current Feed Submissions `republish`, `full` or `summary`. Returns the
+ * comment's address and what to write. Throws 409 if the feed doesn't publish comments (this deep) anymore, or the post
+ * has as many comments, on all levels, as its policy allows.
  */
 export async function publishComment(host: FeedHost, t: Thread, build: (republish: 'full' | 'summary') => JsonObject)
   : Promise<{ address: string; committed: Committed }> {
@@ -229,7 +229,7 @@ export async function publishComment(host: FeedHost, t: Thread, build: (republis
     setComments(comment, open)
     items.unshift(comment)
   } else {
-    // An edit keeps the date of publication, the replies (RFC-4 "Edits and deletes") and the reactions (RFC-16).
+    // An edit keeps the date of publication, the replies (Feed Submissions "Edits and deletes") and the reactions.
     const old = items[at]!
     if (typeof old.date_published == 'string') comment.date_published = old.date_published
     setComments(comment, commentsOf(old) ?? open)
@@ -243,8 +243,9 @@ export async function publishComment(host: FeedHost, t: Thread, build: (republis
 }
 
 /**
- * Removes a published comment, with all replies to it (RFC-4 "Edits and deletes"), from the comment feed of what it
- * answers, and updates the counts up to the post. Returns what to write, and what was removed, each with its address:
+ * Removes a published comment, with all replies to it (Feed Submissions "Edits and deletes"), from the comment feed of
+ * what it answers, and updates the counts up to the post. Returns what to write, and what was removed, each with its
+ * address:
  * the comment first, and every reply after what it answers. Undefined if it wasn't there.
  */
 export async function unpublishComment(host: FeedHost, t: Thread, id: string)
@@ -262,7 +263,7 @@ export async function unpublishComment(host: FeedHost, t: Thread, id: string)
   }
   level.doc!.items = items!.filter(i => i != comment)
   const committed = await writeThread(host, t, await replyFeeds(host, t.path, t.index, [id]))
-  // Their reactions go with them (RFC-16 "Notes for servers").
+  // Their reactions go with them (Reactions "Reactions on the server").
   const path = reactionsPath(t.path, t.index)
   const record = parseReactions(await host.read(path))
   const ids = removed.map(({ item }) => itemId(item)).filter(i => i != undefined && record.comments?.[i])
@@ -276,8 +277,8 @@ export async function unpublishComment(host: FeedHost, t: Thread, id: string)
 }
 
 /**
- * Changes the reactions to what `t` answers, the post or a published comment (RFC-16 "One reaction per account"), and
- * its counts. `change` gets the item's reactions by account and returns whether it changed them. Returns false, and
+ * Changes the reactions to what `t` answers, the post or a published comment (Reactions "One reaction per account"),
+ * and its counts. `change` gets the item's reactions by account and returns whether it changed them. Returns false, and
  * writes nothing, if it didn't. Like the comment feeds, the record and the counts are written under the feed's lock.
  */
 export async function changeReactions(host: FeedHost, t: Thread, order: string[], change: (e: Reactions) => boolean)
@@ -352,18 +353,18 @@ export function commentFeeds(o: CommentFeedOptions) {
       const t = await thread(target)
       return t && { depth: t.depth, submissions: isObject(t.feed.doc._submissions) ? t.feed.doc._submissions : undefined, open: allowsComments(t.post) }
     },
-    /** Whether `host` may not read, and therefore not comment on, `target`: its feed is restricted (RFC-18) and doesn't list the host. */
+    /** Whether `host` may not read, and therefore not comment on, `target`: its feed is restricted (Restricted Feeds) and doesn't list the host. */
     async refuses(target: string, host: string) {
       const path = o.ownerPath(splitRef(target)[0])
       const r = path == undefined ? undefined : await restriction(path, o.wellKnown, o.host.read)
       return !!r && `https://${host}/` != o.host.me && !r.domains.includes(host)
     },
-    /** The feed file of the restricted feed (RFC-18) that `url` belongs to, if it does. */
+    /** The feed file of the restricted feed that `url` belongs to, if it does. */
     async restricted(url: string) {
       const path = o.ownerPath(splitRef(url)[0])
       return path == undefined ? undefined : (await restriction(path, o.wellKnown, o.host.read))?.feedPath
     },
-    /** Whether the members' comments on `target` are published without review (RFC-18 `autoApprove`). `refuses` tells who is a member. */
+    /** Whether the members' comments on `target` are published without review (Restricted Feeds `autoApprove`). `refuses` tells who is a member. */
     async autoApproves(target: string) {
       const path = o.ownerPath(splitRef(target)[0])
       const feedPath = path == undefined ? undefined : (await restriction(path, o.wellKnown, o.host.read))?.feedPath
@@ -392,7 +393,7 @@ export function commentFeeds(o: CommentFeedOptions) {
     item: async (target: string) => (await thread(target))?.parent,
     /**
      * Sets the reaction of `account` (a host) to `target`, a post or a published comment, as given in the submission
-     * `source`, or removes it without `reaction` (RFC-16), and writes the item's counts in the order of `order`, the
+     * `source`, or removes it without `reaction`, and writes the item's counts in the order of `order`, the
      * feed's reactions. Refused with 409 if `target` doesn't exist (anymore).
      */
     react: (target: string, account: string, reaction: string | undefined, source: string, order: string[]) => locked(target, async t => {
@@ -407,7 +408,7 @@ export function commentFeeds(o: CommentFeedOptions) {
     }),
     /**
      * Removes the reaction to `target` that came from the submission `source`, if it is still the current reaction of
-     * its account (RFC-16: deleting the item removes it). Returns whether there was one.
+     * its account (the Reactions RFC: deleting the item removes it). Returns whether there was one.
      */
     unreact: (target: string, source: string, order: string[]) => locked(target, async t => {
       const c = t && await changeReactions(o.host, t, order, e => {

@@ -3,21 +3,21 @@
 namespace Pups;
 
 /**
- * The owner's inbox (RFC-12): a private JSON Feed at /pups/private/inbox.json with the
- * mentions (RFC-11) and the comments waiting for the owner (RFC-4). This server writes it
- * as `pups`, under the storage lock. Every item has a Dismiss action (RFC-9) with a
- * capability URL, and a link to a confirmation page for readers without actions (RFC-8).
- * Comments on feeds that republish them (RFC-4 `republish: "full"` or `"summary"`) also have an
+ * The owner's inbox (PUPS Inbox): a private JSON Feed at /pups/private/inbox.json with the
+ * mentions and the comments waiting for the owner (Feed Submissions). This server writes it
+ * as `pups`, under the storage lock. Every item has a Dismiss action (Feed Actions) with a
+ * capability URL, and a link to a confirmation page for readers without actions (Fallback HTML).
+ * Comments on feeds that republish them (Feed Submissions `republish: "full"` or `"summary"`) also have an
  * Approve action, which publishes them in the post's comment feed (comments.php). Comments that
  * auto-moderation published (moderation.php) are replies with a Reject action instead, which
  * removes them again.
  */
 
 const INBOX_WRITER = 'pups';
-const INBOX_ABOUT = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-12-Inbox-Feeds.md';
-const ACTIONS_ABOUT = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-9-Feed-Actions.md';
-const SOURCE_ABOUT = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-1-Source-for-JSON-Feeds.md';
-/** Mentions are kept this long (RFC-12 "Size"). Submissions stay until dismissed. */
+const INBOX_ABOUT = 'https://github.com/bigwide-net/RFCs/blob/main/PUPS/PUPS-Inbox.md';
+const ACTIONS_ABOUT = 'https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/Feed-Actions.md';
+const SOURCE_ABOUT = 'https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Source.md';
+/** Mentions are kept this long (PUPS Inbox "Size"). Submissions stay until dismissed. */
 const MENTION_KEEP_MS = 30 * 24 * 3600_000;
 /**
  * The inbox holds at most this many items. A new item pushes out the oldest mention; waiting
@@ -27,12 +27,12 @@ const MAX_INBOX_ITEMS = 100;
 /** At most this many items from one source host, so that no site can fill the inbox. */
 const MAX_ITEMS_PER_HOST = 10;
 const EXCERPT_CHARS = 500;
-/** What readers ask before they send Reject Comment (RFC-9 `confirm`). */
+/** What readers ask before they send Reject Comment (Feed Actions `confirm`). */
 const REJECT_CONFIRM = 'Remove this comment from your site? Its author is told that you rejected it.';
 /** The links and notes that inboxItem() adds for readers without actions. */
 const FALLBACK = '#<p class="without-extension-actions">.*?</p>#s';
 
-/** The inbox is written by another system, or isn't an inbox (RFC-12 "One writer"). */
+/** The inbox is written by another system, or isn't an inbox (PUPS Inbox "One writer"). */
 final class ForeignInbox extends \Exception
 {
 }
@@ -184,13 +184,13 @@ function isInboxKey(Ctx $ctx, ?string $key): bool
     return is_string($key) && hash_equals(inboxKey($ctx), $key);
 }
 
-/** The page where readers without actions dismiss, approve or reject an item (RFC-8 fallback). */
+/** The page where readers without actions dismiss, approve or reject an item (fallback). */
 function dismissPageUrl(Ctx $ctx, string $id, string $do = 'dismiss'): string
 {
     return $ctx->config->base . "/pups/inbox/$do?id=" . rawurlencode($id) . '&key=' . inboxKey($ctx);
 }
 
-/** A link of the fallback for readers without actions (RFC-8), to the page where the owner confirms `do`. */
+/** A link of the fallback for readers without actions (Fallback HTML), to the page where the owner confirms `do`. */
 function fallbackLink(Ctx $ctx, string $id, string $do, string $label): string
 {
     return '<p class="without-extension-actions"><a href="' . h(dismissPageUrl($ctx, $id, $do)) . "\">$label</a></p>";
@@ -245,7 +245,7 @@ function originText(string $type, string $source, ?string $account, bool $edit =
     return "$what from " . ($account ?? urlHost($source)) . '.';
 }
 
-/** originText() for readers without actions (RFC-8). */
+/** originText() for readers without actions (Fallback HTML). */
 function originHtml(string $text, ?string $url): string
 {
     return '<p class="without-extension-actions">' . ($url === null ? h($text) : '<a href="' . h($url) . '">' . h($text) . '</a>') . '</p>';
@@ -256,7 +256,8 @@ function originHtml(string $text, ?string $url): string
  * account is included only as `attribution()` verified it. A comment that the owner can publish
  * gets Publish Comment (template `approve`) after the link to its origin, next to Dismiss, and `_pups.republish`: `publish`, the
  * feed's `republish` (`full` or `summary`) that its author agreed to. `edit` says that an
- * earlier version is published already. The source of an encrypted comment (`$post['encrypted']`) can't be read, so nothing links to it (RFC-19).
+ * earlier version is published already. The source of an encrypted comment (`$post['encrypted']`) can't be read, so
+ * nothing links to it (Encrypted Submissions).
  */
 function inboxItem(Ctx $ctx, string $id, string $type, string $source, string $target, array $post, string $content, ?string $author, ?string $account,
     ?string $publish = null, bool $edit = false): array
@@ -297,7 +298,7 @@ function withModerationNote(array $item, array $rating): array
 
 /**
  * The inbox item for a comment that was published at `url` without review, from its item as a
- * submission: a reply (RFC-12), which needs no decision, with a link to the comment, Reject Comment
+ * submission: a reply (PUPS Inbox), which needs no decision, with a link to the comment, Reject Comment
  * and Dismiss. `rating` is auto-moderation's; without one, its author is a member of the restricted
  * feed (autoApproves()).
  */

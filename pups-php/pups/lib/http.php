@@ -2,7 +2,7 @@
 
 namespace Pups;
 
-/** An error that becomes a JSON response `{"error", "message"}` (RFC-6 "Errors"). */
+/** An error that becomes a JSON response `{"error", "message"}` (PUPS "Errors"). */
 final class HttpError extends \Exception
 {
     public function __construct(public int $status, public string $error, string $message, public array $headers = [])
@@ -279,7 +279,7 @@ function errorResponse(HttpError $e): Response
 
 const EXPOSE_HEADERS = 'ETag, Location, WWW-Authenticate, Retry-After';
 
-/** CORS headers for everything but the owner pages (RFC-6 "CORS"). Safe as a wildcard: auth uses bearer tokens, never cookies. */
+/** CORS headers for everything but the owner pages (PUPS "CORS"). Safe as a wildcard: auth uses bearer tokens, never cookies. */
 function corsHeaders(): array
 {
     return ['Access-Control-Allow-Origin' => '*', 'Access-Control-Expose-Headers' => EXPOSE_HEADERS];

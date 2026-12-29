@@ -1,7 +1,7 @@
 {
   "name": "pups-feeds",
   "version": "0.1.0",
-  "description": "Kept feeds of the Personal Upload Server (RFC-7): items posted to a feed file, archives (RFC-13) written by the server. Shared by the TypeScript implementations",
+  "description": "Kept feeds of the Personal Upload Server (PUPS Feeds): items posted to a feed file, archives (JSON Feed Archives) written by the server. Shared by the TypeScript implementations",
   "license": "MIT",
   "private": true,
   "type": "module",

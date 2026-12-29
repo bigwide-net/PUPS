@@ -1,6 +1,6 @@
 package pups
 
-// Reactions (RFC-16): one-emoji submissions to a kept feed, counted in the items' _reactions. Ported from pups-php's
+// Reactions: one-emoji submissions to a kept feed, counted in the items' _reactions. Ported from pups-php's
 // tests/reaction_test.php.
 
 import (
@@ -70,7 +70,7 @@ func TestReactionList(t *testing.T) {
 	eq(t, []SubmissionKindResult{submissionKind(&FeedItem{Text: ""}), submissionKind(&FeedItem{Text: "👍"}), submissionKind(&FeedItem{HTML: "<p><strong>👨‍👩‍👧</strong></p>"}),
 		submissionKind(&FeedItem{Markdown: "ok"})},
 		[]any{obj{"kind": "removal"}, obj{"kind": "reaction", "text": "👍"}, obj{"kind": "reaction", "text": "👨‍👩‍👧"}, obj{"kind": "comment"}})
-	// A comment that is only an image is a removal; HTML that RFC-5 refuses is a comment, whose check says why.
+	// A comment that is only an image is a removal; HTML that Comment HTML refuses is a comment, whose check says why.
 	eq(t, []SubmissionKindResult{submissionKind(&FeedItem{HTML: `<p><img src="https://x.example/a.png" alt=""></p>`}), submissionKind(&FeedItem{HTML: "<p>👍"})},
 		[]any{obj{"kind": "removal"}, obj{"kind": "comment"}})
 }

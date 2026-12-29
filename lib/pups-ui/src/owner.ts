@@ -17,7 +17,7 @@ export interface OwnerSite {
   ownerHost: string
   /** `https://<owner host>`. */
   ownerOrigin: string
-  /** Auth subdomain mode: the owner pages have sessions (RFC-6 "Deployment modes"). */
+  /** Auth subdomain mode: the owner pages have sessions (PUPS "Deployment modes"). */
   subdomainMode: boolean
   /** The built-in receiver takes comments: the owner pages have a comments page. */
   comments?: boolean
@@ -59,7 +59,7 @@ const newPasswordFields = (legend: string, required: boolean) => `<fieldset>
 
 // --- Setup -----------------------------------------------------------------------------
 
-/** The authorization request (its query) of the app that started the setup, which goes on after it (RFC-6 "First-run setup"). */
+/** The authorization request (its query) of the app that started the setup, which goes on after it (PUPS "First-run setup"). */
 const authorizeField = (authorize?: string) => authorize ? `<input type="hidden" name="authorize" value="${h(authorize)}">\n` : ''
 
 /**
@@ -181,7 +181,7 @@ export interface AppRow {
   lastUsedAt: number | null
   /** Whether the app can have files in its own directory, which the owner may delete with it. */
   hasFiles: boolean
-  /** Where the app acted as the owner with identity tokens (RFC-10), in the last 30 days. */
+  /** Where the app acted as the owner with identity tokens, in the last 30 days. */
   identityUses?: IdentityUse[]
 }
 
@@ -205,7 +205,7 @@ export interface AppsPage {
   confirm: ConfirmOptions
   /** What the built-in receiver has put into the inbox, if it is on; the apps page shows the mentions. */
   inbox?: InboxSummary
-  /** The key that signs identity tokens (RFC-10), if the server issues them and has made one. */
+  /** The key that signs identity tokens, if the server issues them and has made one. */
   signingKey?: { kid: string; createdAt: number }
   message?: string
   error?: string
@@ -235,7 +235,7 @@ ${a.hasFiles ? `<button type="submit" name="revoke_delete" value="${h(a.id)}">Re
 </tr>`
 }
 
-/** The key that signs identity tokens, and the button that replaces it if it may have leaked (RFC-10 "Keys"). */
+/** The key that signs identity tokens, and the button that replaces it if it may have leaked (Identity Tokens "Keys"). */
 const signingKeySection = (k: { kid: string; createdAt: number }) => `<section aria-labelledby="signing-key-heading">
 <h2 id="signing-key-heading">Signing key</h2>
 <p>Apps that may act as you on other sites get signed proofs from this server. Other sites check them with the key <code>${h(k.kid)}</code>, made ${time(k.createdAt)}.</p>
@@ -341,7 +341,7 @@ The domain can't be faked: a subscription only counts once the feed reader has c
 </section>`
 }
 
-/** A kept feed on the feeds page: its public URL, the domains that may read it if it is restricted (RFC-18), and its WebSub subscriptions that haven't expired. */
+/** A kept feed on the feeds page: its public URL, the domains that may read it if it is restricted (Restricted Feeds), and its WebSub subscriptions that haven't expired. */
 export interface FeedView {
   url: string
   readers?: string[]
@@ -446,7 +446,7 @@ ${confirmFields(confirm)}
 <p><button type="submit" name="show" value="1">Continue</button></p>
 </form>`, { site: site.ownerHost, nav: ownerNav(site, '/pups/mention-settings'), status: error ? 401 : 200 })
 
-/** /pups/mention-settings, with mentions on: the sites that may forward mentions (RFC-11 "Forwarded mentions"). */
+/** /pups/mention-settings, with mentions on: the sites that may forward mentions (Mentions "Forwarded mentions"). */
 export const mentionsPage = (site: OwnerSite, o: MentionsPage) => page('Mentions', `<h1>Mentions</h1>
 ${status(o.message)}
 ${alert(o.error)}

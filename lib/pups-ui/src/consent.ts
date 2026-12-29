@@ -31,7 +31,7 @@ const isLoopbackRedirect = (uri: string) => {
   return u.protocol == 'http:' && (u.hostname == '127.0.0.1' || u.hostname == '[::1]')
 }
 
-/** The consent screen (RFC-6 "Consent"). The form posts to /oauth/authorize. */
+/** The consent screen (PUPS "Consent"). The form posts to /oauth/authorize. */
 export function consentPage(o: ConsentOptions): Response {
   const scopes = [...o.scopes.values()]
   const identifyOnly = scopes.every(x => x.kind == 'identify')

@@ -1,8 +1,8 @@
 package pups
 
 // Reading the posts that mentions and comments point to: fetching them with limits, parsing JSON Feed, RSS 2.0 and
-// HTML pages (h-entry) into one shape, and finding an item by its id, also in archive pages (RFC-4 "Archived items",
-// RFC-11 "Fetching the source"). The owner's own feeds are read from storage, not over HTTP.
+// HTML pages (h-entry) into one shape, and finding an item by its id, also in archive pages (Feed Submissions "Archived
+// items", Mentions "Fetching the source"). The owner's own feeds are read from storage, not over HTTP.
 
 import (
 	"context"
@@ -31,7 +31,8 @@ const FEED_MAX_BYTES = 1024 * 1024
 const FEED_TIMEOUT = 10
 const MAX_REDIRECTS = 3
 
-// MAX_PAGES are the pages of a feed searched for an item, the feed itself included (RFC-4 asks for at least 10).
+// MAX_PAGES are the pages of a feed searched for an item, the feed itself included (Feed Submissions asks for at least
+// 10).
 const MAX_PAGES = 11
 const NS_SOURCE = "http://source.scripting.com/"
 
@@ -46,13 +47,13 @@ type Feed struct {
 	URL     string
 	Title   string
 	Account string
-	// Submissions is the feed's `_submissions` (RFC-4), or nil. pups-php keeps any array here; a JSON array becomes an
-	// empty object, so that it still counts as present.
+	// Submissions is the feed's `_submissions` (Feed Submissions), or nil. pups-php keeps any array here; a JSON array
+	// becomes an empty object, so that it still counts as present.
 	Submissions obj
 	Next        string
-	// Updates is the feed file of an RFC-13 archive.
+	// Updates is the feed file of a JSON Feed archive.
 	Updates string
-	// Parent is the item an RFC-7 comment feed answers, `_pups.inReplyTo`.
+	// Parent is the item a PUPS Feeds comment feed answers, `_pups.inReplyTo`.
 	Parent string
 	// Page is true for an HTML page.
 	Page  bool
@@ -60,8 +61,9 @@ type Feed struct {
 }
 
 // FeedItem is an item of a parsed feed. FeedLinks are the links of the HTML content to feed items, with the kind of
-// the card they are in (shareLinks(), RFC-17). NotifyReplies is false if the author wants no reply mentions (RFC-4
-// `commenting`, RFC-11 "Opting out"). "" stands for pups-php's null (ID is "" for the post of an HTML page).
+// the card they are in (shareLinks(), Sharing and Linking). NotifyReplies is false if the author wants no reply
+// mentions (Feed Submissions `commenting`, Mentions "Opting out"). "" stands for pups-php's null (ID is "" for the post
+// of an HTML page).
 type FeedItem struct {
 	ID            string
 	URL           string
@@ -77,13 +79,14 @@ type FeedItem struct {
 	NotifyReplies bool
 	Links         []string
 	FeedLinks     []ShareLink
-	// Encrypted: the item came encrypted (RFC-19); only processComment() sets it.
+	// Encrypted: the item came encrypted (Encrypted Submissions); only processComment() sets it.
 	Encrypted bool
 }
 
 // FetchError is a document that can't be read (a panic). Status is the HTTP status it answered, 404 for a missing
-// file of the owner, 0 for none. Gone: it answered 404 or 410, enough to withdraw a mention (RFC-11); only 410 deletes
-// a comment (RFC-4). Failure is the failure code of a submission, if it isn't `fetch-failed` (RFC-19).
+// file of the owner, 0 for none. Gone: it answered 404 or 410, enough to withdraw a mention; only 410 deletes
+// a comment (Feed Submissions). Failure is the failure code of a submission, if it isn't `fetch-failed` (Encrypted
+// Submissions).
 type FetchError struct {
 	Message string
 	Status  int
@@ -230,7 +233,7 @@ func splitRef(ref string) (string, *string) {
 	return url, &id
 }
 
-// replyRef is what an RFC-1 `_source.inReplyTo` answers: the string, or the `value` of the object form (with
+// replyRef is what a JSON Feed Source `_source.inReplyTo` answers: the string, or the `value` of the object form (with
 // `feedUrl` and `feedTitle`); "" for none.
 func replyRef(v any) string {
 	if o := asObj(v); o != nil {
@@ -239,7 +242,8 @@ func replyRef(v any) string {
 	return str(v)
 }
 
-// sameRef: do two references name the same item? The fragments are compared decoded (RFC-4). "" is no reference.
+// sameRef: do two references name the same item? The fragments are compared decoded (Feed Submissions). "" is no
+// reference.
 func sameRef(a, b string) bool {
 	if a == "" || b == "" {
 		return false
@@ -375,7 +379,8 @@ func fetchDoc(ctx *Ctx, url string) FetchDocResult {
 var htmlStartRe = regexp.MustCompile(`(?i)^\s*<(!doctype html|html)`)
 
 // loadFeed is a feed or HTML page by URL: read from storage if this server serves it, else fetched. With key, it
-// must be an encrypted feed (RFC-19), which has at most one item and no further pages. Panics with a *FetchError.
+// must be an encrypted feed (Encrypted Submissions), which has at most one item and no further pages. Panics with a
+// *FetchError.
 func loadFeed(ctx *Ctx, url string, key ...string) *Feed {
 	secret := strings.Join(key, "")
 	var doc FetchDocResult
@@ -590,7 +595,7 @@ func jsonFeed(j obj) *Feed {
 		})
 	}
 	src := asObj(j["_source"])
-	// RFC-13 archive fields.
+	// JSON Feed archive fields.
 	archive := func(k string) string { return str(asObj(j["_archive"])[k]) }
 	var submissions obj
 	switch s := j["_submissions"].(type) {
@@ -608,7 +613,7 @@ func jsonFeed(j obj) *Feed {
 		Title: str(j["title"]), Account: socialspec(src), Submissions: submissions, Next: next,
 		// Archives point to their feed file with _archive.updates_url.
 		Updates: archive("updates_url"),
-		// RFC-7 comment feeds name the item they answer: a post, or a comment one level up.
+		// PUPS Feeds comment feeds name the item they answer: a post, or a comment one level up.
 		Parent: str(asObj(j["_pups"])["inReplyTo"]),
 		Items:  items,
 	}
@@ -823,7 +828,7 @@ func phpTruthy(s string) bool {
 }
 
 // parseHtmlPage is an HTML page as a feed with one post: the first h-entry, with its text in e-content and its title
-// in p-name; without one, the body and the page title (RFC-11). Links holds the reply links (u-in-reply-to,
+// in p-name; without one, the body and the page title (Mentions). Links holds the reply links (u-in-reply-to,
 // rel=in-reply-to) first, then every other link of the post.
 func parseHtmlPage(s string) *Feed {
 	doc, err := html.Parse(strings.NewReader(scrub(s)))

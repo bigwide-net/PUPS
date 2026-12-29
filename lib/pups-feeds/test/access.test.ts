@@ -3,7 +3,7 @@ import {
   type AccessSync, accessOwner, autoApproves, checkAccess, commentFeeds, FeedError, type FeedHost, isDomain, postItem, putKeptFeed, readersOf, readersOfText, restrictedFeedFiles, setLinkAccess, syncAccess,
 } from '../src'
 
-// Restricted feeds (RFC-18).
+// Restricted feeds.
 const ORIGIN = 'https://tim.example.com'
 const WELL_KNOWN = [{ path: '/feed.json', rels: ['https://bigwide.net/ns/feed'] }, { path: '/feed/', rels: ['https://bigwide.net/ns/feed'] }]
 const access = (...domains: unknown[]) => ({ level: 'restricted', domains })

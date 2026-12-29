@@ -1,12 +1,12 @@
 package pups
 
-// The owner's feeds, kept by this server (RFC-7 "Kept feeds"). Apps write a feed file with PUT, or send single items
-// with POST; the server keeps the archives of RFC-13. It gives new items their index and post URL, puts every item
-// into exactly one archive, starts a new archive when the newest is full, applies edits and deletes in the item's
-// archive, and writes the feed file with copies of the newest items. Apps never write archives.
+// The owner's feeds, kept by this server (PUPS Feeds "Kept feeds"). Apps write a feed file with PUT, or send single
+// items with POST; the server keeps the archives of JSON Feed Archives. It gives new items their index and post URL,
+// puts every item into exactly one archive, starts a new archive when the newest is full, applies edits and deletes in
+// the item's archive, and writes the feed file with copies of the newest items. Apps never write archives.
 //
 // If the feed's `_submissions` names this server's comment endpoint, the server also keeps the posts'
-// `_source.comments` (RFC-1): the comment feed and the counts that comments.go writes.
+// `_source.comments` (JSON Feed Source): the comment feed and the counts that comments.go writes.
 //
 // Only feed files with `"_pups": { "pupsControlled": true }` are kept; others are ordinary files. Documents are
 // handled as decoded JSON (obj), so that `{}` stays `{}` and fields the server doesn't know survive unchanged (their
@@ -22,15 +22,15 @@ import (
 )
 
 const FEED_REL = "https://bigwide.net/ns/feed"
-const FEED_SPEC = "https://github.com/bigwide-net/RFCs/blob/main/RFC-7-Feed-Publishing-with-PUPS.md"
-const ARCHIVE_SPEC = "https://github.com/bigwide-net/RFCs/blob/main/RFC-13-JSON-Feed-Archives.md"
-const MENTIONS_SPEC = "https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md"
+const FEED_SPEC = "https://github.com/bigwide-net/RFCs/blob/main/PUPS/PUPS-Feeds.md"
+const ARCHIVE_SPEC = "https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Archives.md"
+const MENTIONS_SPEC = "https://github.com/bigwide-net/RFCs/blob/main/Interactions/Mentions.md"
 const JSON_FEED_VERSION = "https://jsonfeed.org/version/1.1"
 
-// FEED_ITEMS are the items in the feed file (RFC-7 "Feed size").
+// FEED_ITEMS are the items in the feed file (PUPS Feeds "Feed size").
 const FEED_ITEMS = 30
 
-// ARCHIVE_SIZE are the items in an archive of a new feed (RFC-7 "Archives").
+// ARCHIVE_SIZE are the items in an archive of a new feed (PUPS Feeds "Archives").
 const ARCHIVE_SIZE = 20
 const FEED_NAME = `[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?`
 const MAX_ITEM_ID = 200
@@ -40,7 +40,7 @@ const FEED_COMMENT = "This feed is kept by a Personal Upload Server (PUPS), foll
 // MANAGED_FIELDS are top-level fields of the feed file that the server sets, not the apps.
 var MANAGED_FIELDS = []string{"version", "home_page_url", "feed_url", "user_comment", "next_url", "items", "_archive", "hubs", "_mentions"}
 
-// RESERVED_FEED_NAMES are names in `/feed/` that belong to the main feed, so no named feed can have them (RFC-7
+// RESERVED_FEED_NAMES are names in `/feed/` that belong to the main feed, so no named feed can have them (PUPS Feeds
 // "Named feeds").
 var RESERVED_FEED_NAMES = []string{"images", "media", "comments"}
 
@@ -61,7 +61,7 @@ var (
 	templateVarRe    = regexp.MustCompile(`\{(index|id)\}`)
 )
 
-// isFeedPath: whether path is a feed file (RFC-7 "Feeds and their files"): a declared file with the feed relation,
+// isFeedPath: whether path is a feed file (PUPS Feeds "Feeds and their files"): a declared file with the feed relation,
 // such as /feed.json, or `<name>.json` directly in a declared directory with it.
 func isFeedPath(path string, c *Config) bool {
 	for _, e := range c.WellKnown {
@@ -100,9 +100,9 @@ func keptFileOwner(path string, c *Config) string {
 	return ""
 }
 
-// commentFeedPath is a comment feed (RFC-7 "Publishing comments"): with the post's index alone (commentId nil), that
-// of the post, `<feed dir>/comments/<index>.json`, e.g. /feed/comments/47.json; with a comment's id, the replies to
-// that comment, on any level, `<feed dir>/comments/<index>/<comment id>.json`. Panics with an *ArgError for an
+// commentFeedPath is a comment feed (PUPS Feeds "Publishing comments"): with the post's index alone (commentId nil),
+// that of the post, `<feed dir>/comments/<index>.json`, e.g. /feed/comments/47.json; with a comment's id, the replies
+// to that comment, on any level, `<feed dir>/comments/<index>/<comment id>.json`. Panics with an *ArgError for an
 // invalid comment id.
 func commentFeedPath(feedPath string, index int64, commentId *string) string {
 	if commentId != nil && !commentIdPattern.MatchString(*commentId) {
@@ -139,7 +139,7 @@ func commentFeedParts(path string, c *Config) *CommentFeedPartsResult {
 	return r
 }
 
-// commentsOf is an item's `_source.comments` (RFC-1), if it has a valid `count`.
+// commentsOf is an item's `_source.comments` (JSON Feed Source), if it has a valid `count`.
 func commentsOf(item obj) obj {
 	c := asObj(asObj(item["_source"])["comments"])
 	if n, ok := asInt(c["count"]); ok && n >= 0 {
@@ -179,7 +179,7 @@ func setComments(item obj, comments obj) {
 	delete(item, "_source")
 }
 
-// allowsComments: whether an item accepts comments, as far as it says (RFC-4 `_commenting`, default true).
+// allowsComments: whether an item accepts comments, as far as it says (Feed Submissions `_commenting`, default true).
 func allowsComments(item obj) bool {
 	return asObj(item["_commenting"])["allowComments"] != false
 }
@@ -219,7 +219,7 @@ func parseJsonFeed(text *string) obj {
 	return doc
 }
 
-// isKept: whether a document carries the marker of RFC-7.
+// isKept: whether a document carries the marker of PUPS Feeds.
 func isKept(doc any) bool {
 	return asObj(asObj(doc)["_pups"])["pupsControlled"] == true
 }
@@ -375,8 +375,8 @@ func itemProblem(item obj) string {
 }
 
 // KeptFeed is a feed file and its archives while the server changes them, under the storage lock. Archives are read
-// when needed; Commit() writes the changed archives, from the oldest to the newest, and then the feed file (RFC-13
-// "The archive comes first").
+// when needed; Commit() writes the changed archives, from the oldest to the newest, and then the feed file (JSON Feed
+// Archives "The archive comes first").
 type KeptFeed struct {
 	ctx  *Ctx
 	Path string
@@ -387,7 +387,7 @@ type KeptFeed struct {
 	size   int64
 	// newest is the number of the newest archive, or nil for a feed without archives (no item yet).
 	newest *int
-	// next is the index of the next new item (RFC-13 "Indexes").
+	// next is the index of the next new item (JSON Feed Archives "Indexes").
 	next int64
 	// oldChain is `next_url` of a handed-over feed without archives: the oldest archive continues it.
 	oldChain *string
@@ -401,15 +401,15 @@ type KeptFeed struct {
 	refresh bool
 	// dropped are the indexes of deleted posts, whose comment feeds go on Commit().
 	dropped []int64
-	// guard is a feed file to write before everything else, if a change restricts the feed (RFC-18): the old one with
-	// the new `_access`, so that no new item is readable for everybody, also if the server stops halfway.
+	// guard is a feed file to write before everything else, if a change restricts the feed (Restricted Feeds): the old
+	// one with the new `_access`, so that no new item is readable for everybody, also if the server stops halfway.
 	guard obj
 	// marked: whether the archives were marked as restricted when the feed was opened, as far as the newest one tells.
 	marked bool
 }
 
 // foreignArchive is an archive on this server that the feed, or what an app sent for it, links to, but that isn't one of
-// the feed's own: the server couldn't restrict it (RFC-18). "" if there is none.
+// the feed's own: the server couldn't restrict it (Restricted Feeds). "" if there is none.
 func (k *KeptFeed) foreignArchive(body obj) string {
 	c := k.ctx.Config
 	own := publicUrl(k.Path, c)
@@ -428,7 +428,7 @@ func (k *KeptFeed) foreignArchive(body obj) string {
 	return ""
 }
 
-// Restricted: whether the feed is restricted to some domains (RFC-18).
+// Restricted: whether the feed is restricted to some domains (Restricted Feeds).
 func (k *KeptFeed) Restricted() bool {
 	_, restricted := readersOf(k.Doc)
 	return restricted
@@ -483,8 +483,8 @@ func openKeptFeed(ctx *Ctx, path string, stored obj) *KeptFeed {
 	return k
 }
 
-// start starts the archives of a feed that has none (RFC-13 "Starting the archives"): its items get indexes, from the
-// oldest to the newest, and go into archives of 20, the oldest first.
+// start starts the archives of a feed that has none (JSON Feed Archives "Starting the archives"): its items get
+// indexes, from the oldest to the newest, and go into archives of 20, the oldest first.
 func (k *KeptFeed) start() {
 	items := k.items(k.Doc)
 	var counter int64
@@ -539,7 +539,7 @@ func (k *KeptFeed) archiveUrl(n int) string {
 	return publicUrl(archivePath(k.Path, n), k.ctx.Config)
 }
 
-// Address is the item's address: its archive's URL + `#id` (RFC-13 "Items").
+// Address is the item's address: its archive's URL + `#id` (JSON Feed Archives "Items").
 func (k *KeptFeed) Address(n int, id string) string {
 	return k.archiveUrl(n) + "#" + rawurlencode(id)
 }
@@ -569,8 +569,8 @@ func (k *KeptFeed) newestArchive() obj {
 	return k.create(*k.newest, []any{})
 }
 
-// create creates archive n with the feed fields of the feed file (RFC-13 "Feed fields of an archive"), without the
-// fields that describe the live feed.
+// create creates archive n with the feed fields of the feed file (JSON Feed Archives "Feed fields of an archive"),
+// without the fields that describe the live feed.
 func (k *KeptFeed) create(n int, items []any) obj {
 	c := k.ctx.Config
 	a := obj{"version": JSON_FEED_VERSION}
@@ -653,9 +653,9 @@ func eqPtr[T comparable](a, b *T) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
-// Find finds an item: with its index as RFC-13 "Finding an item by index" describes, else in the feed file and the
-// newest archive, and with everywhere in all archives. Without id, the item with index. Returns the archive number
-// and the position; ok is false if there is no such item.
+// Find finds an item: with its index as JSON Feed Archives "Finding an item by index" describes, else in the feed file
+// and the newest archive, and with everywhere in all archives. Without id, the item with index. Returns the archive
+// number and the position; ok is false if there is no such item.
 func (k *KeptFeed) Find(id *string, index *int64, everywhere bool) (n, p int, ok bool) {
 	if k.newest == nil || id == nil && index == nil {
 		return 0, 0, false
@@ -707,7 +707,7 @@ func (k *KeptFeed) itemAt(n, p int) obj {
 	return asObj(asList(k.archives[n]["items"])[p])
 }
 
-// postUrlTemplate is the post URL template from host-meta.json (RFC-6 "Post URLs"), or nil. pups-php's template().
+// postUrlTemplate is the post URL template from host-meta.json (PUPS "Post URLs"), or nil. pups-php's template().
 func (k *KeptFeed) postUrlTemplate() *string {
 	if !k.templateRead {
 		k.templateRead = true
@@ -728,7 +728,7 @@ func (k *KeptFeed) postUrlTemplate() *string {
 	return k.template
 }
 
-// withPostUrl gives an item without `url` the URL of its page (RFC-7 "Post URLs").
+// withPostUrl gives an item without `url` the URL of its page (PUPS Feeds "Post URLs").
 func (k *KeptFeed) withPostUrl(item obj) {
 	index := itemIndex(item)
 	if u, ok := item["url"].(string); ok && u != "" || index == nil {
@@ -775,7 +775,7 @@ func (k *KeptFeed) withComments(item, old obj, always bool) {
 }
 
 // withReactions gives an item the `_reactions` of old, the stored item, in a feed whose comments this server keeps:
-// they are the server's (RFC-16), and what the app sent is ignored. Elsewhere the item keeps what the app sent.
+// they are the server's (Reactions), and what the app sent is ignored. Elsewhere the item keeps what the app sent.
 func (k *KeptFeed) withReactions(item, old obj) {
 	if k.ownsComments() {
 		var r obj
@@ -802,14 +802,14 @@ func (k *KeptFeed) changeItem(id string, change func(item obj)) bool {
 	return true
 }
 
-// SetReactionCounts sets a post's `_reactions` (RFC-16) after its reactions changed. The post isn't modified
+// SetReactionCounts sets a post's `_reactions` (Reactions) after its reactions changed. The post isn't modified
 // otherwise and gets no `date_modified`. Returns false if there is no such post.
 func (k *KeptFeed) SetReactionCounts(id string, counts obj) bool {
 	return k.changeItem(id, func(item obj) { setReactions(item, counts) })
 }
 
-// withShares gives an item the `_shares` of old, the stored item: they are the server's (RFC-17), and what the app
-// sent is ignored.
+// withShares gives an item the `_shares` of old, the stored item: they are the server's (Sharing and Linking), and what
+// the app sent is ignored.
 func (k *KeptFeed) withShares(item, old obj) {
 	var s obj
 	if o := asObj(old["_shares"]); o != nil {
@@ -818,8 +818,8 @@ func (k *KeptFeed) withShares(item, old obj) {
 	setShares(item, s)
 }
 
-// SetShareCounts sets a post's `_shares` (RFC-17) for count sharing posts, after they changed. The post isn't
-// modified otherwise and gets no `date_modified`. Returns false if there is no such post.
+// SetShareCounts sets a post's `_shares` (Sharing and Linking) for count sharing posts, after they changed. The post
+// isn't modified otherwise and gets no `date_modified`. Returns false if there is no such post.
 func (k *KeptFeed) SetShareCounts(id string, count int64) bool {
 	return k.changeItem(id, func(item obj) { setShares(item, withCount(sharesValue, count)) })
 }
@@ -860,8 +860,9 @@ func (k *KeptFeed) Get(id *string, index *int64) *KeptItem {
 	return &KeptItem{item, k.Address(n, *itemId(item))}
 }
 
-// SetCommentCounts sets a post's comment feed and counts (RFC-1 `_source.comments`) after a comment was published or
-// removed. The post isn't modified otherwise and gets no `date_modified`. Returns false if there is no such post.
+// SetCommentCounts sets a post's comment feed and counts (JSON Feed Source `_source.comments`) after a comment was
+// published or removed. The post isn't modified otherwise and gets no `date_modified`. Returns false if there is no
+// such post.
 func (k *KeptFeed) SetCommentCounts(id, feedUrl string, count, total int64) bool {
 	return k.changeItem(id, func(item obj) {
 		if count != 0 {
@@ -973,7 +974,7 @@ func (k *KeptFeed) Delete(id string, index *int64) *KeptItem {
 	return &KeptItem{item, k.Address(n, id)}
 }
 
-// SetFields replaces the owner's fields of the feed file with those of body (RFC-7 "Fields").
+// SetFields replaces the owner's fields of the feed file with those of body (PUPS Feeds "Fields").
 func (k *KeptFeed) SetFields(body obj) {
 	doc := obj{}
 	for key, v := range body {
@@ -1054,15 +1055,15 @@ func (k *KeptFeed) feedFile() obj {
 	if author := asObj(k.Doc["author"]); author != nil && d["authors"] == nil {
 		d["authors"] = []any{author}
 	}
-	// While the WebSub hub is on (websub.go). A restricted feed is no topic (RFC-18).
+	// While the WebSub hub is on (websub.go). A restricted feed is no topic (Restricted Feeds).
 	if websubOn(k.ctx) && !k.Restricted() {
 		d["hubs"] = []any{obj{"type": "WebSub", "url": hubUrl(c)}}
 	}
-	// While the built-in receiver takes mentions (RFC-11 "In the feed").
+	// While the built-in receiver takes mentions (Mentions "In the feed").
 	if c.Mentions {
 		d["_mentions"] = obj{"about": MENTIONS_SPEC, "url": mentionUrl(c)}
 	}
-	// Whether the comments that come here may be encrypted (RFC-19).
+	// Whether the comments that come here may be encrypted (Encrypted Submissions).
 	if k.ownsComments() {
 		d["_submissions"] = withEncryption(asObj(k.Doc["_submissions"]), c)
 	}
@@ -1174,25 +1175,25 @@ func (k *KeptFeed) Commit() CommitResult {
 	return CommitResult{text, etag}
 }
 
-// putKeptFeed is the PUT of a kept feed file (RFC-7 "Writing the feed file"), under the storage lock and after the
+// putKeptFeed is the PUT of a kept feed file (PUPS Feeds "Writing the feed file"), under the storage lock and after the
 // preconditions: applies the feed file to the stored one and its archives. The response holds the feed file as
 // stored; it has an ETag only if that is the body that was sent. existing is the stored file, or nil.
 func putKeptFeed(ctx *Ctx, path, rawPath, text string, existing *FileInfo, grant Grant) *Response {
 	body := parseJsonFeed(&text)
 	if body == nil {
-		fail(400, "invalid_request", "A feed file with the _pups marker must be a JSON Feed (RFC-7)")
+		fail(400, "invalid_request", "A feed file with the _pups marker must be a JSON Feed (PUPS Feeds)")
 	}
 	old := ctx.Files.Read(path)
 	checkAccess(body, true, old)
 	if _, restricted := readersOf(body); restricted && !canRestrict(path, ctx.Config) {
-		fail(409, "access_unsupported", "This server can't restrict "+path+": the feed's public URL isn't on "+ctx.Config.Me+" (RFC-18)")
+		fail(409, "access_unsupported", "This server can't restrict "+path+": the feed's public URL isn't on "+ctx.Config.Me+" (Restricted Feeds)")
 	}
 	checkRemains(ctx, path, body, true, old)
 	feed := NewKeptFeed(ctx, path, parseJsonFeed(old))
 	if _, was := readersOfText(old); !was {
 		if _, restricted := readersOf(body); restricted {
 			if foreign := feed.foreignArchive(body); foreign != "" {
-				fail(409, "access_unsupported", "The feed links to "+foreign+", an archive that this server didn't make and can't restrict. Move its items to the feed and delete it first (RFC-18).")
+				fail(409, "access_unsupported", "The feed links to "+foreign+", an archive that this server didn't make and can't restrict. Move its items to the feed and delete it first (Restricted Feeds).")
 			}
 		}
 	}
@@ -1219,7 +1220,7 @@ func putKeptFeed(ctx *Ctx, path, rawPath, text string, existing *FileInfo, grant
 	return newResponse(status, headers, result.Text)
 }
 
-// postItem is the POST of an item to a kept feed file (RFC-7 "Posting items"): adds the item, replaces the one it
+// postItem is the POST of an item to a kept feed file (PUPS Feeds "Posting items"): adds the item, replaces the one it
 // names, or, with `"_pups": { "delete": true }`, deletes it. Answers with the item as stored (or deleted) and its
 // address; a new item gets 201 and its address as Location.
 func postItem(req *Request, rawPath string, ctx *Ctx) *Response {
@@ -1228,7 +1229,7 @@ func postItem(req *Request, rawPath string, ctx *Ctx) *Response {
 	path := parsePath(rawPath, c)
 	requireScope(grant, path, false)
 	if !isFeedPath(path, c) {
-		fail(405, "method_not_allowed", "POST is accepted only on feed files (RFC-7)", H{"Allow": "GET, HEAD, PUT, DELETE, OPTIONS"})
+		fail(405, "method_not_allowed", "POST is accepted only on feed files", H{"Allow": "GET, HEAD, PUT, DELETE, OPTIONS"})
 	}
 	if t := mediaType(strOrDefault(reqHeader(req, "content-type"), "")); t != "application/json" && t != "application/feed+json" {
 		fail(415, "unsupported_type", "An item is sent as application/json")
@@ -1248,7 +1249,7 @@ func postItem(req *Request, rawPath string, ctx *Ctx) *Response {
 			fail(404, "not_found", "There is no feed at "+path)
 		}
 		if !isKept(stored) {
-			fail(409, "not_pups_controlled", path+` has no "_pups": { "pupsControlled": true }, so this server doesn't keep it (RFC-7)`)
+			fail(409, "not_pups_controlled", path+` has no "_pups": { "pupsControlled": true }, so this server doesn't keep it (PUPS Feeds)`)
 		}
 		feed := NewKeptFeed(ctx, path, stored)
 		log := []any{"client", grant.ClientID, "grant", grant.ID, "path", path}

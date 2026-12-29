@@ -44,20 +44,20 @@ export interface Env {
 }
 
 export const SPEC_VERSION = '0.1'
-/** The configuration document's `implementation` (RFC-6); the version is package.json's (a test checks it). */
+/** The configuration document's `implementation` (PUPS); the version is package.json's (a test checks it). */
 export const IMPLEMENTATION = { name: 'pups-bunny', version: '0.1.0' }
-/** Link relation of the configuration document in host-meta.json (placeholder, see RFC-6). */
+/** Link relation of the configuration document in host-meta.json (placeholder, see PUPS). */
 export const PUPS_REL = 'https://bigwide.net/ns/personal-storage'
 /** Ownership marker property on links that PUPS added for an app. */
 export const PUPS_CLIENT_PROP = 'https://bigwide.net/ns/pups#client'
 export const PUPS_PROP_PREFIX = 'https://bigwide.net/ns/pups#'
-/** Links to the site's Markdown pages (RFC-15 "Pages"). */
+/** Links to the site's Markdown pages (Site Profiles "Pages"). */
 export const PAGES_REL = 'https://bigwide.net/ns/pages'
 /** The former name of PAGES_REL, accepted from apps, declarations and readers until a later version. */
 export const LEGACY_PAGES_REL = 'https://bigwide.net/ns/webpup-pages'
 /** A rel as PUPS stores it: the former name of a relation as its new one. */
 export const currentRel = (rel: string) => rel == LEGACY_PAGES_REL ? PAGES_REL : rel
-/** The kind of site (RFC-15 "Profile types"), a top-level property of host-meta.json. Without it, readers assume `person`. */
+/** The kind of site (Site Profiles "Profile types"), a top-level property of host-meta.json. Without it, readers assume `person`. */
 export const PROFILE_TYPE_PROP = 'https://bigwide.net/ns/profile-type'
 export const PROFILE_TYPES = ['person', 'publication', 'organization', 'forum', 'app']
 export const CONFIG_PATH = '/personal-storage.json'
@@ -77,7 +77,7 @@ export interface WellKnownEntry {
   linkProperties: string[]
   singleRels: string[]
   urlProperties: string[]
-  /** How the consent screen names the path, e.g. "your feed" (RFC-6 list of well-known paths). */
+  /** How the consent screen names the path, e.g. "your feed" (PUPS list of well-known paths). */
   description?: string
 }
 
@@ -105,9 +105,9 @@ export interface Settings {
   allowHttp: boolean
   /** WebAuthn relying party ID. */
   rpId: string
-  /** Receive mentions of the owner (RFC-11) at /pups/mention and put them into the inbox. */
+  /** Receive mentions of the owner (Mentions) at /pups/mention and put them into the inbox. */
   mentions: boolean
-  /** Receive comments on the owner's feeds (RFC-4) at /pups/comments and put them into the inbox. */
+  /** Receive comments on the owner's feeds (Feed Submissions) at /pups/comments and put them into the inbox. */
   comments: boolean
   /** With webpup as the homepage: end the page with a link to the owner pages. */
   webpupOwnerLink: boolean
@@ -132,7 +132,7 @@ const PRIVATE_DIR = '/pups/private/'
 /** Fields a private entry can't have: private files are never linked and have no public URL. */
 const PUBLIC_FIELDS = ['url', 'rels', 'properties', 'link_properties', 'url_properties', 'single_rels']
 
-/** The list of well-known paths (RFC-6), served at the domain root, with the consent screen's wording. */
+/** The list of well-known paths (PUPS), served at the domain root, with the consent screen's wording. */
 const DEFAULT_WELL_KNOWN = (origin: string) => [
   { path: '/.well-known/following.opml', description: 'the list of people you follow' },
   { path: '/.well-known/about.md', properties: ['name', 'title', 'summary', 'theme-color', 'language', 'profile-type'].map(p => NS + p), description: 'your profile' },
@@ -185,12 +185,12 @@ export function parseWellKnown(json: string | undefined, origin: string): WellKn
   })
 }
 
-/** The inbox of RFC-12, which the built-in receiver writes: a private path, so it has nothing but the path. */
+/** The inbox of PUPS Inbox, which the built-in receiver writes: a private path, so it has nothing but the path. */
 export const INBOX_WELL_KNOWN: WellKnownEntry = {
   path: '/pups/private/inbox.json', rels: [], properties: [], linkProperties: [], singleRels: [], urlProperties: [], description: 'your inbox',
 }
 
-/** The sites whose forwarded mentions the owner accepts (RFC-11 "Forwarded mentions"), which the receiver reads. */
+/** The sites whose forwarded mentions the owner accepts (Mentions "Forwarded mentions"), which the receiver reads. */
 export const MENTION_SENDERS_WELL_KNOWN: WellKnownEntry = {
   path: MENTION_SENDERS_PATH, rels: [], properties: [], linkProperties: [], singleRels: [], urlProperties: [],
   description: 'the sites that may forward mentions to you',

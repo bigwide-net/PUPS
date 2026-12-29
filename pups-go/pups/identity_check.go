@@ -1,6 +1,6 @@
 package pups
 
-// Checking the identity tokens of others (RFC-10 "Checking a token"), for restricted feeds (RFC-18). The keys come
+// Checking the identity tokens of others (Identity Tokens "Checking a token"), for restricted feeds. The keys come
 // from the host-meta.json of the token's domain and the JWK Set it names, and are kept in memory. The servers in
 // TypeScript share the same rules in pups-ui's identity-check.ts.
 
@@ -20,8 +20,8 @@ import (
 // IDENTITY_SKEW: seconds of clock skew.
 const IDENTITY_SKEW = 60
 
-// IDENTITY_MAX_TTL and IDENTITY_MAX_READ_TTL are the lifetimes that RFC-10 allows, in seconds: without a scope, and
-// of a read token.
+// IDENTITY_MAX_TTL and IDENTITY_MAX_READ_TTL are the lifetimes that Identity Tokens allows, in seconds: without a
+// scope, and of a read token.
 const IDENTITY_MAX_TTL = 300
 const IDENTITY_MAX_READ_TTL = 86_400
 
@@ -138,7 +138,7 @@ func rsaKey(k obj) *rsa.PublicKey {
 	return key
 }
 
-// discoverIdentity fetches a domain's issuer and keys (RFC-10 "Announcing the keys").
+// discoverIdentity fetches a domain's issuer and keys (Identity Tokens "Announcing the keys").
 func discoverIdentity(ctx *Ctx, host string) *DomainIdentity {
 	now := ctx.Now()
 	out := &DomainIdentity{At: now, Until: now + IDENTITY_FAILURE_KEEP}

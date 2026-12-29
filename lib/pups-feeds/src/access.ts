@@ -1,7 +1,7 @@
 import { archivePath, type FeedPathEntry, FeedError, isFeedPath, type JsonObject, keptFileOwner, parseJson, parseJsonFeed } from './kept'
 
 /**
- * Restricted feeds (RFC-18): a feed file whose `_access` names the domains that may read it. The restriction covers the
+ * Restricted feeds: a feed file whose `_access` names the domains that may read it. The restriction covers the
  * feed file, its archives and its comment feeds. Every doubt counts as restricted: an unknown level, or an `_access`
  * that isn't valid. The server checks the readers (pups-ui's identity-check.ts).
  *
@@ -9,9 +9,9 @@ import { archivePath, type FeedPathEntry, FeedError, isFeedPath, type JsonObject
  * domains: that keeps them closed if the feed file is lost, e.g. because it was deleted outside PUPS.
  */
 
-/** The link property that announces a restricted feed in host-meta.json (RFC-15). */
+/** The link property that announces a restricted feed in host-meta.json (Site Profiles). */
 export const ACCESS_PROP = 'https://bigwide.net/ns/access'
-/** A list has at most this many domains: restricted feeds are for small groups, such as families or friends (RFC-18). */
+/** A list has at most this many domains: restricted feeds are for small groups, such as families or friends (Restricted Feeds). */
 export const MAX_DOMAINS = 100
 
 const DOMAIN = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?!\d+$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
@@ -38,7 +38,7 @@ export function readersOfText(text: string | undefined): string[] | undefined {
   }
 }
 
-const bad = (message: string) => new FeedError(400, 'invalid_access', `_access: ${message} (RFC-18)`)
+const bad = (message: string) => new FeedError(400, 'invalid_access', `_access: ${message} (Restricted Feeds)`)
 
 /**
  * Checks the `_access` of a feed file that an app PUT, against the stored one: throws 400 if it isn't valid, and 409 if
@@ -47,7 +47,7 @@ const bad = (message: string) => new FeedError(400, 'invalid_access', `_access: 
 export function checkAccess(body: unknown, kept: boolean, storedText: string | undefined) {
   const has = isObject(body) && '_access' in body
   if (readersOfText(storedText) && !(has && kept))
-    throw new FeedError(409, 'access_missing', 'This feed is restricted. Send its _access and _pups along, or open it with "level": "public" in _access first (RFC-18).')
+    throw new FeedError(409, 'access_missing', 'This feed is restricted. Send its _access and _pups along, or open it with "level": "public" in _access first (Restricted Feeds).')
   if (!has) return
   const a = body._access
   if (!isObject(a)) throw bad('must be an object')
@@ -95,7 +95,7 @@ export async function restriction(path: string, wellKnown: FeedPathEntry[], read
 
 /**
  * Whether the members' comments in the feed file `text` are published without review: in a restricted feed, unless its
- * `_access` says `"autoApprove": false` (RFC-18).
+ * `_access` says `"autoApprove": false` (Restricted Feeds).
  */
 export function autoApproves(text: string | undefined): boolean {
   const a = parseJsonFeed(text)?._access
@@ -123,7 +123,7 @@ export function markAccess(doc: JsonObject, restricted: boolean): boolean {
 export async function checkRemains(path: string, body: unknown, kept: boolean, storedText: string | undefined, read: (path: string) => Promise<string | undefined>) {
   if (decides(storedText) || kept && isObject(body) && '_access' in body) return
   if (readersOfText(await read(archivePath(path, 0))))
-    throw new FeedError(409, 'access_missing', `There are archives of a restricted feed at ${path}. Send _access and _pups along, with "level": "public" to open them (RFC-18).`)
+    throw new FeedError(409, 'access_missing', `There are archives of a restricted feed at ${path}. Send _access and _pups along, with "level": "public" to open them (Restricted Feeds).`)
 }
 
 /** The marks of a feed's archives and comment feeds that have yet to follow the feed file: those after the path `after`. */

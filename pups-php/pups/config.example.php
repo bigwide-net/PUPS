@@ -32,7 +32,7 @@ return [
     // the checks on the setup and server pages, which test whether PUT and DELETE get through.
     // 'post_fallback' => null,
 
-    // Declared well-known paths. Default: the list of well-known paths of RFC-6, at the domain
+    // Declared well-known paths. Default: the list of well-known paths of PUPS, at the domain
     // root: /.well-known/following.opml, /.well-known/about.md, /.well-known/contact.vcf,
     // /feed.json, /feed/, /pups/images/ (profile images) and /pups/pages/ (the site's pages).
     // See README.md, "Well-known paths".
@@ -50,7 +50,7 @@ return [
     //      'description' => "your site's pages"],
     // ],
 
-    // What kind of site this is (RFC-15): 'person', 'publication', 'organization', 'forum' or
+    // What kind of site this is (Site Profiles): 'person', 'publication', 'organization', 'forum' or
     // 'app'. PUPS sets it in host-meta.json once, and again whenever you change it here. Unset:
     // nothing is written, and readers assume 'person'.
     // 'profile_type' => 'person',

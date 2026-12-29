@@ -148,7 +148,7 @@ describe('feeds page', () => {
     const html = await feedsPage(site, { feeds, websub, confirm: { hasPassword: true } }).text()
     expect(html).toContain('<tr><td><a href="https://tim.example/feed.json"><code>https://tim.example/feed.json</code></a></td><td>Everyone</td><td>1,200</td></tr>')
     expect(html).toContain('<a href="https://tim.example/feed/a&amp;b.json">')
-    // The members of restricted feeds (RFC-18).
+    // The members of restricted feeds.
     expect(html).toContain('<td>Only you and:<ul><li><a href="https://alice.example.com/">alice.example.com</a></li><li><a href="https://bob.example.net/">bob.example.net</a></li></ul></td>')
     expect(html).toContain('/feed/diary.json</code></a></td><td>Only you</td>')
     expect(html.indexOf('Your feeds')).toBeLessThan(html.indexOf('<form'))

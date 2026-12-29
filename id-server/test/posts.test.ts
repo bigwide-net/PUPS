@@ -18,7 +18,7 @@ beforeAll(async () => {
 })
 beforeEach(() => void (posted.length = 0))
 
-describe('posting to a feed that takes submissions (RFC-4)', () => {
+describe('posting to a feed that takes submissions (Feed Submissions)', () => {
   it('publishes a feed for 6 hours and submits it', async () => {
     const r = await post({ markdown: 'Hello **group**, see https://example.com', target: GROUP, title: 'Hi all' })
     expect(r.status, JSON.stringify(r.body)).toBe(201)
@@ -73,7 +73,7 @@ describe('posting to a feed that takes submissions (RFC-4)', () => {
   })
 })
 
-describe('posting to other targets (RFC-11)', () => {
+describe('posting to other targets (Mentions)', () => {
   it('sends a webmention, and mentions by name to the hosts the post names', async () => {
     web.set('https://blog.example/feed.json', { body: jsonFeed([{ id: 'p-9', content_text: 'A post' }]) })
     mentionable('blog.example')
@@ -98,7 +98,7 @@ describe('posting to other targets (RFC-11)', () => {
     expect([r.status, r.body.error]).toEqual([422, 'no_endpoint'])
     expect(await sql(HOST, "SELECT id FROM posts WHERE in_reply_to = 'https://quiet.example/feed.json#1'")).toEqual([])
     expect((await post({ markdown: 'Hello', target: 'https://gone.example/feed.json#1' })).body.error).toBe('target_unreachable')
-    // A restricted feed (RFC-18): what the id posts would be public.
+    // A restricted feed: what the id posts would be public.
     for (const status of [401, 403]) {
       web.set('https://family.example/feed.json', { status, body: '{}' })
       const r = await post({ markdown: 'Hello', target: 'https://family.example/feed.json#1' })

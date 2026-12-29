@@ -9,15 +9,15 @@ import { answer, formFields, isRefId, jsonResponse, type Receiver, ReceiverError
 import { queueMentions } from './sender'
 
 /**
- * Dismissing, approving and rejecting inbox items: the RFC-9 actions that readers send (POST /pups/inbox/action, with
+ * Dismissing, approving and rejecting inbox items: the feed actions that readers send (POST /pups/inbox/action, with
  * `do=approve` for Approve, `do=reject` for Reject), and, for readers without actions, the pages that the fallback
  * links open (/pups/inbox/dismiss, /pups/inbox/approve, /pups/inbox/reject), where the owner confirms. All are authorized by the inbox's capability
  * key, which only apps that can read the private inbox know.
  */
 
 /**
- * Removes an item from the inbox. A comment that could have been approved is rejected: its status page says so (RFC-4
- * `moderation-rejected`). Returns whether the item was there.
+ * Removes an item from the inbox. A comment that could have been approved is rejected: its status page says so (Feed
+ * Submissions `moderation-rejected`). Returns whether the item was there.
  */
 export async function dismissItem(r: Receiver, id: string, via: string): Promise<boolean> {
   const item = await findInboxItem(r, id)
@@ -57,8 +57,8 @@ export async function approveItem(r: Receiver, id: string, via: string): Promise
 
 /**
  * Removes a comment that was published without review, and the replies to it, from the comment feeds, removes it from the
- * inbox, and tells its author on the status page (RFC-4 `moderation-rejected`). Returns whether the comment was still
- * published. Throws ReceiverError 404 if the item isn't in the inbox, 409 if it can't be rejected.
+ * inbox, and tells its author on the status page (Feed Submissions `moderation-rejected`). Returns whether the comment
+ * was still published. Throws ReceiverError 404 if the item isn't in the inbox, 409 if it can't be rejected.
  */
 export async function rejectItem(r: Receiver, id: string, via: string): Promise<boolean> {
   const item = await findInboxItem(r, id)
@@ -71,7 +71,7 @@ export async function rejectItem(r: Receiver, id: string, via: string): Promise<
   return removed.length > 0
 }
 
-/** POST /pups/inbox/action?id=…&key=… (RFC-9 "Performing an action"). */
+/** POST /pups/inbox/action?id=…&key=… (Feed Actions "Performing an action"). */
 export function inboxActionEndpoint(req: Request, r: Receiver): Promise<Response> {
   return answer(async () => {
     if (!r.inbox) throw new ReceiverError(404, 'not_found', 'This server has no inbox')
@@ -107,8 +107,8 @@ export function inboxActionEndpoint(req: Request, r: Receiver): Promise<Response
 }
 
 /**
- * GET shows the item and a button, POST dismisses, approves or rejects it (RFC-9: a link never acts by itself). `site`
- * is the owner's host.
+ * GET shows the item and a button, POST dismisses, approves or rejects it (Feed Actions: a link never acts by itself).
+ * `site` is the owner's host.
  */
 export async function dismissPage(req: Request, r: Receiver, site: string, action: InboxAction = 'dismiss'): Promise<Response> {
   if (!r.inbox) return errorPage('Not found', 'This server has no inbox.', 404)

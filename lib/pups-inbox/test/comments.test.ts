@@ -5,12 +5,12 @@ import { COMMENTS, feedDoc, inbox, ORIGIN, webmention } from './helpers'
 import { setupComments, submissions, WELL_KNOWN } from './comments-setup'
 
 // The PHP tests of comment feeds (pups-php/tests/comment_feed_test.php): the receiver with the kept feeds of pups-feeds.
-const SOURCE_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-1-Source-for-JSON-Feeds.md'
+const SOURCE_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Source.md'
 const ids = (doc: any) => doc.items.map((i: any) => i.id)
 const ownFeed = (items: unknown[]) => ({ version: 'https://jsonfeed.org/version/1.1', title: 'Mine', items })
 
 
-/** The line that the server starts a comment on the post p-12 of the feed "Notes" with (RFC-4 "What is republished"). */
+/** The line that the server starts a comment on the post p-12 of the feed "Notes" with (Feed Submissions "What is republished"). */
 
 describe('comment feeds', () => {
   it('posts carry _source.comments while the feed takes comments here', async () => {

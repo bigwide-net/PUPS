@@ -1,5 +1,5 @@
 <?php
-// Reactions (RFC-16): one-emoji submissions to a kept feed, counted in the items' _reactions. As pups-inbox's reactions.test.ts.
+// Reactions: one-emoji submissions to a kept feed, counted in the items' _reactions. As pups-inbox's reactions.test.ts.
 
 namespace Pups\Test;
 
@@ -10,7 +10,7 @@ use function Pups\submissionKind;
 
 const POST = ORIGIN . '/feed.json#p-12';
 const RECORD = '/pups/private/reactions/feed/0.json';
-const RFC16 = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-16-Reactions.md';
+const REACTIONS_RFC = 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md#reactions';
 
 /** A server whose main feed takes `policies` (by default 👍 ❤️ 😂 besides comments), with the post p-12. */
 function reactionSetup(array $policy = [], ?array $policies = null): array
@@ -50,7 +50,7 @@ test('reactions: are the grapheme clusters of the policy, compared without varia
     eq([matchReaction('👍🏽', ['👍']), matchReaction('❤', ['👍', '❤️']), matchReaction('😮', ['👍'])], ['👍', '❤️', null]);
     eq([submissionKind(['text' => '']), submissionKind(['text' => '👍']), submissionKind(['html' => '<p><strong>👨‍👩‍👧</strong></p>']), submissionKind(['markdown' => 'ok'])],
         [['kind' => 'removal'], ['kind' => 'reaction', 'text' => '👍'], ['kind' => 'reaction', 'text' => '👨‍👩‍👧'], ['kind' => 'comment']]);
-    // A comment that is only an image is a removal; HTML that RFC-5 refuses is a comment, whose check says why.
+    // A comment that is only an image is a removal; HTML that Comment HTML refuses is a comment, whose check says why.
     eq([submissionKind(['html' => '<p><img src="https://x.example/a.png" alt=""></p>']), submissionKind(['html' => '<p>👍'])], [['kind' => 'removal'], ['kind' => 'comment']]);
 });
 
@@ -121,7 +121,7 @@ test('reactions: to published comments are counted on the comment, and go with i
     eq(reactTo($t, 'carol.example', '😂', $target), ['status' => 'success', 'reaction' => '😂']);
     eq(stored($t, '/feed/comments/0.json')['items'][0]['_reactions'], ['😂' => 1]);
     ok(!isset(post($t)['_reactions']), 'not on the post');
-    eq(stored($t, RECORD), ['about' => RFC16, 'comments' => [$id => ['carol.example' => ['reaction' => '😂', 'source' => 'https://carol.example/comments.json#x-1']]]]);
+    eq(stored($t, RECORD), ['about' => REACTIONS_RFC, 'comments' => [$id => ['carol.example' => ['reaction' => '😂', 'source' => 'https://carol.example/comments.json#x-1']]]]);
 
     // An approved edit keeps them.
     comment($t, 'c-17', '<p>Agreed, discovery is hard.</p>');
@@ -134,7 +134,7 @@ test('reactions: to published comments are counted on the comment, and go with i
     reactTo($t, 'dave.example', '👍');
     deleteItem($t, 'bob.example', 'c-17');
     eq($t->ctx->files->stat('/feed/comments/0.json'), null);
-    eq(stored($t, RECORD), ['about' => RFC16, 'post' => ['dave.example' => ['reaction' => '👍', 'source' => 'https://dave.example/comments.json#x-1']]]);
+    eq(stored($t, RECORD), ['about' => REACTIONS_RFC, 'post' => ['dave.example' => ['reaction' => '👍', 'source' => 'https://dave.example/comments.json#x-1']]]);
 });
 
 test('reactions: apps can\'t set _reactions, edits keep them, and deleting a post deletes its record', function () {

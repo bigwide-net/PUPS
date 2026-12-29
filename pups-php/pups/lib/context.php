@@ -53,7 +53,7 @@ final class Ctx
 
 /**
  * Creates the data directory with .htaccess files that keep the web server out, in case it
- * lies in the web root and the rewrite to index.php ever stops working (RFC-6 "Serving files").
+ * lies in the web root and the rewrite to index.php ever stops working (PUPS "Serving files").
  */
 function prepareDataDir(string $dir): void
 {

@@ -16,13 +16,13 @@ import type { Files } from './storage'
  *
  * Files:
  *   _pups/secret.json            HMAC key for signed form fields and challenges
- *   _pups/signing-key.json       the RSA key pair that signs identity tokens (RFC-10)
+ *   _pups/signing-key.json       the RSA key pair that signs identity tokens
  *   _pups/owner.json             password hash and passkeys
  *   _pups/login.json             recent failed logins
  *   _pups/storage.json           bytes used by uploads (approximate)
  *   _pups/grants/<id>.json       a grant with its token hashes and refresh state
  *   _pups/usage/<id>.json        when a grant was last used; written separately so it never overwrites a refresh
- *   _pups/identity/<id>.json     the identity tokens issued for a grant (RFC-10 "Log"), kept after revocation
+ *   _pups/identity/<id>.json     the identity tokens issued for a grant (Identity Tokens "Log"), kept after revocation
  *   _pups/codes/<hash>.json      authorization codes
  *   _pups/nonces/<nonce>.json    used single-use nonces (approvals, setup, passkey challenges)
  *   _pups/sessions/<hash>.json   owner sessions (auth subdomain mode)
@@ -43,7 +43,7 @@ export const REFRESH_TTL = 180 * 24 * 3600_000
 export const SESSION_TTL = 30 * 24 * 3600_000
 /**
  * A replaced refresh token stays usable this long, as long as nothing issued by the refresh
- * that replaced it has been used (RFC-6 "Grace period": at least 60 s, at most 5 min).
+ * that replaced it has been used (PUPS "Grace period": at least 60 s, at most 5 min).
  */
 export const REFRESH_GRACE = 120_000
 const LOGIN_WINDOW = 15 * 60_000
@@ -190,7 +190,7 @@ export class Store {
     return s
   }
 
-  // --- Identity tokens (RFC-10) -----------------------------------------------------
+  // --- Identity tokens -----------------------------------------------------
 
   private signingKeyKey = `${STATE_PREFIX}signing-key.json`
   private identityKey = (grantId: string) => this.key('identity', grantId)
@@ -416,7 +416,7 @@ export class Store {
 
   /**
    * Rotates a refresh token. Reusing a token that was already replaced revokes the whole
-   * grant, because it means the token was copied. Exception (RFC-6 grace period): the
+   * grant, because it means the token was copied. Exception (PUPS grace period): the
    * token replaced last can be used again within REFRESH_GRACE as long as nothing issued by
    * its replacement has been used; the unused replacement tokens are then revoked.
    */

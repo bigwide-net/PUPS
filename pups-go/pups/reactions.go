@@ -1,6 +1,6 @@
 package pups
 
-// Reactions (RFC-16): the emoji a feed takes (`_submissions.policies.reactions`), what a submission to such a feed is
+// Reactions: the emoji a feed takes (`_submissions.policies.reactions`), what a submission to such a feed is
 // (a reaction, the removal of one, or a comment), and which account gave which reaction, with the counts that the
 // items carry in `_reactions`. Reactions are counted only in the owner's kept feeds, whose items this server writes.
 //
@@ -19,10 +19,10 @@ import (
 	"unicode/utf8"
 )
 
-const REACTIONS_SPEC = "https://github.com/bigwide-net/RFCs/blob/main/RFC-16-Reactions.md"
+const REACTIONS_SPEC = "https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md#reactions"
 const REACTIONS_DIR = "/pups/private/reactions"
 
-// MAX_REACTIONS (RFC-16 "Few"): readers show at most this many, and this server takes no more.
+// MAX_REACTIONS (Reactions "Few"): readers show at most this many, and this server takes no more.
 const MAX_REACTIONS = 20
 
 var (
@@ -115,7 +115,7 @@ func isHangulT(r rune) bool   { return r >= 0x11A8 && r <= 0x11FF || r >= 0xD7CB
 func isHangulLV(r rune) bool  { return r >= 0xAC00 && r <= 0xD7A3 && (r-0xAC00)%28 == 0 }
 func isHangulLVT(r rune) bool { return r >= 0xAC00 && r <= 0xD7A3 && (r-0xAC00)%28 != 0 }
 
-// reactionKey is a reaction as compared (RFC-16 "Comparing emoji"): without variation selectors and skin tone
+// reactionKey is a reaction as compared (Reactions "Comparing emoji"): without variation selectors and skin tone
 // modifiers.
 func reactionKey(s string) string {
 	return reactionVariantRe.ReplaceAllString(s, "")
@@ -168,10 +168,10 @@ type SubmissionKindResult struct {
 	Text string `json:"text,omitempty"`
 }
 
-// submissionKind is what a submission to a feed with reactions is (RFC-16 "What makes a submission a reaction"), by
-// the grapheme clusters of its visible text (RFC-5): none, a removal (also a comment that is only an image); one, a
-// reaction; more, a comment. A submission that isn't valid Comment HTML at all is a comment, whose check then says
-// why.
+// submissionKind is what a submission to a feed with reactions is (Reactions "What makes a submission a reaction"), by
+// the grapheme clusters of its visible text (Comment HTML): none, a removal (also a comment that is only an image);
+// one, a reaction; more, a comment. A submission that isn't valid Comment HTML at all is a comment, whose check then
+// says why.
 func submissionKind(post *FeedItem) SubmissionKindResult {
 	all := Policy{AllowStyle: true, AllowLinks: true, AllowCode: true, AllowQuote: true, AllowImages: true, AllowTables: true, AllowLists: true,
 		AllowHeadlines: true, UrlAutoLinking: true, MaxLength: math.MaxInt}
@@ -262,7 +262,7 @@ func writeReactions(ctx *Ctx, path string, record ReactionRecord) {
 	ctx.Files.Write(path, text)
 }
 
-// countReactions are the counts of an item's reactions for `_reactions` (RFC-16 "The counts"), nil if there are
+// countReactions are the counts of an item's reactions for `_reactions` (Reactions "Reaction counts"), nil if there are
 // none. pups-php writes the emoji of order (the policy's) first, then the others; here they are an object, whose
 // keys are written in sorted order.
 func countReactions(entries map[string]ReactionEntry, order []string) obj {
@@ -286,7 +286,7 @@ func setReactions(item obj, counts obj) {
 	}
 }
 
-// changeReactions changes the reactions to target, a post of a kept feed or a published comment (RFC-16 "One
+// changeReactions changes the reactions to target, a post of a kept feed or a published comment (Reactions "One
 // reaction per account"), and its counts, under the storage lock. change gets the item's reactions by account,
 // changes them in place and returns whether it changed them; nothing is written if it didn't. Returns that, or nil
 // if target doesn't exist (anymore).
@@ -357,7 +357,7 @@ func react(ctx *Ctx, target, account, reaction, source string, order []string) {
 }
 
 // unreact removes the reaction to target that came from the submission source, if it is still the current
-// reaction of its account (RFC-16: deleting the item removes it). Returns whether there was one.
+// reaction of its account (the Reactions RFC: deleting the item removes it). Returns whether there was one.
 func unreact(ctx *Ctx, target, source string, order []string) bool {
 	done := changeReactions(ctx, target, order, func(e map[string]ReactionEntry) bool {
 		for account, r := range e {

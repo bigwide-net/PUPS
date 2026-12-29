@@ -19,8 +19,8 @@ const FEED_PATHS = ['/feed.json', '/feed/', '/.well-known/following.opml'];
 const PATH_GROUPS = ['appdata', 'feeds', 'profile', 'private'];
 
 /**
- * The consent screen's group of a scope (RFC-6 "Consent", RFC-10 "Scope and consent"): identity, appdata, feeds, profile,
- * private or actAs.
+ * The consent screen's group of a scope (PUPS "Consent", Identity Tokens "Scope and consent"): identity, appdata,
+ * feeds, profile, private or actAs.
  */
 function scopeGroup(array $sc): string
 {
@@ -88,7 +88,7 @@ function groupBody(array $scopes): string
         . ($props ? '<p>' . t('details.properties', ['list' => $list($props)]) . "</p>\n" : '');
 }
 
-/** The group of `identity-tokens`, after the path groups (RFC-10): its name, and what it means in its details. */
+/** The group of `identity-tokens`, after the path groups (Identity Tokens): its name, and what it means in its details. */
 function actAsText(): string
 {
     return t('group.actAs');
@@ -141,7 +141,7 @@ function permissionList(string $scope, string $clientHost, Config $c): string
     return "<ul>\n" . implode("\n", [...$items, ...$unknown]) . "\n</ul>";
 }
 
-/** The consent screen (RFC-6 "Consent"). In same-domain mode every approval needs a fresh confirmation. */
+/** The consent screen (PUPS "Consent"). In same-domain mode every approval needs a fresh confirmation. */
 function consentPage(array $ar, array $scopes, Ctx $ctx, ?string $error = null, int $status = 200): Response
 {
     $c = $ctx->config;
@@ -279,7 +279,7 @@ function tokenForm(Request $req): array
     return $req->form();
 }
 
-/** POST /oauth/token: code exchange and refresh (RFC-6 "Tokens"), and token exchange for identity tokens (RFC-10). */
+/** POST /oauth/token: code exchange and refresh (PUPS "Tokens"), and token exchange for identity tokens. */
 function token(Request $req, Ctx $ctx): Response
 {
     $f = tokenForm($req);
@@ -343,11 +343,12 @@ function token(Request $req, Ctx $ctx): Response
     }
 }
 
-// --- Identity tokens (RFC-10) ----------------------------------------------------------------------
+// --- Identity tokens ----------------------------------------------------------------------
 
 /**
- * A token exchange (RFC 8693, RFC-10 "Token exchange"): the app's access token, of a grant with `identity-tokens`, for a
- * signed token that says that the owner acts, through the app, at `audience`. Every token is logged (identity.php).
+ * A token exchange (RFC 8693, Identity Tokens "Token exchange"): the app's access token, of a grant with
+ * `identity-tokens`, for a signed token that says that the owner acts, through the app, at `audience`. Every token is
+ * logged (identity.php).
  */
 function identityToken(array $f, string $clientId, Ctx $ctx): Response
 {

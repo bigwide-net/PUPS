@@ -1,6 +1,6 @@
-// Share counts (RFC-17): `_shares.count`, how often other posts shared, quoted or linked a post, shown with its
-// actions like the reactions (reactions.ts): a chip with a share icon and the count. A capped count, such as "100+"
-// (RFC-4, Capped counts), is shown as it is.
+// Share counts (Sharing and Linking): `_shares.count`, how often other posts shared, quoted or linked a post, shown
+// with its actions like the reactions (reactions.ts): a chip with a share icon and the count. A capped count, such as
+// "100+" (Feed Submissions, Capped counts), is shown as it is.
 import { newHtml, newSvg } from '@lib/postviewer/src/dom';
 
 /** The count of `_shares` as text: an integer of at least 1, or a capped count like "100+". Undefined otherwise. */

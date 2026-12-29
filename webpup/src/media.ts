@@ -1,4 +1,4 @@
-// The media of a card feed's posts (RFC-14 "Multimedia"): an item's photos, videos and audio clips from its
+// The media of a card feed's posts (Card Feeds "Multimedia"): an item's photos, videos and audio clips from its
 // attachments, and which alternate of each fits the box it is shown in ("Choosing an alternate"). No DOM: the
 // gallery that shows them is gallery.ts. Works like Downread's multimedia.ts and card-media.ts.
 import type { JsonFeed, JsonFeedAttachment, JsonFeedItem } from './jsonfeed';
@@ -47,7 +47,7 @@ export interface Box {
     height: number;
 }
 
-/** RFC-14: readers show at least 20 media per item, and ignore sizes above 16384. */
+/** Card Feeds: readers show at least 20 media per item, and ignore sizes above 16384. */
 const MAX_MEDIA = 20, MAX_SIZE = 16384;
 
 const str = (v: unknown) => typeof v == 'string' && v.trim() ? v.trim() : undefined;
@@ -127,7 +127,7 @@ export function mediaOf(item: JsonFeedItem, base: string): Medium[] {
     const url = httpUrl(item.image, base);
     if (!media.length)
         return url ? [{kind: 'image', alternates: [{url, kind: 'image'}], thumbnails: [], description: str(item._image?.alt), silent: false, captions: []}] : [];
-    // The item's image is a thumbnail of the first medium (RFC-14 "The item's image").
+    // The item's image is a thumbnail of the first medium (Card Feeds "The item's image").
     if (url && media[0].kind != 'image' && !media[0].thumbnails.length)
         media[0].thumbnails = [{url}];
     return media;

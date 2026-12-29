@@ -25,7 +25,7 @@ function iniBytes(string $v): int
     return match (strtolower(substr(trim($v), -1))) { 'g' => $n << 30, 'm' => $n << 20, 'k' => $n << 10, default => $n };
 }
 
-/** The PUPS configuration document (RFC-6 "Configuration document"). */
+/** The PUPS configuration document (PUPS "Configuration document"). */
 function configDocument(Config $c, bool $hasOwner): array
 {
     return [
@@ -34,7 +34,7 @@ function configDocument(Config $c, bool $hasOwner): array
         'storage_base' => $c->storageBase,
         'public_base' => $c->publicBase,
         'scopes_supported' => ['identify', 'write:/appdata/', ...($c->identityTokens ? [IDENTITY_SCOPE] : [])],
-        // The keys that check identity tokens (RFC-10). Servers that check a token find them through host-meta.json
+        // The keys that check identity tokens. Servers that check a token find them through host-meta.json
         // (identityLink()); this field is for apps built for earlier versions, which look for it here.
         ...($c->identityTokens ? ['jwks_uri' => $c->base . JWKS_PATH] : []),
         // Private paths have nothing but `path`.
@@ -48,9 +48,10 @@ function configDocument(Config $c, bool $hasOwner): array
         // server, and where to send comments on the owner's feeds (`_submissions.url`).
         ...($c->mentions ? ['mention_endpoint' => mentionUrl($c)] : []),
         ...($c->comments ? ['comment_endpoint' => commentUrl($c)] : []),
-        // Feed files with the RFC-7 marker are kept by this server: it writes their archives, and takes items by POST.
+        // Feed files with the PUPS Feeds marker are kept by this server: it writes their archives, and takes items by
+        // POST.
         'kept_feeds' => true,
-        // Feeds can be restricted to a list of domains (RFC-18).
+        // Feeds can be restricted to a list of domains (Restricted Feeds).
         ...(restrictsFeeds($c) ? ['restricted_feeds' => true] : []),
         // No owner yet: apps say so, and their authorization request starts the setup.
         ...($hasOwner ? [] : ['setup_required' => true]),

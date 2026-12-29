@@ -9,7 +9,7 @@ export interface FileType {
   text?: boolean
 }
 
-/** The fixed allowlist of RFC-6. The extension decides the type. */
+/** The fixed allowlist of PUPS. The extension decides the type. */
 export const FILE_TYPES: Record<string, FileType> = {
   json: { served: 'application/json', accepted: ['application/json', 'application/feed+json'], text: true },
   xml: { served: 'application/xml', accepted: ['application/xml', 'text/xml', 'application/rss+xml', 'application/atom+xml'], text: true },
@@ -59,7 +59,7 @@ export function fileType(path: string): FileType | undefined {
 export const servedType = (t: FileType) => t.text ? `${t.served}; charset=utf-8` : t.served
 
 /**
- * The headers that make sure an uploaded file is always treated as data (RFC-6 "Serving files"): the type of its
+ * The headers that make sure an uploaded file is always treated as data (PUPS "Serving files"): the type of its
  * extension, no sniffing, and a sandbox, so that script in an SVG or XML file can't run with the site's origin.
  * Servers add their caching headers.
  */

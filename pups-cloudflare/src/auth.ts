@@ -44,7 +44,7 @@ export const verifyPasskeyRegistration = (json: string, s: Settings, env: Env): 
 /**
  * Verifies a fresh owner credential from a form: a passkey assertion (field `passkey`) or
  * the password (field `password`). While the owner has a passkey, the password is not
- * accepted: it is kept for the day the passkeys are lost and removed (RFC-6 "Owner
+ * accepted: it is kept for the day the passkeys are lost and removed (PUPS "Owner
  * authentication"). Failed attempts are rate-limited. Returns null on success, otherwise an
  * error message.
  */
@@ -115,7 +115,7 @@ export async function endSession(req: Request, env: Env): Promise<string> {
 
 /** The header in which owner.js sends its page session, or `new`, and gets the renewed one. */
 const PAGE_HEADER = 'pups-session'
-/** A page session ends after this time without use, and this long after the confirmation (RFC-6 "Deployment modes"). */
+/** A page session ends after this time without use, and this long after the confirmation (PUPS "Deployment modes"). */
 const PAGE_IDLE = 15 * 60_000
 const PAGE_MAX = 3600_000
 

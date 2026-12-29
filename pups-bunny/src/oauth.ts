@@ -29,7 +29,7 @@ export const configDocument = (s: Settings, hasOwner: boolean) => ({
   storage_base: s.storageBase,
   public_base: s.publicBase,
   scopes_supported: ['identify', 'write:/appdata/', IDENTITY_SCOPE],
-  // The keys that check identity tokens (RFC-10). Servers that check a token find them through host-meta.json
+  // The keys that check identity tokens. Servers that check a token find them through host-meta.json
   // (identityLink()); this field is for apps built for earlier versions, which look for it here.
   jwks_uri: `${s.issuer}${JWKS_PATH}`,
   well_known_paths: s.wellKnown.map(e => ({
@@ -45,9 +45,9 @@ export const configDocument = (s: Settings, hasOwner: boolean) => ({
   // send comments on the owner's feeds (`_submissions.url`).
   ...s.mentions && { mention_endpoint: mentionUrl({ base: s.ownerOrigin }) },
   ...s.comments && { comment_endpoint: commentUrl({ base: s.ownerOrigin }) },
-  // Feed files with the RFC-7 marker are kept by this server: it writes their archives, and takes items by POST.
+  // Feed files with the PUPS Feeds marker are kept by this server: it writes their archives, and takes items by POST.
   kept_feeds: true,
-  // Feeds can be restricted to a list of domains (RFC-18).
+  // Feeds can be restricted to a list of domains (Restricted Feeds).
   ...restrictsFeeds(s) && { restricted_feeds: true },
   // No owner yet: apps say so, and their authorization request starts the setup.
   ...!hasOwner && { setup_required: true },
@@ -267,7 +267,7 @@ export async function token(req: Request, s: Settings, env: Env): Promise<Respon
   }
 }
 
-// --- Identity tokens (RFC-10) ----------------------------------------------------------
+// --- Identity tokens ----------------------------------------------------------
 
 /** The key that signs identity tokens; made on first use (`replace`: a new one in place of it). */
 export const signingKey = (env: Env, replace = false) => store(env).signingKey(replace)
@@ -276,8 +276,8 @@ export const signingKey = (env: Env, replace = false) => store(env).signingKey(r
 export const jwks = async (req: Request, env: Env) => jwksResponse(req.method, req.method == 'OPTIONS' ? [] : [await signingKey(env)])
 
 /**
- * A token exchange (RFC 8693, RFC-10 "Token exchange"): the app's access token, of a grant with `identity-tokens`, for a
- * signed token that says that the owner acts, through the app, at `audience`.
+ * A token exchange (RFC 8693, Identity Tokens "Token exchange"): the app's access token, of a grant with
+ * `identity-tokens`, for a signed token that says that the owner acts, through the app, at `audience`.
  */
 async function identityToken(form: FormData, clientId: string, s: Settings, env: Env): Promise<Response> {
   const x = exchangeRequest(form)

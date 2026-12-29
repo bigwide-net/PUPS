@@ -99,7 +99,7 @@ function jsonScript(string $id, mixed $value): string
 /**
  * How the owner confirms a form (`[data-confirm]`). With a passkey, the page shows nothing:
  * owner.js asks for the passkey when the form is submitted, and the password is not accepted
- * (RFC-6 "Owner authentication"). Without one, owner.js asks for the password in a dialog; the
+ * (PUPS "Owner authentication"). Without one, owner.js asks for the password in a dialog; the
  * page has a password field only without JavaScript (`noscript`).
  */
 function confirmFields(?array $passkeyOptions, bool $hasPassword, ?string $legend = null, ?string $passwordLabel = null, bool $withOptions = true): string

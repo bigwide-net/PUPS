@@ -1,6 +1,6 @@
 <?php
-// Comment HTML and Markdown (RFC-5): commenthtml.php and markdown.php against the cases that pups-inbox (markdown-it) runs too,
-// and the rules applied to comments.
+// Comment HTML and Markdown (Comment HTML): commenthtml.php and markdown.php against the cases that pups-inbox
+// (markdown-it) runs too, and the rules applied to comments.
 
 namespace Pups\Test;
 
@@ -24,7 +24,7 @@ test('comment html: the same result as pups-inbox for every case, if it is check
     }
 });
 
-test('comment html: the examples of RFC-5', function () {
+test('comment html: the examples of Comment HTML', function () {
     $all = ['minLength' => 2, 'maxLength' => 2000, 'allowStyle' => true, 'allowLinks' => true, 'allowCode' => true];
     $md = "Works for me with `curl -I`.\n\nSee [RFC 5005](https://www.rfc-editor.org/rfc/rfc5005), *section 2*.";
     $html = "<p>Works for me with <code>curl -I</code>.</p>\n<p>See <a href=\"https://www.rfc-editor.org/rfc/rfc5005\">RFC 5005</a>, <em>section 2</em>.</p>";
@@ -38,7 +38,7 @@ test('comment html: the examples of RFC-5', function () {
         '<p>Docs: <a href="https://example.com/docs">https://example.com/docs</a> <br>Thanks!</p>');
 });
 
-test('comments: checked against the features of the policy (RFC-5); published with their Markdown', function () {
+test('comments: checked against the features of the policy (Comment HTML); published with their Markdown', function () {
     [$t, $tok] = commentSetup(['allowLists' => true, 'urlAutoLinking' => true]);
     postTo($t, $tok, ['id' => 'p-12', 'content_text' => 'A post']);
     $md = "Two things:\n\n- **feeds**\n- see https://bob.example/why";

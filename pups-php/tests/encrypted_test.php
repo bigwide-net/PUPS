@@ -1,5 +1,5 @@
 <?php
-// Encrypted submissions (RFC-19): the JWE, what a wrong or missing key does, and what the server keeps to itself.
+// Encrypted submissions: the JWE, what a wrong or missing key does, and what the server keeps to itself.
 
 namespace Pups\Test;
 
@@ -12,7 +12,7 @@ use function Pups\processQueue;
 
 const SECRET_FEED = 'https://bob.example.net/enc/x.json';
 
-/** Encrypts `text` as RFC-19 says, with a header that `header` changes. */
+/** Encrypts `text` as Encrypted Submissions says, with a header that `header` changes. */
 function encryptFeed(string $text, string $key, array $header = [], int $tagLength = 16): string
 {
     $protected = b64url(json_encode($header + ['alg' => 'dir', 'enc' => 'A256GCM', 'cty' => 'application/feed+json']));
@@ -52,7 +52,7 @@ function failureOf(string $body, ?string $key): ?string
     }
 }
 
-test('encrypted submissions: the test vector of RFC-19, and everything that isn\'t valid', function () {
+test('encrypted submissions: the test vector of Encrypted Submissions, and everything that isn\'t valid', function () {
     $key = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
     $jwe = json_decode('{"protected":"eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIiwiY3R5IjoiYXBwbGljYXRpb24vZmVlZCtqc29uIn0","iv":"ICEiIyQlJicoKSor",'
         . '"ciphertext":"qRjQFR7rc2F0XnjsqWyAiaNzw7Pt8wyACpMJdmflLG5a-IB2_UxatDvMQKN6JT28i16A67gGDyKhDxJ4IsYo8fpPuW775Mes0BHLTt9_A0O2ugImm9nlcaE7p0RuQ-q5eiAMbOq0AWJEvogl_IWiZgLy6mCrpY1kPqBif5n-1kce3l_2T5pzwl-gjR5nUjLDr6tGRb_99OlfZZJJ77a14r-UUUawilnmktinn9YHKonWzuH5aePvHUvgzoTGGvOKw4NWNlSm5H91PZWez_OL7O0F1T7m_zO_IZ8pfGd0ay0cNE6rvU9f3HNE-7HJ1rAx6l-SqRMqJROeHyFVK1RY1g",'

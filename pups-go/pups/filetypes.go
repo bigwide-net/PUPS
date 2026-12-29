@@ -4,7 +4,7 @@ import (
 	"strings"
 )
 
-// FileType is an entry of the fixed allowlist of RFC-6 "File types": the type a file is served with, the accepted
+// FileType is an entry of the fixed allowlist of PUPS "File types": the type a file is served with, the accepted
 // upload Content-Types, and whether it is text (UTF-8, charset=utf-8).
 type FileType struct {
 	Served   string

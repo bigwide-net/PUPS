@@ -3,14 +3,14 @@
 namespace Pups;
 
 /**
- * The owner's feeds, kept by this server (RFC-7 "Kept feeds"). Apps write a feed file with
- * PUT, or send single items with POST; the server keeps the archives of RFC-13. It gives new
+ * The owner's feeds, kept by this server (PUPS Feeds "Kept feeds"). Apps write a feed file with
+ * PUT, or send single items with POST; the server keeps the archives of JSON Feed Archives. It gives new
  * items their index and post URL, puts every item into exactly one archive, starts a new
  * archive when the newest is full, applies edits and deletes in the item's archive, and
  * writes the feed file with copies of the newest items. Apps never write archives.
  *
  * If the feed's `_submissions` names this server's comment endpoint, the server also keeps the
- * posts' `_source.comments` (RFC-1): the comment feed and the counts that comments.php writes.
+ * posts' `_source.comments` (JSON Feed Source): the comment feed and the counts that comments.php writes.
  *
  * Only feed files with `"_pups": { "pupsControlled": true }` are kept; others are ordinary
  * files. Documents are handled as objects (stdClass), so that `{}` stays `{}` and fields the
@@ -18,13 +18,13 @@ namespace Pups;
  */
 
 const FEED_REL = 'https://bigwide.net/ns/feed';
-const FEED_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-7-Feed-Publishing-with-PUPS.md';
-const ARCHIVE_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-13-JSON-Feed-Archives.md';
-const MENTIONS_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md';
+const FEED_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/PUPS/PUPS-Feeds.md';
+const ARCHIVE_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Archives.md';
+const MENTIONS_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Mentions.md';
 const JSON_FEED_VERSION = 'https://jsonfeed.org/version/1.1';
-/** Items in the feed file (RFC-7 "Feed size"). */
+/** Items in the feed file (PUPS Feeds "Feed size"). */
 const FEED_ITEMS = 30;
-/** Items in an archive of a new feed (RFC-7 "Archives"). */
+/** Items in an archive of a new feed (PUPS Feeds "Archives"). */
 const ARCHIVE_SIZE = 20;
 const FEED_NAME = '[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?';
 const MAX_ITEM_ID = 200;
@@ -33,11 +33,11 @@ const FEED_COMMENT = 'This feed is kept by a Personal Upload Server (PUPS), foll
     . '. It contains the newest items; all items are in the archives, starting with the one at _archive.archive_url.';
 /** Top-level fields of the feed file that the server sets, not the apps. */
 const MANAGED_FIELDS = ['version', 'home_page_url', 'feed_url', 'user_comment', 'next_url', 'items', '_archive', 'hubs', '_mentions'];
-/** Names in `/feed/` that belong to the main feed, so no named feed can have them (RFC-7 "Named feeds"). */
+/** Names in `/feed/` that belong to the main feed, so no named feed can have them (PUPS Feeds "Named feeds"). */
 const RESERVED_FEED_NAMES = ['images', 'media', 'comments'];
 
 /**
- * Whether `path` is a feed file (RFC-7 "Feeds and their files"): a declared file with the feed
+ * Whether `path` is a feed file (PUPS Feeds "Feeds and their files"): a declared file with the feed
  * relation, such as /feed.json, or `<name>.json` directly in a declared directory with it.
  */
 function isFeedPath(string $path, Config $c): bool
@@ -74,7 +74,7 @@ function keptFileOwner(string $path, Config $c): ?string
 const COMMENT_ID = '[A-Za-z0-9_-]{1,64}';
 
 /**
- * A comment feed (RFC-7 "Publishing comments"): with the post's `index` alone, that of the post,
+ * A comment feed (PUPS Feeds "Publishing comments"): with the post's `index` alone, that of the post,
  * `<feed dir>/comments/<index>.json`, e.g. /feed/comments/47.json; with a comment's id, the replies to
  * that comment, on any level, `<feed dir>/comments/<index>/<comment id>.json`.
  */
@@ -95,7 +95,7 @@ function commentFeedParts(string $path, Config $c): ?array
         ? ["$m[1].json", (int) $m[2], ($m[3] ?? '') === '' ? null : $m[3]] : null;
 }
 
-/** An item's `_source.comments` (RFC-1), if it has a valid `count`. */
+/** An item's `_source.comments` (JSON Feed Source), if it has a valid `count`. */
 function commentsOf(\stdClass $item): ?\stdClass
 {
     $c = ($item->_source ?? null) instanceof \stdClass ? ($item->_source->comments ?? null) : null;
@@ -117,7 +117,7 @@ function setComments(\stdClass $item, ?\stdClass $comments): void
         unset($item->_source);
 }
 
-/** Whether an item accepts comments, as far as it says (RFC-4 `_commenting`, default true). */
+/** Whether an item accepts comments, as far as it says (Feed Submissions `_commenting`, default true). */
 function allowsComments(\stdClass $item): bool
 {
     return !(($item->_commenting ?? null) instanceof \stdClass && ($item->_commenting->allowComments ?? null) === false);
@@ -149,7 +149,7 @@ function parseJsonFeed(?string $text): ?\stdClass
         && is_array($doc->items ?? null) ? $doc : null;
 }
 
-/** Whether a document carries the marker of RFC-7. */
+/** Whether a document carries the marker of PUPS Feeds. */
 function isKept(mixed $doc): bool
 {
     return $doc instanceof \stdClass && ($doc->_pups ?? null) instanceof \stdClass && ($doc->_pups->pupsControlled ?? null) === true;
@@ -266,7 +266,7 @@ function itemProblem(\stdClass $item): ?string
 /**
  * A feed file and its archives while the server changes them, under the storage lock. Archives
  * are read when needed; commit() writes the changed archives, from the oldest to the newest,
- * and then the feed file (RFC-13 "The archive comes first").
+ * and then the feed file (JSON Feed Archives "The archive comes first").
  */
 final class KeptFeed
 {
@@ -277,7 +277,7 @@ final class KeptFeed
     private int $size = ARCHIVE_SIZE;
     /** The number of the newest archive, or null for a feed without archives (no item yet). */
     private ?int $newest = null;
-    /** The index of the next new item (RFC-13 "Indexes"). */
+    /** The index of the next new item (JSON Feed Archives "Indexes"). */
     private int $next = 0;
     /** `next_url` of a handed-over feed without archives: the oldest archive continues it. */
     private ?string $oldChain = null;
@@ -293,8 +293,8 @@ final class KeptFeed
 
     /** `stored` is the stored feed file, or null for a new feed. A feed without archives gets them now. */
     /**
-     * A feed file to write before everything else, if a change restricts the feed (RFC-18): the old one with the new
-     * `_access`, so that no new item is readable for everybody, also if the server stops halfway.
+     * A feed file to write before everything else, if a change restricts the feed (Restricted Feeds): the old one with
+     * the new `_access`, so that no new item is readable for everybody, also if the server stops halfway.
      */
     private ?string $guard = null;
 
@@ -303,7 +303,7 @@ final class KeptFeed
 
     /**
      * An archive on this server that the feed, or what an app sent for it, links to, but that isn't one of the feed's own:
-     * the server couldn't restrict it (RFC-18). Null if there is none.
+     * the server couldn't restrict it (Restricted Feeds). Null if there is none.
      */
     public function foreignArchive(\stdClass $body): ?string
     {
@@ -321,7 +321,7 @@ final class KeptFeed
         return null;
     }
 
-    /** Whether the feed is restricted to some domains (RFC-18). */
+    /** Whether the feed is restricted to some domains (Restricted Feeds). */
     public function restricted(): bool
     {
         return readersOf($this->doc) !== null;
@@ -346,7 +346,7 @@ final class KeptFeed
     }
 
     /**
-     * Starts the archives of a feed that has none (RFC-13 "Starting the archives"): its items get
+     * Starts the archives of a feed that has none (JSON Feed Archives "Starting the archives"): its items get
      * indexes, from the oldest to the newest, and go into archives of 20, the oldest first.
      */
     private function start(): void
@@ -387,7 +387,7 @@ final class KeptFeed
         return publicUrl(archivePath($this->path, $n), $this->ctx->config);
     }
 
-    /** The item's address: its archive's URL + `#id` (RFC-13 "Items"). */
+    /** The item's address: its archive's URL + `#id` (JSON Feed Archives "Items"). */
     public function address(int $n, string $id): string
     {
         return $this->archiveUrl($n) . '#' . rawurlencode($id);
@@ -412,7 +412,7 @@ final class KeptFeed
     }
 
     /**
-     * Creates archive `n` with the feed fields of the feed file (RFC-13 "Feed fields of an
+     * Creates archive `n` with the feed fields of the feed file (JSON Feed Archives "Feed fields of an
      * archive"), without the fields that describe the live feed.
      */
     private function create(int $n, array $items): \stdClass
@@ -459,7 +459,7 @@ final class KeptFeed
     }
 
     /**
-     * Finds an item: with its index as RFC-13 "Finding an item by index" describes, else in the
+     * Finds an item: with its index as JSON Feed Archives "Finding an item by index" describes, else in the
      * feed file and the newest archive, and with `everywhere` in all archives. Without `id`, the item
      * with `index`.
      * @return ?array [archive number, position]
@@ -494,7 +494,7 @@ final class KeptFeed
         return null;
     }
 
-    /** The post URL template from host-meta.json (RFC-6 "Post URLs"), or null. */
+    /** The post URL template from host-meta.json (PUPS "Post URLs"), or null. */
     private function template(): ?string
     {
         if ($this->template === false) {
@@ -509,7 +509,7 @@ final class KeptFeed
         return $this->template;
     }
 
-    /** Gives an item without `url` the URL of its page (RFC-7 "Post URLs"). */
+    /** Gives an item without `url` the URL of its page (PUPS Feeds "Post URLs"). */
     private function withPostUrl(\stdClass $item): void
     {
         $index = itemIndex($item);
@@ -549,7 +549,7 @@ final class KeptFeed
 
     /**
      * Gives an item the `_reactions` of `old`, the stored item, in a feed whose comments this server keeps: they are
-     * the server's (RFC-16), and what the app sent is ignored. Elsewhere the item keeps what the app sent.
+     * the server's (Reactions), and what the app sent is ignored. Elsewhere the item keeps what the app sent.
      */
     private function withReactions(\stdClass $item, ?\stdClass $old): void
     {
@@ -558,7 +558,7 @@ final class KeptFeed
     }
 
     /**
-     * Sets a post's `_reactions` (RFC-16) after its reactions changed. The post isn't modified otherwise and gets no
+     * Sets a post's `_reactions` (Reactions) after its reactions changed. The post isn't modified otherwise and gets no
      * `date_modified`. Returns false if there is no such post.
      */
     public function setReactionCounts(string $id, ?\stdClass $counts): bool
@@ -574,15 +574,15 @@ final class KeptFeed
         return true;
     }
 
-    /** Gives an item the `_shares` of `old`, the stored item: they are the server's (RFC-17), and what the app sent is ignored. */
+    /** Gives an item the `_shares` of `old`, the stored item: they are the server's (Sharing and Linking), and what the app sent is ignored. */
     private function withShares(\stdClass $item, ?\stdClass $old): void
     {
         setShares($item, ($old->_shares ?? null) instanceof \stdClass ? deepCopy($old->_shares) : null);
     }
 
     /**
-     * Sets a post's `_shares` (RFC-17) for `count` sharing posts, after they changed. The post isn't modified otherwise
-     * and gets no `date_modified`. Returns false if there is no such post.
+     * Sets a post's `_shares` (Sharing and Linking) for `count` sharing posts, after they changed. The post isn't
+     * modified otherwise and gets no `date_modified`. Returns false if there is no such post.
      */
     public function setShareCounts(string $id, int $count): bool
     {
@@ -618,7 +618,7 @@ final class KeptFeed
     }
 
     /**
-     * Sets a post's comment feed and counts (RFC-1 `_source.comments`) after a comment was published or
+     * Sets a post's comment feed and counts (JSON Feed Source `_source.comments`) after a comment was published or
      * removed. The post isn't modified otherwise and gets no `date_modified`. Returns false if there is no
      * such post.
      */
@@ -720,7 +720,7 @@ final class KeptFeed
         return ['item' => $item, 'address' => $this->address($at[0], $id)];
     }
 
-    /** Replaces the owner's fields of the feed file with those of `body` (RFC-7 "Fields"). */
+    /** Replaces the owner's fields of the feed file with those of `body` (PUPS Feeds "Fields"). */
     public function setFields(\stdClass $body): void
     {
         $doc = new \stdClass();
@@ -777,13 +777,13 @@ final class KeptFeed
         $author = $this->doc->author ?? null;
         if ($author instanceof \stdClass && !isset($d->authors))
             $d->authors = [$author];
-        // While the WebSub hub is on (websub.php). A restricted feed is no topic (RFC-18).
+        // While the WebSub hub is on (websub.php). A restricted feed is no topic (Restricted Feeds).
         if (websubOn($this->ctx) && !$this->restricted())
             $d->hubs = [(object) ['type' => 'WebSub', 'url' => hubUrl($c)]];
-        // While the built-in receiver takes mentions (RFC-11 "In the feed").
+        // While the built-in receiver takes mentions (Mentions "In the feed").
         if ($c->mentions)
             $d->_mentions = (object) ['about' => MENTIONS_SPEC, 'url' => mentionUrl($c)];
-        // Whether the comments that come here may be encrypted (RFC-19).
+        // Whether the comments that come here may be encrypted (Encrypted Submissions).
         if ($this->ownsComments())
             $d->_submissions = withEncryption($d->_submissions, $c);
         $d->home_page_url = $c->me;
@@ -859,7 +859,7 @@ final class KeptFeed
 }
 
 /**
- * PUT of a kept feed file (RFC-7 "Writing the feed file"), under the storage lock and after the
+ * PUT of a kept feed file (PUPS Feeds "Writing the feed file"), under the storage lock and after the
  * preconditions: applies the feed file to the stored one and its archives. The response holds
  * the feed file as stored; it has an ETag only if that is the body that was sent.
  */
@@ -867,15 +867,15 @@ function putKeptFeed(Ctx $ctx, string $path, string $rawPath, string $text, ?arr
 {
     $body = parseJsonFeed($text);
     if ($body === null)
-        throw new HttpError(400, 'invalid_request', 'A feed file with the _pups marker must be a JSON Feed (RFC-7)');
+        throw new HttpError(400, 'invalid_request', 'A feed file with the _pups marker must be a JSON Feed (PUPS Feeds)');
     $old = $existing ? $ctx->files->read($path) : null;
     checkAccess($body, true, $old);
     if (readersOf($body) !== null && !canRestrict($path, $ctx->config))
-        throw new HttpError(409, 'access_unsupported', "This server can't restrict $path: it needs openssl, and the feed's public URL on {$ctx->config->me} (RFC-18)");
+        throw new HttpError(409, 'access_unsupported', "This server can't restrict $path: it needs openssl, and the feed's public URL on {$ctx->config->me} (Restricted Feeds)");
     checkRemains($ctx, $path, $body, true, $old);
     $feed = new KeptFeed($ctx, $path, parseJsonFeed($old));
     if (readersOf($body) !== null && readersOfText($old) === null && ($foreign = $feed->foreignArchive($body)) !== null)
-        throw new HttpError(409, 'access_unsupported', "The feed links to $foreign, an archive that this server didn't make and can't restrict. Move its items to the feed and delete it first (RFC-18).");
+        throw new HttpError(409, 'access_unsupported', "The feed links to $foreign, an archive that this server didn't make and can't restrict. Move its items to the feed and delete it first (Restricted Feeds).");
     $feed->apply($body);
     $stored = $feed->commit();
     websubChanged($ctx, $path);
@@ -891,7 +891,7 @@ function putKeptFeed(Ctx $ctx, string $path, string $rawPath, string $text, ?arr
 }
 
 /**
- * POST of an item to a kept feed file (RFC-7 "Posting items"): adds the item, replaces the one
+ * POST of an item to a kept feed file (PUPS Feeds "Posting items"): adds the item, replaces the one
  * it names, or, with `"_pups": { "delete": true }`, deletes it. Answers with the item as stored
  * (or deleted) and its address; a new item gets 201 and its address as Location.
  */
@@ -902,7 +902,7 @@ function postItem(Request $req, string $rawPath, Ctx $ctx): Response
     $path = parsePath($rawPath, $c);
     requireScope($grant, $path);
     if (!isFeedPath($path, $c))
-        throw new HttpError(405, 'method_not_allowed', 'POST is accepted only on feed files (RFC-7)', ['Allow' => 'GET, HEAD, PUT, DELETE, OPTIONS']);
+        throw new HttpError(405, 'method_not_allowed', 'POST is accepted only on feed files (PUPS Feeds)', ['Allow' => 'GET, HEAD, PUT, DELETE, OPTIONS']);
     $type = strtolower(trim(explode(';', reqHeader($req, 'content-type') ?? '')[0]));
     if ($type !== 'application/json' && $type !== 'application/feed+json')
         throw new HttpError(415, 'unsupported_type', 'An item is sent as application/json');
@@ -915,7 +915,7 @@ function postItem(Request $req, string $rawPath, Ctx $ctx): Response
         if ($stored === null)
             throw new HttpError(404, 'not_found', "There is no feed at $path");
         if (!isKept($stored))
-            throw new HttpError(409, 'not_pups_controlled', "$path has no \"_pups\": { \"pupsControlled\": true }, so this server doesn't keep it (RFC-7)");
+            throw new HttpError(409, 'not_pups_controlled', "$path has no \"_pups\": { \"pupsControlled\": true }, so this server doesn't keep it (PUPS Feeds)");
         $feed = new KeptFeed($ctx, $path, $stored);
         $log = ['client' => $grant['clientId'], 'grant' => $grant['id'], 'path' => $path];
         if (($item->_pups ?? null) instanceof \stdClass && ($item->_pups->delete ?? null) === true) {

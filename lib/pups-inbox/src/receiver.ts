@@ -14,17 +14,18 @@ import { type ShareCounter, type ShareKind, shareKind } from './shares'
 import { processSend, queueMentions, RETRY_MS, SEND_PREFIX } from './sender'
 
 /**
- * The built-in receiver: mentions of the owner (RFC-11) at /pups/mention, linked from host-meta.json, and comments on
- * the owner's posts (RFC-4) at /pups/comments, named in the feeds' `_submissions` by the client. Both go into the
- * inbox (RFC-12). Comments on a feed with `republish: "full"` or `"summary"` wait there for the owner's approval, and
- * are then published in the post's comment feed (Receiver.commentFeeds), in full or as an abstract; with
+ * The built-in receiver: mentions of the owner (Mentions) at /pups/mention, linked from host-meta.json, and comments on
+ * the owner's posts (Feed Submissions) at /pups/comments, named in the feeds' `_submissions` by the client. Both go
+ * into the inbox (PUPS Inbox). Comments on a feed with `republish: "full"` or `"summary"` wait there for the owner's
+ * approval, and are then published in the post's comment feed (Receiver.commentFeeds), in full or as an abstract; with
  * `republish: "no"` (or a value this server doesn't know), the owner only reads them.
  *
- * Feeds that the server keeps may also take reactions (RFC-16), submitted like comments: a submission of one emoji
+ * Feeds that the server keeps may also take reactions, submitted like comments: a submission of one emoji
  * that the feed lists sets its author's reaction, an empty one removes it. Reactions never go into the inbox; the
  * server counts them in the items' `_reactions` (Receiver.commentFeeds).
  *
- * A mention whose source links to one of the owner's posts with `data-feed-href` is a share, quote or link (RFC-17):
+ * A mention whose source links to one of the owner's posts with `data-feed-href` is a share, quote or link (Sharing and
+ * Linking):
  * it goes into the inbox as such, and the server counts it in the post's `_shares` (Receiver.shares), up to the limit,
  * after which the post takes no more.
  *
@@ -39,15 +40,15 @@ export const MAX_QUEUE = 100
 export const MAX_QUEUE_PER_HOST = 5
 /** A job that fails this often (e.g. because it crashed the worker) is dropped. */
 const MAX_ATTEMPTS = 3
-/** Comment status pages are kept this long (RFC-4: at least an hour); those of comments waiting for approval longer. */
+/** Comment status pages are kept this long (Feed Submissions: at least an hour); those of comments waiting for approval longer. */
 export const STATUS_KEEP_MS = 24 * 3600_000
 export const PENDING_KEEP_MS = 30 * 24 * 3600_000
-/** A comment keeps its own date if it is at most this far from the time of submission (RFC-4). */
+/** A comment keeps its own date if it is at most this far from the time of submission (Feed Submissions). */
 const DATE_SLACK_MS = 30 * 60_000
-/** The policy defaults of RFC-4 "Policies". */
+/** The policy defaults of Feed Submissions "Policies". */
 const POLICY_DEFAULTS = {
   title: 'none', minLength: 2, maxLength: 2000, requireSocialSpec: false, allowEdit: false, allowDelete: false, commentLimit: 1000, maxDepth: 5,
-  // The features of RFC-5: a missing one is off.
+  // The features of Comment HTML: a missing one is off.
   allowStyle: false, allowLinks: false, allowCode: false, allowQuote: false, allowImages: false, allowTables: false, allowLists: false,
   allowHeadlines: false, urlAutoLinking: false,
 }
@@ -64,9 +65,9 @@ export interface Job {
   target: string
   /** Comments: the id of the submission. */
   id?: string
-  /** Comments: the key of an encrypted source (RFC-19). It is never logged, and goes when the job does. */
+  /** Comments: the key of an encrypted source (Encrypted Submissions). It is never logged, and goes when the job does. */
   sourceKey?: string
-  /** Forwarded mentions: the forwarding domain, `https://<host>/` (RFC-11 "Forwarded mentions"). */
+  /** Forwarded mentions: the forwarding domain, `https://<host>/` (Mentions "Forwarded mentions"). */
   via?: string
   /** Sending: the host to notify, the deliveries tried so far, and when to try the next one. */
   host?: string
@@ -109,25 +110,26 @@ export interface Receiver extends InboxContext {
   commentFeeds?: CommentFeeds
   /** Auto-moderation of comments (moderation.ts): its settings and token counts, if the server offers it. */
   moderation?: ModerationStore
-  /** The share counts of the owner's posts (RFC-17), if the server keeps feeds. */
+  /** The share counts of the owner's posts (Sharing and Linking), if the server keeps feeds. */
   shares?: ShareCounter
   /** Where verified mentions, replies and shares go. Default: the owner's inbox (inboxDelivery). Comments always go into the inbox. */
   delivery?: MentionDelivery
   /**
-   * Whether a feed on another host is the owner's, e.g. because the owner's host-meta.json lists it (RFC-15 "Feeds").
-   * Replies to its items then count as replies to the owner (RFC-11 "Verifying a reply"). Feeds on the owner's host
+   * Whether a feed on another host is the owner's, e.g. because the owner's host-meta.json lists it (Site Profiles
+   * "Feeds").
+   * Replies to its items then count as replies to the owner (Mentions "Verifying a reply"). Feeds on the owner's host
    * and the feeds this server serves always count.
    */
   ownsFeed?(feed: Feed): Promise<boolean>
   /**
-   * The hosts whose forwarded mentions the owner accepts (RFC-11 "Forwarded mentions"; on PUPS servers
+   * The hosts whose forwarded mentions the owner accepts (Mentions "Forwarded mentions"; on PUPS servers
    * /pups/private/mention-senders.json). Without it, the receiver takes no forwarded mentions.
    */
   senders?(): Promise<string[]>
   log(event: string, data?: Record<string, unknown>): void
 }
 
-/** A verified mention, reply, share, quote or link (RFC-11, RFC-17), as the receiver hands it on. */
+/** A verified mention, reply, share, quote or link (Mentions, Sharing and Linking), as the receiver hands it on. */
 export interface Mention {
   /** Stable for the same source and target: `m-…` for mentions by name, `r-…` for the others. */
   id: string
@@ -135,7 +137,7 @@ export interface Mention {
   source: string
   target: string
   post: Post
-  /** The author's name and socialspec account, as RFC-11 "Delivering" says to show them. */
+  /** The author's name and socialspec account, as Mentions "Delivering" says to show them. */
   author?: string
   account?: string
   /** A forwarded mention: the domain that forwarded it, `https://<host>/`, whose mention it is. */
@@ -146,11 +148,11 @@ export interface Mention {
 export interface MentionDelivery {
   /** Delivers a mention, or replaces the one with the same id. Throws InboxFull to refuse it. */
   deliver(mention: Mention): Promise<void>
-  /** A mention delivered earlier no longer verifies (RFC-11 "Delivering"). True if there was one to withdraw. */
+  /** A mention delivered earlier no longer verifies (Mentions "Delivering"). True if there was one to withdraw. */
   withdraw(id: string): Promise<boolean>
 }
 
-/** The default delivery: an item in the owner's inbox (RFC-12). A server without an inbox must give its own. */
+/** The default delivery: an item in the owner's inbox (PUPS Inbox). A server without an inbox must give its own. */
 export const inboxDelivery = (r: Receiver): MentionDelivery => ({
   async deliver(m) {
     await putInboxItem(r, inboxItem(r, m.id, m.type, m.source, m.target, m.post, excerptHtml(m.post), m.author, m.account, undefined, false, false, m.via))
@@ -220,7 +222,7 @@ export async function formFields(req: Request, max = URL_LIMIT): Promise<URLSear
 
 /**
  * The `source` and `target` of a webmention, form-encoded or JSON, and, unchecked, its `via` (a forwarded mention) and
- * its `source_key` (RFC-19; an array if it was sent more than once). Throws 400.
+ * its `source_key` (Encrypted Submissions; an array if it was sent more than once). Throws 400.
  */
 export async function webmentionParams(req: Request): Promise<[string, string, unknown, unknown]> {
   if (req.method != 'POST') throw methodNotAllowed('POST, OPTIONS')
@@ -253,7 +255,7 @@ export async function webmentionParams(req: Request): Promise<[string, string, u
 
 // --- Endpoints -----------------------------------------------------------------------------
 
-/** POST /pups/mention (RFC-11 "Receiving"): checks the request, queues it and answers 202. Undefined if mentions are off. */
+/** POST /pups/mention (Mentions "Receiving"): checks the request, queues it and answers 202. Undefined if mentions are off. */
 export async function mentionEndpoint(req: Request, r: Receiver): Promise<Response | undefined> {
   if (!r.mentions) return
   return answer(async () => {
@@ -272,7 +274,7 @@ export async function mentionEndpoint(req: Request, r: Receiver): Promise<Respon
   })
 }
 
-/** A hostname as RFC-6 normalizes it: lowercase ASCII, no port. */
+/** A hostname as PUPS normalizes it: lowercase ASCII, no port. */
 const HOST_NAME = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/
 
 /** Whether a string is a host name that a list of senders may hold: lowercase ASCII, no port, at least one dot. */
@@ -292,15 +294,15 @@ async function allowedSender(r: Receiver, via: unknown): Promise<string> {
 }
 
 /**
- * POST /pups/comments (RFC-4 "Submitting"): only comments on posts of the owner's feeds whose `_submissions.url` is
- * this endpoint. Answers 201 with a status page. Undefined if comments are off.
+ * POST /pups/comments (Feed Submissions "Submitting"): only comments on posts of the owner's feeds whose
+ * `_submissions.url` is this endpoint. Answers 201 with a status page. Undefined if comments are off.
  */
 export async function commentEndpoint(req: Request, r: Receiver): Promise<Response | undefined> {
   if (!r.comments || !r.inbox) return
   return answer(async () => {
     const [source, target, , sourceKey] = await webmentionParams(req)
     if (sourceKey != undefined && !isSourceKey(sourceKey))
-      throw new ReceiverError(400, 'invalid_request', 'source_key must be 32 bytes in base64url without padding, 43 characters (RFC-19)')
+      throw new ReceiverError(400, 'invalid_request', 'source_key must be 32 bytes in base64url without padding, 43 characters (Encrypted Submissions)')
     if (sourceKey && !feedEncryption(r.base).length) throw new ReceiverError(400, 'encryption-unsupported', "This server can't decrypt comments")
     const post = await commentTarget(r, target)
     const id = `s-${await refId(source)}`
@@ -312,8 +314,10 @@ export async function commentEndpoint(req: Request, r: Receiver): Promise<Respon
     })
     if (existing && !sameRef(existing._inbox?.target, target))
       throw new ReceiverError(400, 'in-reply-to-mismatch', 'This source was submitted to another post')
-    // A published comment may always be sent again, to change notifyReplies (RFC-4 "Edits and deletes"); processComment() decides.
-    // So may a reaction, which can always be changed (RFC-16): in a feed with reactions, only processComment() can tell.
+    // A published comment may always be sent again, to change notifyReplies (Feed Submissions "Edits and deletes");
+    // processComment() decides.
+    // So may a reaction, which can always be changed (Reactions): in a feed with reactions, only processComment() can
+    // tell.
     if (existing && !post.reactions && !post.policy!.allowEdit && !post.policy!.allowDelete && !await r.commentFeeds?.published(target, id))
       throw new ReceiverError(400, 'edit-not-allowed', 'This comment was submitted already, and the feed allows neither edits nor deletes')
     try {
@@ -330,7 +334,7 @@ export async function commentEndpoint(req: Request, r: Receiver): Promise<Respon
   })
 }
 
-/** GET /pups/comments/status/<id> (RFC-4 "Response and status"). Undefined for ids that can't exist. */
+/** GET /pups/comments/status/<id> (Feed Submissions "Response and status"). Undefined for ids that can't exist. */
 export async function commentStatusEndpoint(req: Request, id: string, r: Receiver): Promise<Response | undefined> {
   if (!r.comments || !r.inbox || !/^s-[A-Za-z0-9_-]{16}$/.test(id)) return
   return answer(async () => {
@@ -343,7 +347,7 @@ export async function commentStatusEndpoint(req: Request, id: string, r: Receive
 
 /** What a submission answers, and the rules that apply to it: see commentTarget(). */
 interface Target {
-  /** The comments policy, if the feed takes comments; with reactions, with a `minLength` of at least 2 (RFC-16). */
+  /** The comments policy, if the feed takes comments; with reactions, with a `minLength` of at least 2 (Reactions). */
   policy?: Policy
   republish: string
   /** The reactions the feed takes, in its order, if it takes any, and this server counts them: in a kept feed. */
@@ -354,7 +358,8 @@ interface Target {
 
 /**
  * What a comment answers, if it may be commented on or reacted to here: a post, or a comment published in a comment
- * feed of a kept feed (a reply). Returns the policies and `republish` of the post's feed. Throws 400 otherwise (RFC-4:
+ * feed of a kept feed (a reply). Returns the policies and `republish` of the post's feed. Throws 400 otherwise (Feed
+ * Submissions:
  * the cheap checks are synchronous).
  */
 async function commentTarget(r: Receiver, target: string): Promise<Target> {
@@ -380,21 +385,22 @@ async function commentTarget(r: Receiver, target: string): Promise<Target> {
   if (s?.url !== commentUrl(r)) throw new ReceiverError(400, 'invalid_request', "This feed doesn't accept comments at this endpoint")
   const policies = s.policies && typeof s.policies == 'object' && !Array.isArray(s.policies) ? s.policies : {}
   const policy = policies.comments && typeof policies.comments == 'object' && !Array.isArray(policies.comments) ? toPolicy(policies.comments) : undefined
-  // Reactions are counted only where the server writes the items: in a kept feed (RFC-16 "Notes for servers").
+  // Reactions are counted only where the server writes the items: in a kept feed (Reactions "Reactions on the server").
   const list = exists ? reactionList(policies.reactions) : []
   const reactions = list.length && await r.commentFeeds?.isPublishable(target) ? list : undefined
   if (!policy && !reactions) throw new ReceiverError(400, 'comments-disabled', 'This feed accepts no comments')
   if (!exists) throw new ReceiverError(400, 'target-gone', "The post doesn't exist")
   if (!open) throw new ReceiverError(400, 'comments-disabled', 'The post is closed for comments')
-  // With reactions, which have no depth, processComment() checks it once it knows that the submission is a comment (RFC-16 "Synchronous checks").
+  // With reactions, which have no depth, processComment() checks it once it knows that the submission is a comment
+  // (Reactions "Synchronous checks").
   if (policy && !reactions && depth > policy.maxDepth) throw new ReceiverError(400, 'max-depth', `Replies are nested at most ${policy.maxDepth} levels deep here`)
   if (policy && reactions) policy.minLength = Math.max(2, policy.minLength)
   return { ...policy && { policy }, ...reactions && { reactions }, depth, republish: typeof s.republish == 'string' ? s.republish : 'no' }
 }
 
 /**
- * The `_submissions` that apply to a feed of the owner. For an RFC-13 archive, those of its feed file at
- * `_archive.updates_url`: archives don't carry their own (RFC-7 "Receiving comments", RFC-13).
+ * The `_submissions` that apply to a feed of the owner. For a JSON Feed archive, those of its feed file at
+ * `_archive.updates_url`: archives don't carry their own (PUPS Feeds "Receiving comments", JSON Feed Archives).
  */
 async function submissionsOf(r: Receiver, feed: Feed): Promise<Record<string, any> | undefined> {
   if (feed.updates == undefined) return feed.submissions
@@ -408,7 +414,7 @@ async function submissionsOf(r: Receiver, feed: Feed): Promise<Record<string, an
   }
 }
 
-/** A comments policy with the defaults of RFC-4, and values of the wrong type ignored. */
+/** A comments policy with the defaults of Feed Submissions, and values of the wrong type ignored. */
 /** The longest comment a feed's policy can allow. */
 const MAX_COMMENT_CHARS = 20000
 
@@ -432,7 +438,7 @@ export const writeStatus = (r: Receiver, id: string, status: Status) =>
 /**
  * Queues a job. The key starts with a hash of the source host, so that the limit per host is a prefix count; the
  * same source and target replace a waiting job instead of adding one, unless their key differs: anybody can send a
- * webmention with a wrong one (RFC-19). Throws 429 if the queue is full.
+ * webmention with a wrong one (Encrypted Submissions). Throws 429 if the queue is full.
  */
 export async function enqueue(r: Receiver, job: Omit<Job, 'receivedAt' | 'attempts'>) {
   const hostKey = await refId(urlHost(job.source) ?? '')
@@ -504,9 +510,9 @@ export async function processQueue(r: Receiver, { maxJobs = 20, budgetMs = 20_00
   return done
 }
 
-// --- Mentions (RFC-11 "Verifying") ---------------------------------------------------------
+// --- Mentions (Mentions "Verifying") ---------------------------------------------------------
 
-/** Whose mention a job is: the owner's, or for a forwarded mention, the forwarding domain's (RFC-11 "Forwarded mentions"). */
+/** Whose mention a job is: the owner's, or for a forwarded mention, the forwarding domain's (Mentions "Forwarded mentions"). */
 interface Owner {
   host: string
   via?: string
@@ -526,7 +532,7 @@ function ownerOf(r: Receiver, via: string | undefined): Owner {
   } }
 }
 
-/** The feeds a domain's host-meta.json lists (RFC-15 "Feeds"), fetched over HTTPS from the domain itself; [] if it can't be read. */
+/** The feeds a domain's host-meta.json lists (Site Profiles "Feeds"), fetched over HTTPS from the domain itself; [] if it can't be read. */
 async function listedFeeds(r: Receiver, host: string): Promise<string[]> {
   try {
     const doc = await fetchDoc(r.feeds, `https://${host}/.well-known/host-meta.json`)
@@ -546,7 +552,8 @@ async function processMention(r: Receiver, { source, target, via }: Job) {
   const reply = target.includes('#')
   const id = (reply ? 'r-' : 'm-') + await (via ? refId(source, target, via) : refId(source, target))
   const log = (result: string, extra: Record<string, unknown> = {}) => r.log(`mention.${result}`, { source, target, ...via && { via }, ...extra })
-  // A share that no longer verifies is no longer counted (RFC-17 "Share counts"). Only the owner's own posts count shares.
+  // A share that no longer verifies is no longer counted (Sharing and Linking "Share counts"). Only the owner's own
+  // posts count shares.
   const uncount = async () => {
     if (reply && !via && await r.shares?.count(target, source, false) == 'removed') r.log('share.removed', { source, target })
   }
@@ -555,7 +562,7 @@ async function processMention(r: Receiver, { source, target, via }: Job) {
     found = await findItem(r.feeds, source)
   } catch (e) {
     if (!(e instanceof FetchError)) throw e
-    // A deleted post withdraws its mention; any other error changes nothing (RFC-11 "Delivering").
+    // A deleted post withdraws its mention; any other error changes nothing (Mentions "Delivering").
     if (e.gone) await uncount()
     if (e.gone && await delivery.withdraw(id)) log('removed', { reason: e.message })
     else log('invalid', { reason: e.message })
@@ -569,7 +576,8 @@ async function processMention(r: Receiver, { source, target, via }: Job) {
     return
   }
   if (urlHost(source) == owner.host) return log('ignored', { reason: "the owner's own post" })
-  // A link to the target with data-feed-href makes a share, quote or link (RFC-17 "Receiving"); only without one is it a reply.
+  // A link to the target with data-feed-href makes a share, quote or link (Sharing and Linking "Receiving"); only
+  // without one is it a reply.
   const kind = reply ? shareKind(post.feedLinks, href => sameRef(href, target)) : undefined
   if (kind) return processShare(r, owner, delivery, id, kind, source, target, post, found.feed)
   await uncount()
@@ -591,8 +599,8 @@ async function processMention(r: Receiver, { source, target, via }: Job) {
 }
 
 /**
- * A share, quote or link of the owner's post `target` (RFC-17 "Receiving"): counted in the post's `_shares`, and
- * delivered to the inbox with its kind as type, unless the post takes no more shares.
+ * A share, quote or link of the owner's post `target` (Sharing and Linking "Receiving"): counted in the post's
+ * `_shares`, and delivered to the inbox with its kind as type, unless the post takes no more shares.
  */
 async function processShare(r: Receiver, owner: Owner, delivery: MentionDelivery, id: string, kind: ShareKind, source: string, target: string,
   post: Post, feed: Feed) {
@@ -616,7 +624,7 @@ async function processShare(r: Receiver, owner: Owner, delivery: MentionDelivery
 }
 
 /**
- * Does a post answer the target, and is the target the owner's item (RFC-11 "Verifying a reply")? Undefined if that
+ * Does a post answer the target, and is the target the owner's item (Mentions "Verifying a reply")? Undefined if that
  * can't be decided now.
  */
 const replyTargetsOwner = (r: Receiver, owner: Owner, post: Post, feed: Feed, target: string) => targetsOwner(r, owner, target, item => feed.page
@@ -625,8 +633,8 @@ const replyTargetsOwner = (r: Receiver, owner: Owner, post: Post, feed: Feed, ta
   : sameRef(post.inReplyTo, target))
 
 /**
- * Is the target the owner's item (RFC-11 "Verifying a reply"), and does `answers` accept it? Undefined if that can't be
- * decided now.
+ * Is the target the owner's item (Mentions "Verifying a reply"), and does `answers` accept it? Undefined if that can't
+ * be decided now.
  */
 async function targetsOwner(r: Receiver, owner: Owner, target: string, answers = (_: Post) => true): Promise<boolean | undefined> {
   let t
@@ -654,10 +662,10 @@ async function targetsOwner(r: Receiver, owner: Owner, target: string, answers =
 const MAX_FEED_HOPS = 13
 
 /**
- * The RFC-4 `_submissions` that apply to a feed on another host (RFC-7 "Receiving comments"): its own; for an RFC-13
- * archive, those of its feed file (`_archive.updates_url`); for an RFC-7 comment feed, which carries none, those of
- * the feed it belongs to, found by following `_pups.inReplyTo` (a post in the feed file or an archive, or a comment
- * in the comment feed one level up). Only on the same host. Undefined if there are none.
+ * The Feed Submissions `_submissions` that apply to a feed on another host (PUPS Feeds "Receiving comments"): its own;
+ * for a JSON Feed archive, those of its feed file (`_archive.updates_url`); for a PUPS Feeds comment feed, which
+ * carries none, those of the feed it belongs to, found by following `_pups.inReplyTo` (a post in the feed file or an
+ * archive, or a comment in the comment feed one level up). Only on the same host. Undefined if there are none.
  */
 export async function feedSubmissions(src: FeedSource, feed: Feed): Promise<Record<string, any> | undefined> {
   const host = urlHost(feed.url)
@@ -673,7 +681,7 @@ export async function feedSubmissions(src: FeedSource, feed: Feed): Promise<Reco
 }
 
 /**
- * The author's name and account for the inbox (RFC-11 "Delivering", RFC-4 "Authorship"). An account on the
+ * The author's name and account for the inbox (Mentions "Delivering", Feed Submissions "Authorship"). An account on the
  * source's own host is the author's; one on another host only if the source is a feed that republishes submissions,
  * which checked it. The feed's account is the author's only in a feed without submissions.
  */
@@ -684,7 +692,7 @@ function attribution(post: Post, feed: Feed, sourceUrl: string): [string | undef
   return [post.author ?? urlHost(sourceUrl), trusted ? `@${host}` : undefined]
 }
 
-// --- Comments (RFC-4) ----------------------------------------------------------------------
+// --- Comments (Feed Submissions) ----------------------------------------------------------------------
 
 /**
  * Removes a published comment and the replies to it from the comment feeds and from the inbox (those that were
@@ -746,12 +754,12 @@ async function processComment(r: Receiver, job: Job) {
     gone = !found.item && found.complete
   } catch (e) {
     if (!(e instanceof FetchError)) throw e
-    // Only a 410 deletes; a 404 or any other error changes nothing (RFC-4 "Edits and deletes").
+    // Only a 410 deletes; a 404 or any other error changes nothing (Feed Submissions "Edits and deletes").
     if (e.status != 410) return fail(e.failure ?? 'fetch-failed', e.message)
     gone = true
   }
   if (gone) {
-    // A deleted reaction is removed, if it is still its account's current one (RFC-16 "One reaction per account").
+    // A deleted reaction is removed, if it is still its account's current one (Reactions "One reaction per account").
     if (reactions && await r.commentFeeds!.unreact(job.target, source, reactions)) {
       await writeStatus(r, id, { status: 'deleted' })
       r.log('reaction.deleted', { source, target: job.target })
@@ -771,7 +779,8 @@ async function processComment(r: Receiver, job: Job) {
   if (found!.feed.page) return fail('invalid-feed', 'The author feed must be an RSS 2.0 or JSON Feed.')
   if (post.inReplyTo == undefined) return fail('in-reply-to-missing', 'The comment has no inReplyTo.')
   if (!sameRef(post.inReplyTo, job.target)) return fail('in-reply-to-mismatch', "The comment's inReplyTo is not the post it was submitted to.")
-  // Only those who may read a restricted feed may answer in it (RFC-18); checked after the source, so that an answer never tells who is a member.
+  // Only those who may read a restricted feed may answer in it (Restricted Feeds); checked after the source, so that an
+  // answer never tells who is a member.
   const own = isOwnerUrl(r, source) && isOwnerUrl(r, found!.feed.url)
   if (!own && await r.commentFeeds?.refuses(job.target, urlHost(found!.feed.url)!))
     return fail('restricted', 'Only the members of this feed can comment here.')
@@ -800,9 +809,10 @@ async function processComment(r: Receiver, job: Job) {
   if (policy.title == 'required' && title == undefined) return fail('title-required', 'The comment needs a title.')
   if (policy.title == 'none' && title != undefined) return fail('title-not-allowed', 'Comments here have no title.')
   if (title != undefined && [...title].length > MAX_TITLE_CHARS) return fail('title-too-long', `The title is longer than ${MAX_TITLE_CHARS} characters.`)
-  // The content as RFC-5 allows it with the policy's features, normalized; it is what the inbox shows and what is published.
+  // The content as Comment HTML allows it with the policy's features, normalized; it is what the inbox shows and what
+  // is published.
   const content = commentContent(post, policy)
-  // The status page is public: it says nothing about what is in an encrypted comment (RFC-19).
+  // The status page is public: it says nothing about what is in an encrypted comment (Encrypted Submissions).
   if (!content.ok) return fail(content.code, !sourceKey || ['empty-content', 'too-short', 'too-long'].includes(content.code) ? content.text
     : "The formatting of the comment isn't allowed here.")
 
@@ -847,7 +857,8 @@ async function processComment(r: Receiver, job: Job) {
     r.log(`comment.${why}`, { source, target: job.target, published: true, url: pubUrl, ...extra })
     return pubUrl
   }
-  // A change of notifyReplies alone needs neither approval nor allowEdit (RFC-4 "Edits and deletes"), and changes no mentions.
+  // A change of notifyReplies alone needs neither approval nor allowEdit (Feed Submissions "Edits and deletes"), and
+  // changes no mentions.
   if (published && isSameComment(item, published.item, true)) return void await publishNow('notify-replies')
   if (published && !policy.allowEdit) return editNotAllowed()
   // The owner's own comment needs no approval: it is published at once, and never goes into the inbox.
@@ -886,7 +897,7 @@ async function processComment(r: Receiver, job: Job) {
 }
 
 /**
- * A reaction (RFC-16): `text`, one emoji, sets the reaction of the submission's account to the target, without it the
+ * A reaction: `text`, one emoji, sets the reaction of the submission's account to the target, without it the
  * submission removes it. It always needs a socialspec account on the host of the author feed, which is its author, and
  * is never published or put into the inbox; the server counts it. A comment from the same item that waits for approval
  * (`waiting`) is replaced by it.

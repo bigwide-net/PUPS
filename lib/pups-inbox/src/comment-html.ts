@@ -4,17 +4,18 @@ import { cleanText, visible as showUnsafe } from 'pups-ui'
 import { isRemovedFallback, wellFormed } from './content'
 
 /**
- * Comment HTML and Comment Markdown (RFC-5): the content of a comment, checked against the features of the feed's
- * policy and normalized. Markdown (preferred) is rendered with markdown-it (CommonMark with tables and strikethrough,
- * raw HTML as text), plain text becomes paragraphs; the HTML is then checked with a strict tokenizer. A comment that
- * breaks a rule is rejected with the first problem, never repaired; only unknown attributes, and the fallback HTML of
- * feed actions (RFC-9, `without-extension-actions`), are removed. pups-php's commenthtml.php is a port.
+ * Comment HTML and Comment Markdown (Comment HTML): the content of a comment, checked against the features of the
+ * feed's policy and normalized. Markdown (preferred) is rendered with markdown-it (CommonMark with tables and
+ * strikethrough, raw HTML as text), plain text becomes paragraphs; the HTML is then checked with a strict tokenizer. A
+ * comment that breaks a rule is rejected with the first problem, never repaired; only unknown attributes, and the
+ * fallback HTML of feed actions (Feed Actions, `without-extension-actions`), are removed. pups-php's commenthtml.php is
+ * a port.
  */
 
-/** Escapes text and attribute values as RFC-5 normalizes them: `&`, `<`, `>` and `"`. */
+/** Escapes text and attribute values as Comment HTML normalizes them: `&`, `<`, `>` and `"`. */
 const h = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
-/** The features of RFC-5, as boolean rules of an RFC-4 policy. */
+/** The features of Comment HTML, as boolean rules of a Feed Submissions policy. */
 export const FEATURES = ['allowStyle', 'allowLinks', 'allowCode', 'allowQuote', 'allowImages', 'allowTables', 'allowLists', 'allowHeadlines'] as const
 export type Feature = typeof FEATURES[number]
 export type Features = Partial<Record<Feature | 'urlAutoLinking', boolean>>
@@ -73,7 +74,7 @@ export const markdownHtml = (md: string) => markdownIt.render(md)
 export const textCommentHtml = (text: string) =>
   text.replace(/\r\n?/g, '\n').trim().split(/\n[ \t]*\n\s*/).map(p => `<p>${h(p.trim()).replace(/\n/g, '<br>')}</p>`).join('')
 
-/** An absolute http(s) URL without whitespace, of at most 512 characters (RFC-5 "URLs"). */
+/** An absolute http(s) URL without whitespace, of at most 512 characters (Comment HTML "URLs"). */
 export const isCommentUrl = (url: string) => url.length <= MAX_URL_LENGTH && /^https?:\/\/[^/?#\s]+(?:[/?#]\S*)?$/i.test(url)
 
 type Token = { type: 'open'; name: string; attrs: Record<string, string> } | { type: 'close'; name: string } | { type: 'text'; raw: string }
@@ -144,8 +145,8 @@ const withoutFallbacks = (tokens: Token[]) => {
 }
 
 /**
- * Submitted HTML without the fallbacks, whose length counts (RFC-4: they are removed before the length is checked). As
- * it is if it has none, or can't be tokenized, which the checks after report.
+ * Submitted HTML without the fallbacks, whose length counts (Feed Submissions: they are removed before the length is
+ * checked). As it is if it has none, or can't be tokenized, which the checks after report.
  */
 function countedHtml(html: string): string {
   if (!html.includes('without-extension-')) return html
@@ -215,7 +216,7 @@ function validate(tokens: Token[], features: Features): Token[] {
   return out
 }
 
-/** A bare URL in text, before trailing punctuation is trimmed (RFC-5 `urlAutoLinking`). */
+/** A bare URL in text, before trailing punctuation is trimmed (Comment HTML `urlAutoLinking`). */
 const BARE_URL = /(?<![\p{L}\p{N}_/])https?:\/\/[^\s<>"]+/giu
 
 /** The bare URL at the start of `raw` (encoded text), without what follows it: an entity of a delimiter, or punctuation. */
@@ -254,7 +255,7 @@ function autoLink(tokens: Token[]): Token[] {
   return out
 }
 
-/** The visible text (RFC-5 "Length"): entities decoded, block elements and `br` separate words, whitespace collapsed. */
+/** The visible text (Comment HTML "Length"): entities decoded, block elements and `br` separate words, whitespace collapsed. */
 const visible = (tokens: Token[]) =>
   tokens.map(t => t.type == 'text' ? decodeHTML(t.raw) : INLINE.has(t.name) ? '' : ' ').join('').replace(/\s+/g, ' ').trim()
 
@@ -262,8 +263,8 @@ const serialize = (tokens: Token[]) => tokens.map(t => t.type == 'text' ? t.raw 
   : `<${t.name}${Object.entries(t.attrs).map(([k, v]) => ` ${k}="${h(v)}"`).join('')}>`).join('').trim()
 
 /**
- * Checks a comment against RFC-5 and the policy's features and lengths, and returns its normalized HTML, the Markdown
- * it came from, and the length of its visible text. The first form present counts: Markdown, HTML, text.
+ * Checks a comment against Comment HTML and the policy's features and lengths, and returns its normalized HTML, the
+ * Markdown it came from, and the length of its visible text. The first form present counts: Markdown, HTML, text.
  */
 export function commentContent(c: CommentSource, policy: Features & { minLength: number; maxLength: number }): CommentContent {
   // The Markdown is published as it is (`_source.markdown`), so it gets the same clean-up as the HTML made from it.
