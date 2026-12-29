@@ -26,7 +26,7 @@ describe('posting to a feed that takes submissions (Feed Submissions)', () => {
     expect(url).toMatch(/^https:\/\/poster\.downread\.test\/posts\/[\w-]{16}$/)
     expect(source).toBe(`${url}#${url.slice(-16)}`)
     expect(Date.parse(expiresAt) - Date.now()).toBeGreaterThan(5.9 * 3600_000)
-    expect(delivery).toEqual({ protocol: 'rfc4', endpoint: SUBMIT, status: 201, statusUrl: 'https://board.example/status/g-1' })
+    expect(delivery).toEqual({ protocol: 'submission', endpoint: SUBMIT, status: 201, statusUrl: 'https://board.example/status/g-1' })
     expect(posted).toEqual([{ url: SUBMIT, form: { source, target: GROUP } }])
 
     const res = await call(url)
@@ -47,7 +47,7 @@ describe('posting to a feed that takes submissions (Feed Submissions)', () => {
     try {
       const r = await post({ markdown: 'Pay \u202egnp.exe\u0000 now', target: GROUP })
       expect(r.status, JSON.stringify(r.body)).toBe(201)
-      expect(r.body.delivery).toEqual({ protocol: 'rfc4', endpoint: SUBMIT, status: 201 })
+      expect(r.body.delivery).toEqual({ protocol: 'submission', endpoint: SUBMIT, status: 201 })
       const feed = await (await call(r.body.url)).json() as any
       expect(feed.items[0]._source.markdown).toBe('Pay gnp.exe now')
     } finally {
@@ -79,7 +79,7 @@ describe('posting to other targets (Mentions)', () => {
     mentionable('blog.example')
     mentionable('carol.example')
     const r = await post({ markdown: 'Nice post! cc @carol.example and @blog.example', target: 'https://blog.example/feed.json#p-9' })
-    expect(r.body.delivery).toEqual({ protocol: 'rfc11', endpoint: 'https://blog.example/mention', status: 202, message: 'Accepted' })
+    expect(r.body.delivery).toEqual({ protocol: 'mention', endpoint: 'https://blog.example/mention', status: 202, message: 'Accepted' })
     expect(posted).toEqual([{ url: 'https://blog.example/mention', form: { source: r.body.source, target: 'https://blog.example/feed.json#p-9' } }])
     await runAlarm(HOST)
     expect(posted.slice(1)).toEqual([{ url: 'https://carol.example/mention', form: { source: r.body.source, target: 'https://carol.example/' } }])
@@ -88,7 +88,7 @@ describe('posting to other targets (Mentions)', () => {
   it('mentions a domain by name, without answering anything', async () => {
     mentionable('dave.example')
     const r = await post({ markdown: 'Hello @dave.example', target: 'https://dave.example/' })
-    expect(r.body.delivery.protocol).toBe('rfc11')
+    expect(r.body.delivery.protocol).toBe('mention')
     expect((await (await call(r.body.url)).json() as any).items[0]._source.inReplyTo).toBeUndefined()
   })
 

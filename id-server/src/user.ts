@@ -177,7 +177,7 @@ export class IdUser extends DurableObject<Env> {
       this.one('DELETE FROM posts WHERE id = ?', id)
       return d
     }
-    if (d.value.protocol == 'rfc11') await queueNamed(r, source, feed.items[0]!, target)
+    if (d.value.protocol == 'mention') await queueNamed(r, source, feed.items[0]!, target)
     await this.schedule()
     return { ok: true, value: { url, source, expiresAt: iso(now + c.postTtlMs), delivery: d.value } }
   }

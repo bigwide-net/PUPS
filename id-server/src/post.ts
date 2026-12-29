@@ -28,7 +28,7 @@ export interface PostInput {
 }
 
 export interface Delivery {
-  protocol: 'rfc4' | 'rfc11'
+  protocol: 'submission' | 'mention'
   endpoint: string
   /** The endpoint's HTTP status. */
   status: number
@@ -118,12 +118,12 @@ export async function deliver(r: Receiver, source: string, target: string): Prom
       return fail(e.gone ? 422 : 502, 'target_unreachable', `The target can't be read: ${e.message}`)
     }
     const endpoint = typeof submissions?.url == 'string' ? httpsUrl(resolveUrl(url, submissions.url)) : undefined
-    if (endpoint) return send(r, 'rfc4', endpoint, source, target)
+    if (endpoint) return send(r, 'submission', endpoint, source, target)
   }
   const host = urlHost(url)!
   const endpoint = await mentionEndpointOf(r, host)
   if (!endpoint) return fail(422, 'no_endpoint', `${host} takes neither submissions (Feed Submissions) for this target nor mentions`)
-  return send(r, 'rfc11', endpoint, source, target)
+  return send(r, 'mention', endpoint, source, target)
 }
 
 /** Queues mentions by name to the hosts a post names, but not the poster nor the host it was delivered to. */

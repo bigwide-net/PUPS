@@ -78,7 +78,7 @@ describe('the inbox', () => {
   it('gets mentions from other ids, which the Worker delivers to itself', async () => {
     await register('r-2', 'writer', 'Walt Writer')
     const r = await api('POST', '/users/r-2/posts', { markdown: `Hello @${HOST}`, target: `https://${HOST}/` })
-    expect(r.body.delivery).toMatchObject({ protocol: 'rfc11', endpoint: MENTION, status: 202 })
+    expect(r.body.delivery).toMatchObject({ protocol: 'mention', endpoint: MENTION, status: 202 })
     await runAlarm(HOST)
     expect((await inbox()).items.map((i: any) => [i._inbox.source, i.authors[0].name])).toEqual([[r.body.source, 'Walt Writer']])
   })

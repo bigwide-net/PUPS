@@ -142,11 +142,11 @@ Whether the target accepts a title, and how long a post may be there, is up to t
   "url": "https://tim.downread.net/posts/Xk3…",
   "source": "https://tim.downread.net/posts/Xk3…#Xk3…",
   "expiresAt": "2026-12-09T16:00:00Z",
-  "delivery": { "protocol": "rfc4", "endpoint": "https://board.example/groups/g/comment", "status": 201, "statusUrl": "https://board.example/…/status/…" }
+  "delivery": { "protocol": "submission", "endpoint": "https://board.example/groups/g/comment", "status": 201, "statusUrl": "https://board.example/…/status/…" }
 }
 ```
 
-- `delivery.protocol` is `rfc4` (submission) or `rfc11` (webmention).
+- `delivery.protocol` is `submission` (Feed Submissions) or `mention` (Mentions). Both are webmentions.
 - `statusUrl` is Feed Submissions' status page. Downread can poll it to see whether the post was published or is waiting for a moderator.
 - `delivery.message` is what the endpoint said, if anything.
 
