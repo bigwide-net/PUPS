@@ -98,6 +98,13 @@ describe('posting to other targets (RFC-11)', () => {
     expect([r.status, r.body.error]).toEqual([422, 'no_endpoint'])
     expect(await sql(HOST, "SELECT id FROM posts WHERE in_reply_to = 'https://quiet.example/feed.json#1'")).toEqual([])
     expect((await post({ markdown: 'Hello', target: 'https://gone.example/feed.json#1' })).body.error).toBe('target_unreachable')
+    // A restricted feed (RFC-18): what the id posts would be public.
+    for (const status of [401, 403]) {
+      web.set('https://family.example/feed.json', { status, body: '{}' })
+      const r = await post({ markdown: 'Hello', target: 'https://family.example/feed.json#1' })
+      expect([r.status, r.body.error]).toEqual([422, 'target_restricted'])
+    }
+    expect(await sql(HOST, "SELECT id FROM posts WHERE in_reply_to = 'https://family.example/feed.json#1'")).toEqual([])
   })
 })
 

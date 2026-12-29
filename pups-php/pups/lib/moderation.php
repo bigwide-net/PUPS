@@ -60,7 +60,8 @@ function moderationFile(Config $c): string
 /**
  * The settings with their defaults: enabled, apiKey (or null), endpoint, model, threshold
  * (percent), criteria, dailyTokens (thousands), notify (whether comments that auto-moderation
- * published go into the inbox, so that the owner can reject them).
+ * published go into the inbox, so that the owner can reject them), encrypted (whether the model
+ * may rate comments that were sent encrypted, RFC-19).
  */
 function moderationSettings(Ctx $ctx): array
 {
@@ -75,6 +76,7 @@ function moderationSettings(Ctx $ctx): array
         'criteria' => is_string($s['criteria'] ?? null) ? $s['criteria'] : '',
         'dailyTokens' => is_int($s['dailyTokens'] ?? null) ? max(1, min(MODERATION_MAX_DAILY_TOKENS, $s['dailyTokens'])) : MODERATION_DAILY_TOKENS,
         'notify' => ($s['notify'] ?? true) !== false,
+        'encrypted' => ($s['encrypted'] ?? false) === true,
     ];
 }
 
@@ -118,6 +120,7 @@ function saveModerationSettings(Ctx $ctx, array $form): ?string
         'criteria' => $criteria,
         'dailyTokens' => (int) $daily,
         'notify' => isset($form['moderation_notify']),
+        'encrypted' => isset($form['moderation_encrypted']),
     ];
     if (!isCleanUrlString($endpoint) || !preg_match('#^https://[^\s/?\#]+(/[^\s?\#]*)?$#D', $endpoint) && !($ctx->config->allowHttp && str_starts_with($endpoint, 'http://')))
         return 'The API endpoint must be an https URL, such as ' . MODERATION_ENDPOINT . '.';
@@ -135,7 +138,7 @@ function saveModerationSettings(Ctx $ctx, array $form): ?string
         return 'Auto-moderation needs an API key.';
     writeAtomic(moderationFile($ctx->config), json_encode($s, JSON_FLAGS), 0600);
     Log::event('moderation.settings', ['enabled' => $s['enabled'], 'endpoint' => $endpoint, 'model' => $model, 'threshold' => $s['threshold'], 'dailyTokens' => $s['dailyTokens'],
-        'notify' => $s['notify'], 'criteria' => mb_strlen($criteria), 'key' => $s['apiKey'] !== null]);
+        'notify' => $s['notify'], 'encrypted' => $s['encrypted'], 'criteria' => mb_strlen($criteria), 'key' => $s['apiKey'] !== null]);
     return null;
 }
 

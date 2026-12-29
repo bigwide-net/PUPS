@@ -258,7 +258,7 @@ func isApprovable(item obj) bool {
 	return hasAction(item, "approve")
 }
 
-// isRejectable: does an inbox item have the Reject action, a comment that auto-moderation published?
+// isRejectable: does an inbox item have the Reject action, a comment that was published without review?
 func isRejectable(item obj) bool {
 	return hasAction(item, "reject")
 }
@@ -311,21 +311,38 @@ func originText(typ, source, account string, edit, toComment bool) string {
 	return what + " from " + account + "."
 }
 
+// originHtml is originText() for readers without actions (RFC-8), linked to url ("" for no link).
+func originHtml(text, url string) string {
+	text = h(text)
+	if url != "" {
+		text = `<a href="` + h(url) + `">` + text + `</a>`
+	}
+	return `<p class="without-extension-actions">` + text + `</p>`
+}
+
 // inboxItem is an inbox item. post is the parsed item (feeds.go); content its HTML for the inbox. author and account
 // are "" if there are none; the account is included only as attribution() verified it. A comment that the owner can
 // publish gets Publish Comment (template `approve`) after the link to its origin, next to Dismiss, and
 // `_pups.republish`: publish, the feed's `republish` (`full` or `summary`) that its author agreed to ("" for a
-// mention, which can't be published). edit says that an earlier version is published already.
+// mention, which can't be published). edit says that an earlier version is published already. The source of an
+// encrypted comment (post.Encrypted) can't be read, so nothing links to it (RFC-19).
 func inboxItem(ctx *Ctx, id, typ, source, target string, post *FeedItem, content, author, account, publish string, edit bool) obj {
 	approve := publish != ""
 	origin := originText(typ, source, account, edit, typ == "submission" && isCommentRef(ctx, target))
 	link := func(do, label string) string { return fallbackLink(ctx, id, do, label) }
-	fallback := `<p class="without-extension-actions"><a href="` + h(source) + `">` + h(origin) + `</a></p>`
+	linked := source
+	if post.Encrypted {
+		linked = ""
+	}
+	fallback := originHtml(origin, linked)
 	if approve {
 		fallback += link("approve", "Publish Comment")
 	}
 	fallback += link("dismiss", "Dismiss")
-	originAction := obj{"type": "display", "text": origin, "url": source, "group": "origin"}
+	originAction := obj{"type": "display", "text": origin, "group": "origin"}
+	if linked != "" {
+		originAction["url"] = linked
+	}
 	item := obj{
 		"id":             id,
 		"content_html":   content + fallback,
@@ -378,16 +395,19 @@ func withModerationNote(item obj, rating *ModerationRating) obj {
 	return item
 }
 
-// publishedItem is the inbox item for a comment that auto-moderation published at url, from its item as a
-// submission: a reply (RFC-12), which needs no decision, with the rating and a link to the comment, Reject Comment
-// and Dismiss.
+// publishedItem is the inbox item for a comment that was published at url without review, from its item as a
+// submission: a reply (RFC-12), which needs no decision, with a link to the comment, Reject Comment and Dismiss.
+// rating is auto-moderation's; without one (nil), its author is a member of the restricted feed (autoApproves()).
 func publishedItem(ctx *Ctx, item obj, url string, rating *ModerationRating) obj {
 	item = rcvClone(item).(obj)
-	note := moderationNote(rating, "Published by auto-moderation")
+	note := "Published at once, as a comment by a member of the feed."
+	if rating != nil {
+		note = moderationNote(rating, "Published by auto-moderation")
+	}
 	origin := asObj(asList(rcvDig(item, "_actions", "actions"))[0])
 	id := str(item["id"])
 	item["content_html"] = FALLBACK.ReplaceAllString(str(item["content_html"]), "") +
-		`<p class="without-extension-actions"><a href="` + h(str(origin["url"])) + `">` + h(str(origin["text"])) + `</a></p>` +
+		originHtml(str(origin["text"]), str(origin["url"])) +
 		`<p class="without-extension-actions"><small><a href="` + h(url) + `">` + h(note) + `</a></small></p>` +
 		fallbackLink(ctx, id, "reject", "Reject Comment") + fallbackLink(ctx, id, "dismiss", "Dismiss")
 	asObj(item["_inbox"])["type"] = "reply"
@@ -396,7 +416,10 @@ func publishedItem(ctx *Ctx, item obj, url string, rating *ModerationRating) obj
 		pups = obj{}
 	}
 	delete(pups, "republish")
-	pups["published"], pups["moderation"] = url, rating.toObj()
+	pups["published"] = url
+	if rating != nil {
+		pups["moderation"] = rating.toObj()
+	}
 	item["_pups"] = pups
 	item["_actions"] = obj{"about": ACTIONS_ABOUT, "actions": []any{origin, obj{"type": "display", "text": note, "url": url, "group": "origin"},
 		obj{"template": "reject", "group": "decide"}, obj{"template": "dismiss", "group": "decide"}}}

@@ -318,7 +318,7 @@ func TestRestrictedComments(t *testing.T) {
 		return []any{status["status"], status["code"]}
 	}
 	eq(t, comment("mallory.example.com"), []any{"failure", "restricted"})
-	eq(t, comment("bob.example.net"), []any{"pending", nil})
+	eq(t, comment("bob.example.net"), []any{"success", nil})
 	own := func(id, target string) {
 		eq(t, feedPost(a, tok, obj{"id": id, "content_html": "<p>Thanks!</p>", "_source": obj{"accounts": obj{"socialspec": "@alice.pups.test"}, "inReplyTo": target}}, "/feed/family.json").Status, 201)
 		cfWebmention(a, cfComments, familyURL+"#"+id, target)
@@ -329,7 +329,7 @@ func TestRestrictedComments(t *testing.T) {
 	const path = "/feed/family/comments/0.json"
 	eq(t, []any{statusAs(a, path, ""), statusAs(a, path, tokenOf(t, a, "mallory.example.com", true))}, []any{401, 403})
 	doc := getAs(a, "GET", path, tokenOf(t, a, "bob.example.net", true)).Obj()
-	eq(t, []any{len(asList(doc["items"])), doc["_access"]}, []any{1, obj{"level": "restricted"}})
+	eq(t, []any{len(asList(doc["items"])), doc["_access"]}, []any{2, obj{"level": "restricted"}})
 	// It never gets into a public feed.
 	feedCreate(a, tok, "/feed/news.json", obj{"_submissions": cfSubmissions(obj{}, "full")})
 	feedPost(a, tok, obj{"id": "n1", "content_text": "News"}, "/feed/news.json")
@@ -342,6 +342,40 @@ func TestRestrictedComments(t *testing.T) {
 		eq(t, []any{a.Ctx.Files.Read(p) == nil, statusAs(a, p, "")}, []any{true, 404}, p)
 	}
 	eq(t, statusAs(a, "/feed/family/media/x9.json", ""), 200, "media stay")
+}
+
+// restricted feeds: publish the comments of members at once, unless the feed asks for approval
+func TestRestrictedAutoApprove(t *testing.T) {
+	a, tok := familySetup(t)
+	calls := moderator(a, obj{"safe": 0.1}, 200, false)
+	eq(t, saveModeration(a, F{"moderation_enabled", "1", "moderation_notify", "1", "moderation_key", "sk-1"}).Status, 200)
+	reply := func(host string, id ...string) any {
+		t.Helper()
+		return a.Get(cfReplyTo(t, a, host, familyURL+"#first", id...), H{"accept": "application/json"}).Obj()["status"]
+	}
+	eq(t, []any{reply("bob.example.net"), len(*calls)}, []any{"success", 0}, "published, and never rated")
+	item := asObj(cfInboxItems(a)[0])
+	eq(t, []any{cfAt(item, "_inbox", "type"), cfColumn(cfAt(item, "_actions", "actions"), "template"), cfAt(item, "_pups", "moderation")}, []any{"reply", []any{"reject", "dismiss"}, nil})
+	includes(t, str(item["content_html"]), "Published at once, as a comment by a member of the feed.")
+	eq(t, cfInboxAction(a, str(item["id"]), "reject").Status, 200)
+	ok(t, a.Ctx.Files.Read("/feed/family/comments/0.json") == nil, "no comments left")
+	// Without the notifications, it doesn't get into the inbox.
+	saveModeration(a, F{})
+	eq(t, reply("carol.example.org"), "success")
+	eq(t, cfInboxIds(a), []any{})
+
+	access := func(autoApprove any) obj {
+		return cfMerge(obj{"autoApprove": autoApprove}, restrictTo(familyMembers...))
+	}
+	for _, bad := range []any{"no", nil} {
+		r := changeFamily(a, tok, access(bad))
+		eq(t, []any{r.Status, r.Obj()["error"]}, []any{400, "invalid_access"})
+	}
+	eq(t, changeFamily(a, tok, access(false)).Status, 200)
+	eq(t, reply("bob.example.net", "r-2"), "pending")
+	// A public feed never does it, whatever _access says.
+	eq(t, changeFamily(a, tok, obj{"level": "public", "autoApprove": true}).Status, 200)
+	eq(t, reply("mallory.example.com", "r-3"), "pending")
 }
 
 var familyParts = []string{"/feed/family/feed.000000.json", "/feed/family/feed.000001.json", "/feed/family/comments/0.json", "/feed/family/comments/0/c1.json"}

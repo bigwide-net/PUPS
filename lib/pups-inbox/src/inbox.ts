@@ -9,7 +9,7 @@ import type { ShareKind } from './shares'
  * comments waiting for the owner (RFC-4). This server writes it as `pups`, with conditional writes. Every item has a
  * Dismiss action (RFC-9) with a capability URL, and a link to a confirmation page for readers without actions
  * (RFC-8). Comments on feeds that republish them (RFC-4 `republish: "full"`) also have an Approve action, which
- * publishes them in the post's comment feed (comments.ts). Comments that auto-moderation published (moderation.ts) are
+ * publishes them in the post's comment feed (comments.ts). Comments published without review, e.g. by auto-moderation (moderation.ts), are
  * replies with a Reject action instead, which removes them again.
  */
 
@@ -105,7 +105,7 @@ const fallbackLink = (c: InboxContext, id: string, action: InboxAction, label: s
 const hasAction = (item: InboxItem, template: string) => Array.isArray(item._actions?.actions) && item._actions.actions.some((a: any) => a?.template == template)
 /** Whether an inbox item has the Approve action: a comment that the owner can publish. */
 export const isApprovable = (item: InboxItem) => hasAction(item, 'approve')
-/** Whether an inbox item has the Reject action: a comment that auto-moderation published. */
+/** Whether an inbox item has the Reject action: a comment that was published without review. */
 export const isRejectable = (item: InboxItem) => hasAction(item, 'reject')
 
 /** The host of an item's source, for the limit per host. */
@@ -142,7 +142,7 @@ export function newInbox(c: InboxContext): InboxFeed {
     version: 'https://jsonfeed.org/version/1.1',
     title: 'Inbox',
     home_page_url: `${c.base}/pups/apps`,
-    // Comments that auto-moderation published are replies, in `mentions`.
+    // Comments that were published without review are replies, in `mentions`.
     _inbox: { about: INBOX_ABOUT, writer: INBOX_WRITER, categories: [...c.mentions || c.comments ? ['mentions'] : [], ...c.comments ? ['moderation'] : []] },
     _actions: {
       about: ACTIONS_ABOUT, templates: {
@@ -243,21 +243,26 @@ const originText = (type: ItemType, source: string, account: string | undefined,
   return `${what[type]} from ${account ?? urlHost(source)}${via ? `, via ${urlHost(via)}` : ''}.`
 }
 
+/** originText() for readers without actions (RFC-8). */
+const originHtml = (text: string, url?: string) =>
+  `<p class="without-extension-actions">${url == undefined ? h(text) : `<a href="${h(url)}">${h(text)}</a>`}</p>`
+
 /**
  * An inbox item. `content` is the post's HTML for the inbox. The account is included only as attribution() verified it.
  * A comment that the owner can publish gets Publish Comment (template `approve`) after the link to its origin, next to Dismiss, and `_pups.republish`:
  * `publish`, the feed's `republish` (`full` or `summary`) that its author agreed to. `edit` says that an earlier version
  * is published already. `via`: the domain that forwarded the mention (RFC-11 "Forwarded mentions"), `https://<host>/`.
+ * The source of an encrypted comment (`post.encrypted`) can't be read, so nothing links to it (RFC-19).
  */
-export function inboxItem(c: InboxContext, id: string, type: ItemType, source: string, target: string, post: Partial<Post>,
+export function inboxItem(c: InboxContext, id: string, type: ItemType, source: string, target: string, post: Partial<Post> & { encrypted?: boolean },
   content: string, author: string | undefined, account: string | undefined, publish?: string, edit = false, toComment = false, via?: string): InboxItem {
   const approve = publish != undefined
   const url = post.url
   const text = originText(type, source, account, edit, toComment, via)
   const link = (action: InboxAction, label: string) => fallbackLink(c, id, action, label)
-  const from = `<p class="without-extension-actions"><a href="${h(source)}">${h(text)}</a></p>`
+  const from = originHtml(text, post.encrypted ? undefined : source)
   const fallback = from + (approve ? link('approve', 'Publish Comment') : '') + link('dismiss', 'Dismiss')
-  const origin = { type: 'display', text, url: source, group: 'origin' }
+  const origin = { type: 'display', text, ...!post.encrypted && { url: source }, group: 'origin' }
   const name = sanitizeText(author, 100)
   const title = sanitizeText(post.title, 200)
   return {
@@ -286,22 +291,23 @@ export function withModerationNote(item: InboxItem, rating: ModerationRating) {
 }
 
 /**
- * The inbox item for a comment that auto-moderation published at `url`, from its item as a submission: a reply
- * (RFC-12), which needs no decision, with the rating and a link to the comment, Reject Comment and Dismiss.
+ * The inbox item for a comment that was published at `url` without review, from its item as a submission: a reply
+ * (RFC-12), which needs no decision, with a link to the comment, Reject Comment and Dismiss. `rating` is
+ * auto-moderation's; without one, its author is a member of the restricted feed (CommentFeeds.autoApproves()).
  */
-export function publishedItem(c: InboxContext, item: InboxItem, url: string, rating: ModerationRating): InboxItem {
+export function publishedItem(c: InboxContext, item: InboxItem, url: string, rating?: ModerationRating): InboxItem {
   const id = String(item.id)
-  const note = moderationNote(rating, 'Published by auto-moderation')
+  const note = rating ? moderationNote(rating, 'Published by auto-moderation') : 'Published at once, as a comment by a member of the feed.'
   const [origin] = item._actions.actions
   const { republish: _, ...pups } = item._pups ?? {}
   return {
     ...item,
     content_html: String(item.content_html).replace(FALLBACK, '')
-      + `<p class="without-extension-actions"><a href="${h(origin.url)}">${h(origin.text)}</a></p>`
+      + originHtml(origin.text, origin.url)
       + `<p class="without-extension-actions"><small><a href="${h(url)}">${h(note)}</a></small></p>`
       + fallbackLink(c, id, 'reject', 'Reject Comment') + fallbackLink(c, id, 'dismiss', 'Dismiss'),
     _inbox: { ...item._inbox, type: 'reply' },
-    _pups: { ...pups, published: url, moderation: rating },
+    _pups: { ...pups, published: url, ...rating && { moderation: rating } },
     _actions: {
       about: ACTIONS_ABOUT,
       actions: [origin, { type: 'display', text: note, url, group: 'origin' }, { template: 'reject', group: 'decide' }, { template: 'dismiss', group: 'decide' }],

@@ -29,13 +29,14 @@ const NS_CONTENT = 'http://purl.org/rss/1.0/modules/content/';
 
 /**
  * A document that can't be read. `status`: the HTTP status it answered, 404 for a missing file of the owner. `gone`: it
- * answered 404 or 410, enough to withdraw a mention (RFC-11); only 410 deletes a comment (RFC-4).
+ * answered 404 or 410, enough to withdraw a mention (RFC-11); only 410 deletes a comment (RFC-4). `failure`: the failure code
+ * of a submission, if it isn't `fetch-failed` (RFC-19).
  */
 final class FetchError extends \Exception
 {
     public readonly bool $gone;
 
-    public function __construct(string $message, public readonly ?int $status = null)
+    public function __construct(string $message, public readonly ?int $status = null, public readonly ?string $failure = null)
     {
         parent::__construct($message);
         $this->gone = $status === 404 || $status === 410;
@@ -146,8 +147,11 @@ function fetchDoc(Ctx $ctx, string $url): array
     }
 }
 
-/** A feed or HTML page by URL: read from storage if this server serves it, else fetched. Throws FetchError. */
-function loadFeed(Ctx $ctx, string $url): array
+/**
+ * A feed or HTML page by URL: read from storage if this server serves it, else fetched. With `key`, it must be an
+ * encrypted feed (RFC-19), which has at most one item and no further pages. Throws FetchError.
+ */
+function loadFeed(Ctx $ctx, string $url, ?string $key = null): array
 {
     $path = ownerStoragePath($url, $ctx->config);
     if ($path !== null) {
@@ -157,6 +161,7 @@ function loadFeed(Ctx $ctx, string $url): array
         $doc = ['url' => $url, 'contentType' => '', 'body' => $body];
     } else
         $doc = fetchDoc($ctx, $url);
+    $doc['body'] = decryptedBody($doc['url'], $doc['body'], $key);
     $feed = parseFeed($doc['body']) ?? (str_contains($doc['contentType'], 'html') || preg_match('/^\s*<(!doctype html|html)/i', $doc['body']) ? parseHtmlPage($doc['body']) : null);
     if ($feed === null)
         throw new FetchError("$url is neither a JSON Feed, an RSS 2.0 feed nor an HTML page");
@@ -168,6 +173,11 @@ function loadFeed(Ctx $ctx, string $url): array
             $item['url'] = $item['url'] === null ? $doc['url'] : resolveUrl($doc['url'], $item['url']);
         }
     unset($item);
+    if ($key !== null) {
+        if (count($feed['items']) > 1)
+            throw new FetchError('An encrypted feed must have only one item', null, 'ambiguous-source');
+        $feed['next'] = null;
+    }
     return ['url' => $doc['url']] + $feed;
 }
 
@@ -178,10 +188,10 @@ function loadFeed(Ctx $ctx, string $url): array
  * error, another host, no fragment in a feed with several items), so that a missing item
  * isn't taken as deleted. Throws FetchError if the feed itself can't be read.
  */
-function findItem(Ctx $ctx, string $ref): array
+function findItem(Ctx $ctx, string $ref, ?string $key = null): array
 {
     [$url, $id] = splitRef($ref);
-    $first = $feed = loadFeed($ctx, $url);
+    $first = $feed = loadFeed($ctx, $url, $key);
     if ($feed['page'] || $id === null)
         return ['feed' => $first, 'item' => $feed['page'] || count($feed['items']) === 1 ? ($feed['items'][0] ?? null) : null,
             'complete' => $feed['page'] || count($feed['items']) <= 1];

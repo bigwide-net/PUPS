@@ -3,7 +3,7 @@ import {
   type FeedHost, type FeedPathEntry, isFeedPath, isKept, itemId, itemIndex, type JsonObject, keptFileOwner, KeptFeed, parseJsonFeed, replyFeeds,
   setComments,
 } from './kept'
-import { readersOf, restriction } from './access'
+import { autoApproves, readersOf, restriction } from './access'
 import { countReactions, parseReactions, type Reactions, reactionsPath, reactionsText, setReactions } from './reactions'
 
 /**
@@ -362,6 +362,12 @@ export function commentFeeds(o: CommentFeedOptions) {
     async restricted(url: string) {
       const path = o.ownerPath(splitRef(url)[0])
       return path == undefined ? undefined : (await restriction(path, o.wellKnown, o.host.read))?.feedPath
+    },
+    /** Whether the members' comments on `target` are published without review (RFC-18 `autoApprove`). `refuses` tells who is a member. */
+    async autoApproves(target: string) {
+      const path = o.ownerPath(splitRef(target)[0])
+      const feedPath = path == undefined ? undefined : (await restriction(path, o.wellKnown, o.host.read))?.feedPath
+      return !!feedPath && autoApproves(await o.host.read(feedPath))
     },
     /** The title and URL of the post that `target`, a post or a comment in its thread, belongs to. */
     async post(target: string) {

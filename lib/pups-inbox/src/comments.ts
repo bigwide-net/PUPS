@@ -27,6 +27,8 @@ export interface CommentFeeds {
   refuses(target: string, host: string): Promise<boolean>
   /** The restricted feed (RFC-18) that a URL belongs to, if it does. */
   restricted(url: string): Promise<string | undefined>
+  /** Whether the members' comments on `target` are published without review (RFC-18 `autoApprove`). `refuses` tells who is a member. */
+  autoApproves(target: string): Promise<boolean>
   /** The title and URL of the post that `target`, a post or a comment in its thread, belongs to. */
   post(target: string): Promise<{ title?: string; url?: string } | undefined>
   /** The comment `id` as published in answer to `target`, and its address. */

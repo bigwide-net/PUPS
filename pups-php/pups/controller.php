@@ -6,7 +6,7 @@
 
 namespace Pups;
 
-foreach (['sanitize', 'crypto', 'http', 'config', 'log', 'paths', 'filetypes', 'state', 'storage', 'cimd', 'webauthn', 'html', 'owner', 'context', 'content', 'feeds', 'archive', 'access', 'inbox', 'comments', 'reactions', 'shares', 'sender', 'moderation', 'markdown', 'commenthtml', 'websub', 'identity', 'identitycheck'] as $f)
+foreach (['sanitize', 'crypto', 'http', 'config', 'log', 'paths', 'filetypes', 'state', 'storage', 'cimd', 'webauthn', 'html', 'owner', 'context', 'content', 'encrypted', 'feeds', 'archive', 'access', 'inbox', 'comments', 'reactions', 'shares', 'sender', 'moderation', 'markdown', 'commenthtml', 'websub', 'identity', 'identitycheck'] as $f)
     require_once __DIR__ . "/lib/$f.php";
 foreach (['discovery', 'hostmeta', 'files', 'oauth', 'admin', 'setup', 'homepage', 'mentions', 'inbox'] as $f)
     require_once __DIR__ . "/handler/$f.php";
@@ -25,6 +25,7 @@ function handle(Request $req, Ctx $ctx): Response
     $ownerPage = $rel !== null && in_array($rel, OWNER_PAGES, true);
     ensureIdentityLink($ctx);
     ensureMentionLink($ctx);
+    ensureEncryption($ctx);
     ensureProfileType($ctx);
     ensurePagesRel($ctx);
     try {

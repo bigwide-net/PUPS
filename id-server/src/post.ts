@@ -112,6 +112,8 @@ export async function deliver(r: Receiver, source: string, target: string): Prom
       submissions = await feedSubmissions(r.feeds, await loadFeed(r.feeds, url))
     } catch (e) {
       if (!(e instanceof FetchError)) throw e
+      // Posts here are public, and can't be encrypted (RFC-19): never an answer in a feed that only some may read (RFC-18).
+      if (e.status == 401 || e.status == 403) return fail(422, 'target_restricted', 'Only the members of this feed can read it, but posts of this id are public')
       return fail(e.gone ? 422 : 502, 'target_unreachable', `The target can't be read: ${e.message}`)
     }
     const endpoint = typeof submissions?.url == 'string' ? httpsUrl(resolveUrl(url, submissions.url)) : undefined

@@ -1,6 +1,7 @@
 export * from './content'
 export * from './comment-html'
 export * from './feeds'
+export * from './encrypted'
 export * from './inbox'
 export * from './receiver'
 export * from './dismiss'

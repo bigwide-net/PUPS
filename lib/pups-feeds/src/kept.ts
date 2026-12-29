@@ -74,6 +74,11 @@ export interface FeedHost {
    * `_submissions.url` names it get their `_source.comments` from the server.
    */
   commentEndpoint?: string
+  /**
+   * The content encryption algorithms that the comment endpoint can decrypt (RFC-19). Feeds whose comments go there get
+   * them as `_submissions.encryption`, whatever an app wrote; without any, they get none.
+   */
+  encryption?: string[]
   /** The server's WebSub hub, while it is on (websub.ts): feed files get it as their `hubs`. */
   hub?: string
   /** The built-in receiver's mention endpoint, if it takes mentions (RFC-11 "In the feed"): feed files get it as their `_mentions`. */
@@ -687,6 +692,11 @@ export class KeptFeed {
     // A restricted feed is no topic of the hub (RFC-18 "WebSub").
     if (this.host.hub && !readersOf(this.doc)) d.hubs = feedHubs(this.host.hub)
     if (this.host.mentionEndpoint) d._mentions = { about: MENTIONS_SPEC, url: this.host.mentionEndpoint }
+    // Whether the comments that come here may be encrypted (RFC-19): only the server knows.
+    if (this.ownsComments()) {
+      const { encryption: _, ...s } = d._submissions as JsonObject
+      d._submissions = { ...s, ...this.host.encryption?.length && { encryption: this.host.encryption } }
+    }
     d.home_page_url = this.host.me
     d.feed_url = this.host.publicUrl(this.path)
     d.user_comment = FEED_COMMENT
@@ -800,7 +810,7 @@ export async function putKeptFeed(host: FeedHost, path: string, text: string, st
 
 /**
  * Writes a kept feed file again without changing its items, e.g. after the hub was turned on or off, so that its
- * `hubs` follow. Undefined if it isn't kept or wouldn't change.
+ * `hubs` follow, or after an update, for its `_submissions.encryption`. Undefined if it isn't kept or wouldn't change.
  */
 export async function rewriteKeptFeed(host: FeedHost, path: string, storedText: string | undefined): Promise<Committed | undefined> {
   const stored = parseJsonFeed(storedText)

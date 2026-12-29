@@ -90,6 +90,11 @@ func checkAccess(body any, kept bool, storedText *string) {
 	if level == "restricted" && !kept {
 		bad(`this server restricts only the feeds it keeps, with "_pups": { "pupsControlled": true }`)
 	}
+	if v, has := a["autoApprove"]; has {
+		if _, ok := v.(bool); !ok {
+			bad("autoApprove must be true or false")
+		}
+	}
 	list, has := a["domains"]
 	if !has && level == "public" {
 		return
@@ -247,6 +252,22 @@ func restrictedUrl(url string, ctx *Ctx) *RestrictedFeed {
 func refusesReader(ctx *Ctx, target, host string) bool {
 	feed := restrictedUrl(target, ctx)
 	return feed != nil && host != ownerHost(ctx.Config) && !contains(feed.Domains, host)
+}
+
+// autoApproves: whether the comments of the members on target are published without review: in a restricted feed,
+// unless its `_access` says `"autoApprove": false` (RFC-18). refusesReader() decides who is a member.
+func autoApproves(ctx *Ctx, target string) bool {
+	path := ownerStoragePath(target, ctx.Config)
+	if path == nil {
+		return false
+	}
+	feed := restrictedFeed(*path, ctx)
+	if feed == nil {
+		return false
+	}
+	doc, _ := jsonDecodeString(derefStr(ctx.Files.Read(feed.Path)))
+	a := asObj(asObj(doc)["_access"])
+	return a["level"] == "restricted" && (a["autoApprove"] == nil || a["autoApprove"] == true)
 }
 
 // authorizeReader: may the request read files of a restricted feed? Decided before anything tells whether the file

@@ -1,6 +1,7 @@
 import { isCleanUrlString, sanitizeText } from 'pups-ui'
 import { commentContent } from './comment-html'
 import { accountHost, handles, handleText, visibleText } from './content'
+import { feedEncryption, isSourceKey } from './encrypted'
 import { type Feed, FetchError, type FeedSource, fetchDoc, findItem, loadFeed, type Post, readLimited, replyRef, resolveUrl, sameRef, splitRef, urlHost } from './feeds'
 import { COMMENTING_ABOUT, commentItem, type CommentFeeds, isSameComment, PUBLISHING, refusal } from './comments'
 import { moderateComment, moderationActive, moderationApproves, moderationSettings, type ModerationStore } from './moderation'
@@ -63,6 +64,8 @@ export interface Job {
   target: string
   /** Comments: the id of the submission. */
   id?: string
+  /** Comments: the key of an encrypted source (RFC-19). It is never logged, and goes when the job does. */
+  sourceKey?: string
   /** Forwarded mentions: the forwarding domain, `https://<host>/` (RFC-11 "Forwarded mentions"). */
   via?: string
   /** Sending: the host to notify, the deliveries tried so far, and when to try the next one. */
@@ -216,12 +219,12 @@ export async function formFields(req: Request, max = URL_LIMIT): Promise<URLSear
 }
 
 /**
- * The `source` and `target` of a webmention, form-encoded or JSON, and its `via` (a forwarded mention), unchecked.
- * Throws 400.
+ * The `source` and `target` of a webmention, form-encoded or JSON, and, unchecked, its `via` (a forwarded mention) and
+ * its `source_key` (RFC-19; an array if it was sent more than once). Throws 400.
  */
-export async function webmentionParams(req: Request): Promise<[string, string, unknown]> {
+export async function webmentionParams(req: Request): Promise<[string, string, unknown, unknown]> {
   if (req.method != 'POST') throw methodNotAllowed('POST, OPTIONS')
-  let source: unknown, target: unknown, via: unknown
+  let source: unknown, target: unknown, via: unknown, key: unknown
   if ((req.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) {
     let j: any
     try {
@@ -232,17 +235,20 @@ export async function webmentionParams(req: Request): Promise<[string, string, u
     source = j?.source
     target = j?.target
     via = j?.via
+    key = j?.source_key ?? undefined
   } else {
     const form = await formFields(req)
     source = form.get('source')
     target = form.get('target')
     via = form.get('via') ?? undefined
+    const keys = form.getAll('source_key')
+    key = keys.length > 1 ? keys : keys[0]
   }
   for (const [name, v] of [['source', source], ['target', target]] as const)
     if (!isCleanUrlString(v, URL_LIMIT) || !/^https?:\/\/[^/?#]+/i.test(v))
       throw new ReceiverError(400, 'invalid_request', `${name} must be an absolute http(s) URL of at most ${URL_LIMIT} characters`)
   if (source == target) throw new ReceiverError(400, 'invalid_request', 'source and target must differ')
-  return [source as string, target as string, via]
+  return [source as string, target as string, via, key]
 }
 
 // --- Endpoints -----------------------------------------------------------------------------
@@ -292,7 +298,10 @@ async function allowedSender(r: Receiver, via: unknown): Promise<string> {
 export async function commentEndpoint(req: Request, r: Receiver): Promise<Response | undefined> {
   if (!r.comments || !r.inbox) return
   return answer(async () => {
-    const [source, target] = await webmentionParams(req)
+    const [source, target, , sourceKey] = await webmentionParams(req)
+    if (sourceKey != undefined && !isSourceKey(sourceKey))
+      throw new ReceiverError(400, 'invalid_request', 'source_key must be 32 bytes in base64url without padding, 43 characters (RFC-19)')
+    if (sourceKey && !feedEncryption(r.base).length) throw new ReceiverError(400, 'encryption-unsupported', "This server can't decrypt comments")
     const post = await commentTarget(r, target)
     const id = `s-${await refId(source)}`
     const existing = await findInboxItem(r, id).catch(e => {
@@ -315,7 +324,7 @@ export async function commentEndpoint(req: Request, r: Receiver): Promise<Respon
       throw e
     }
     await writeStatus(r, id, { status: 'waiting' })
-    await enqueue(r, { kind: 'comment', source, target, id })
+    await enqueue(r, { kind: 'comment', source, target, id, ...sourceKey && { sourceKey } })
     const statusUrl = `${commentUrl(r)}/status/${id}`
     return jsonResponse({ status: 'waiting', guid: id, statusUrl }, 201, { Location: statusUrl })
   })
@@ -422,11 +431,12 @@ export const writeStatus = (r: Receiver, id: string, status: Status) =>
 
 /**
  * Queues a job. The key starts with a hash of the source host, so that the limit per host is a prefix count; the
- * same source and target replace a waiting job instead of adding one. Throws 429 if the queue is full.
+ * same source and target replace a waiting job instead of adding one, unless their key differs: anybody can send a
+ * webmention with a wrong one (RFC-19). Throws 429 if the queue is full.
  */
 export async function enqueue(r: Receiver, job: Omit<Job, 'receivedAt' | 'attempts'>) {
   const hostKey = await refId(urlHost(job.source) ?? '')
-  const key = `${hostKey}-${await (job.via ? refId(job.kind, job.source, job.target, job.via) : refId(job.kind, job.source, job.target))}`
+  const key = `${hostKey}-${await refId(job.kind, job.source, job.target, ...job.via ? [job.via] : [], ...job.sourceKey ? [job.sourceKey] : [])}`
   if (!await r.queue.get(key)) {
     const retry = { 'Retry-After': '60' }
     if (await r.queue.count() - await r.queue.count(SEND_PREFIX) >= MAX_QUEUE)
@@ -459,7 +469,8 @@ export async function processQueue(r: Receiver, { maxJobs = 20, budgetMs = 20_00
     }
     const job = { ...next.job, attempts: next.job.attempts + 1 }
     if (job.attempts > MAX_ATTEMPTS) {
-      r.log(job.kind == 'send' ? 'send.dropped' : 'mention.dropped', { job })
+      const { sourceKey: _, ...logged } = job
+      r.log(job.kind == 'send' ? 'send.dropped' : 'mention.dropped', { job: logged })
       if (job.kind == 'comment' && job.id)
         await writeStatus(r, job.id, { status: 'failure', code: 'moderation-unavailable', text: 'The comment could not be processed.' })
       await r.queue.delete(key)
@@ -676,8 +687,8 @@ function attribution(post: Post, feed: Feed, sourceUrl: string): [string | undef
 // --- Comments (RFC-4) ----------------------------------------------------------------------
 
 /**
- * Removes a published comment and the replies to it from the comment feeds and from the inbox (those that auto-moderation
- * published), and queues their mentions again, so that receivers drop them. Returns what was removed.
+ * Removes a published comment and the replies to it from the comment feeds and from the inbox (those that were
+ * published without review), and queues their mentions again, so that receivers drop them. Returns what was removed.
  */
 export async function withdrawComment(r: Receiver, target: string, id: string) {
   if (!r.commentFeeds) return []
@@ -699,7 +710,7 @@ export async function withdrawComment(r: Receiver, target: string, id: string) {
   return removed
 }
 
-/** Puts a comment that auto-moderation published into the inbox. It is published already, so a full inbox only skips it. */
+/** Puts a comment that was published without review into the inbox. It is published already, so a full inbox only skips it. */
 async function notifyPublished(r: Receiver, item: Record<string, any>) {
   try {
     await putInboxItem(r, item)
@@ -710,7 +721,7 @@ async function notifyPublished(r: Receiver, item: Record<string, any>) {
 }
 
 async function processComment(r: Receiver, job: Job) {
-  const { source } = job
+  const { source, sourceKey } = job
   const id = job.id!
   const fail = async (code: string, text: string) => {
     await writeStatus(r, id, { status: 'failure', code, text })
@@ -731,12 +742,12 @@ async function processComment(r: Receiver, job: Job) {
   const published = await r.commentFeeds?.published(job.target, id)
   let found, gone = false
   try {
-    found = await findItem(r.feeds, source)
+    found = await findItem(r.feeds, source, { key: sourceKey })
     gone = !found.item && found.complete
   } catch (e) {
     if (!(e instanceof FetchError)) throw e
     // Only a 410 deletes; a 404 or any other error changes nothing (RFC-4 "Edits and deletes").
-    if (e.status != 410) return fail('fetch-failed', e.message)
+    if (e.status != 410) return fail(e.failure ?? 'fetch-failed', e.message)
     gone = true
   }
   if (gone) {
@@ -791,14 +802,16 @@ async function processComment(r: Receiver, job: Job) {
   if (title != undefined && [...title].length > MAX_TITLE_CHARS) return fail('title-too-long', `The title is longer than ${MAX_TITLE_CHARS} characters.`)
   // The content as RFC-5 allows it with the policy's features, normalized; it is what the inbox shows and what is published.
   const content = commentContent(post, policy)
-  if (!content.ok) return fail(content.code, content.text)
+  // The status page is public: it says nothing about what is in an encrypted comment (RFC-19).
+  if (!content.ok) return fail(content.code, !sourceKey || ['empty-content', 'too-short', 'too-long'].includes(content.code) ? content.text
+    : "The formatting of the comment isn't allowed here.")
 
   const now = r.now()
   const date = post.date != undefined && Math.abs(Date.parse(post.date) - now) <= DATE_SLACK_MS ? post.date
     : new Date(Math.floor(now / 1000) * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z')
   // Published after the owner approves it, in full or as an abstract, and only in a kept feed, which has comment feeds.
   const approve = PUBLISHING.includes(target.republish) && !!await r.commentFeeds?.isPublishable(job.target)
-  const item = inboxItem(r, id, 'submission', source, job.target, { ...post, date }, content.html, post.author ?? sourceHost,
+  const item = inboxItem(r, id, 'submission', source, job.target, { ...post, date, encrypted: !!sourceKey }, content.html, post.author ?? sourceHost,
     account == undefined ? undefined : `@${accountHost(account)}`, approve ? target.republish : undefined, !!published, !!r.commentFeeds?.isCommentFeed(job.target))
   if (content.markdown != undefined) item._source = { about: SOURCE_ABOUT, ...item._source, markdown: content.markdown }
   if (post.notifyReplies === false) item._commenting = { about: COMMENTING_ABOUT, notifyReplies: false }
@@ -809,7 +822,8 @@ async function processComment(r: Receiver, job: Job) {
     r.log('comment.unchanged', { source, target: job.target })
     return
   }
-  // Published without review: the owner's own comment, one that auto-moderation finds acceptable, or a change of notifyReplies.
+  // Published without review: the owner's own comment, that of a member of a restricted feed, one that auto-moderation finds
+  // acceptable, or a change of notifyReplies.
   // Returns the comment's address once it is published.
   const publishNow = async (why: string, extra: Record<string, unknown> = {}): Promise<string | undefined> => {
     await removeInboxItem(r, id)
@@ -838,10 +852,16 @@ async function processComment(r: Receiver, job: Job) {
   if (published && !policy.allowEdit) return editNotAllowed()
   // The owner's own comment needs no approval: it is published at once, and never goes into the inbox.
   if (own) return void await publishNow('own')
-  const settings = approve && r.moderation ? moderationSettings(await r.moderation.load()) : undefined
-  if (settings && moderationActive(settings)) {
+  const settings = moderationSettings(await r.moderation?.load())
+  // The members of a restricted feed know each other: no approval, and no rating.
+  if (approve && await r.commentFeeds!.autoApproves(job.target)) {
+    const url = await publishNow('member')
+    if (url && settings.notify) await notifyPublished(r, publishedItem(r, item, url))
+    return
+  }
+  if (approve && r.moderation && moderationActive(settings) && (!sourceKey || settings.encrypted)) {
     const parent = await r.commentFeeds?.post(job.target)
-    const rating = await moderateComment(r.moderation!, settings, {
+    const rating = await moderateComment(r.moderation, settings, {
       text: visibleText(content.html), title, author: sanitizeText(post.author, 100), account: account == undefined ? undefined : `@${accountHost(account)}`,
       url: isCleanUrlString(post.url) ? post.url : undefined,
       links: [...new Set([...content.html.matchAll(/(?:href|src)="([^"]+)"/g)].map(m => m[1]!.replace(/&amp;/g, '&').replace(/&quot;/g, '"')))],
@@ -888,5 +908,5 @@ async function processReaction(r: Receiver, job: Job, order: string[], post: Pos
   }
   if (waiting) await removeInboxItem(r, job.id!)
   await writeStatus(r, job.id!, reaction == undefined ? { status: 'deleted' } : { status: 'success', reaction })
-  r.log(reaction == undefined ? 'reaction.removed' : 'reaction.counted', { source: job.source, target: job.target, account: `@${host}`, reaction })
+  r.log(reaction == undefined ? 'reaction.removed' : 'reaction.counted', { source: job.source, target: job.target, account: `@${host}`, ...!job.sourceKey && { reaction } })
 }

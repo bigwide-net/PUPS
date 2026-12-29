@@ -161,7 +161,7 @@ test('auto-moderation: the comments it publishes are in the inbox, where the own
     preg_match('/href="([^"]+)">Reject Comment</', inbox($t)['items'][0]['content_html'], $m);
     $page = $t->get(substr(html_entity_decode($m[1]), strlen(ORIGIN)));
     contains($page->text, 'Reject this comment?');
-    contains($page->text, 'Auto-moderation published it.');
+    contains($page->text, 'It was published without your review.');
     eq($comments(), [$s3['guid'], $s['guid']], 'the link alone rejects nothing');
     contains($t->post('/pups/inbox/reject', ['id' => hidden($page->text, 'id'), 'key' => hidden($page->text, 'key')])->text, 'The comment was removed from your site.');
     eq($comments(), [$s['guid']]);

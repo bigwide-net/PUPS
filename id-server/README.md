@@ -158,6 +158,7 @@ Errors:
 | `422` | `invalid_content` | The Markdown breaks a rule; `message` says which. |
 | `422` | `no_endpoint` | The target takes neither submissions nor mentions. |
 | `422` | `rejected` | The endpoint refused it (4xx). `message` and `delivery` hold what it said. |
+| `422` | `target_restricted` | The target is in a restricted feed ([RFC-18](https://github.com/bigwide-net/RFCs/blob/main/RFC-18-Restricted-Feeds.md)). Posts of ids are public and not encrypted, so they never answer one. |
 | `422` / `502` | `target_unreachable` | The target can't be read (gone, or an error). |
 | `502` | `delivery_failed` | The endpoint failed (5xx, 429, network error). Try again later. |
 | `429` | `too_many_posts` | More than `POSTS_PER_HOUR` (30) posts in the last hour. |

@@ -43,6 +43,7 @@ func handle(req *Request, ctx *Ctx) (res *Response) {
 		}()
 		ensureIdentityLink(ctx)
 		ensureMentionLink(ctx)
+		ensureEncryption(ctx)
 		ensureProfileType(ctx)
 		ensurePagesRel(ctx)
 		ensurePostUrlTemplate(ctx)

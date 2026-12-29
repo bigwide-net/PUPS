@@ -63,6 +63,8 @@ function checkAccess(mixed $body, bool $kept, ?string $storedText): void
         throw $bad('level must be restricted or public');
     if ($level === 'restricted' && !$kept)
         throw $bad('this server restricts only the feeds it keeps, with "_pups": { "pupsControlled": true }');
+    if (property_exists($a, 'autoApprove') && !is_bool($a->autoApprove))
+        throw $bad('autoApprove must be true or false');
     if (!property_exists($a, 'domains') && $level === 'public')
         return;
     if (!is_array($a->domains ?? null) || count($a->domains) > MAX_DOMAINS)
@@ -187,6 +189,18 @@ function refusesReader(Ctx $ctx, string $target, ?string $host): bool
     $path = ownerStoragePath($target, $ctx->config);
     $feed = $path === null ? null : restrictedFeed($path, $ctx);
     return $feed !== null && $host !== ownerHost($ctx->config) && !in_array($host, $feed[1], true);
+}
+
+/**
+ * Whether the comments of the members on `target` are published without review: in a restricted feed, unless its
+ * `_access` says `"autoApprove": false` (RFC-18). refusesReader() decides who is a member.
+ */
+function autoApproves(Ctx $ctx, string $target): bool
+{
+    $path = ownerStoragePath($target, $ctx->config);
+    $feed = $path === null ? null : restrictedFeed($path, $ctx);
+    $a = $feed === null ? null : json_decode($ctx->files->read($feed[0]) ?? '')?->_access ?? null;
+    return $a instanceof \stdClass && ($a->level ?? null) === 'restricted' && ($a->autoApprove ?? true) === true;
 }
 
 /**

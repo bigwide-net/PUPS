@@ -35,7 +35,7 @@ describe('auto-moderation', () => {
   it('settings: off by default, checked, the key kept and forgotten', async () => {
     const m = memoryStore({ safe: 1 })
     expect(moderationSettings(await m.load())).toEqual({
-      enabled: false, endpoint: 'https://openrouter.ai/api/v1', model: 'openai/gpt-5.4-nano', threshold: 90, criteria: '', dailyTokens: 500, notify: true,
+      enabled: false, endpoint: 'https://openrouter.ai/api/v1', model: 'openai/gpt-5.4-nano', threshold: 90, criteria: '', dailyTokens: 500, notify: true, encrypted: false,
     })
     const off = moderationSettings(undefined)
     expect(moderationFromForm(formOf({ moderation_enabled: '1' }), off)).toEqual({ error: 'Auto-moderation needs an API key.' })
@@ -54,7 +54,7 @@ describe('auto-moderation', () => {
     expect(await saveModeration(m, formOf({ moderation_enabled: '1' })))
       .toEqual({ message: 'Auto-moderation is on: comments rated at least 90 % likely acceptable are published at once.' })
     expect(moderationSettings(await m.load())).toMatchObject({ apiKey: 'sk-or-v1-secret1234', notify: false })
-    expect((await moderationView(m, Date.now(), formOf({ moderation_notify: '1' }))).notify).toBe(true)
+    expect((await moderationView(m, Date.now(), formOf({ moderation_notify: '1', moderation_encrypted: '1' })))).toMatchObject({ notify: true, encrypted: true })
     expect(await saveModeration(m, formOf({ moderation_forget_key: '1' }))).toEqual({ message: 'Auto-moderation is off.' })
     expect(moderationSettings(await m.load()).apiKey).toBeUndefined()
   })

@@ -166,7 +166,7 @@ func dismissPage(req *Request, ctx *Ctx, do string) (res *Response) {
 	}
 	intro := ""
 	if do == "reject" {
-		intro = "<p>Auto-moderation published it. Rejecting removes it, and the replies to it, from your site, and tells its author that you rejected it.</p>\n"
+		intro = "<p>It was published without your review. Rejecting removes it, and the replies to it, from your site, and tells its author that you rejected it.</p>\n"
 	}
 	title := ""
 	if t := item["title"]; t != nil {

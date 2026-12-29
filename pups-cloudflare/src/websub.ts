@@ -2,6 +2,7 @@ import {
   acceptedResponse, FEED_REL, type Hub, HubError, hubErrorResponse, hubLinks, hubRequest, hubUrl, isFeedPath, isKeptText, isTrustedHost, MAX_PER_HOST,
   MAX_SUBSCRIBERS, readersOfText, rewriteKeptFeed, verifyIntent, type WebSubSettings, webSubSettings,
 } from 'pups-feeds'
+import { feedEncryption } from 'pups-inbox'
 import type { FeedView, WebSubView } from 'pups-ui'
 import { feedErrors, feedHost, withFeedLock, writeCommitted } from './feeds'
 import { readLimited } from './http'
@@ -110,14 +111,45 @@ export async function feedViews(s: Settings, env: Env): Promise<FeedView[]> {
   }))
 }
 
-/** Writes the kept feed files again without changing their items, so that their `hubs` follow the setting. */
-async function rewriteFeeds(s: Settings, env: Env) {
+/**
+ * Writes the kept feed files again without changing their items, so that their `hubs` and `_submissions.encryption`
+ * follow the settings: at most `limit` of those after the path `after`. Returns the last one if there are more.
+ */
+async function rewriteFeeds(s: Settings, env: Env, after = '', limit = Infinity): Promise<string | undefined> {
   const host = await feedHostWithHub(s, env)
-  for (const path of await keptFeedPaths(s, env))
+  const paths = (await keptFeedPaths(s, env)).filter(p => p > after).sort()
+  for (const path of paths.slice(0, limit))
     await withFeedLock(env, path, async () => {
       const c = await feedErrors(async () => rewriteKeptFeed(host, path, await host.read(path)))
       if (c) await writeCommitted(c, undefined, s, env)
     })
+  return paths.length > limit ? paths[limit - 1] : undefined
+}
+
+/** Environments (one per isolate in production) whose feed files were checked for the encryption that this server decrypts. */
+const encryptionChecked = new WeakSet<Env>()
+/** Feed files written per request. */
+const ENCRYPTION_BATCH = 100
+
+/**
+ * Lets the feed files that exist say whether this server decrypts comments (RFC-19): once after the update, and again if
+ * that changes. Runs after the response; what is left after ENCRYPTION_BATCH feeds waits for the next request.
+ */
+export async function ensureEncryption(s: Settings, env: Env): Promise<void> {
+  if (!s.comments || encryptionChecked.has(env)) return
+  // Also for the requests that come in the meantime; after an error, the next isolate tries again.
+  encryptionChecked.add(env)
+  try {
+    const db = store(env), encryption = feedEncryption(s.ownerOrigin).join(' ')
+    const done = await db.setting('encryption') as { encryption: string; after?: string } | undefined
+    const same = done?.encryption === encryption
+    if (same && !done.after) return
+    const after = await rewriteFeeds(s, env, same ? done.after : '', ENCRYPTION_BATCH)
+    await db.setSetting('encryption', { encryption, ...after && { after } })
+    if (after) encryptionChecked.delete(env)
+  } catch (e) {
+    console.error('feeds.encryption_failed', e)
+  }
 }
 
 /** The FeedHost of kept feeds, with the hub while it is on. */

@@ -19,7 +19,7 @@ export interface DismissItem {
   title?: string
   /** Plain text. */
   excerpt: string
-  /** What the button does: Dismiss (the default), Publish Comment, or Reject Comment (of a comment that auto-moderation published). */
+  /** What the button does: Dismiss (the default), Publish Comment, or Reject Comment (of a comment that was published without review). */
   action?: 'dismiss' | 'approve' | 'reject'
 }
 
@@ -28,7 +28,7 @@ export function dismissConfirmPage(site: string, i: DismissItem): Response {
   const [verb, question] = i.action == 'approve' ? ['Publish Comment', `Publish this ${i.what}?`]
     : i.action == 'reject' ? ['Reject Comment', `Reject this ${i.what}?`] : ['Dismiss', `Dismiss this ${i.what}?`]
   return page(question, `<h1>${h(question)}</h1>
-${i.action == 'reject' ? `<p>Auto-moderation published it. Rejecting removes it, and the replies to it, from your site, and tells its author that you rejected it.</p>\n` : ''}<p>${i.author ? `From <strong>${h(visible(i.author))}</strong>${i.account ? ` (${h(visible(i.account))})` : ''}, ` : ''}source <code>${h(visible(i.source))}</code></p>
+${i.action == 'reject' ? `<p>It was published without your review. Rejecting removes it, and the replies to it, from your site, and tells its author that you rejected it.</p>\n` : ''}<p>${i.author ? `From <strong>${h(visible(i.author))}</strong>${i.account ? ` (${h(visible(i.account))})` : ''}, ` : ''}source <code>${h(visible(i.source))}</code></p>
 ${i.title ? `<p><strong>${h(visible(i.title))}</strong></p>` : ''}
 <blockquote>${h(i.excerpt)}</blockquote>
 <form method="post">
@@ -77,8 +77,10 @@ export interface ModerationView {
   criteriaChars: number
   dailyTokens: number | string
   maxDailyTokens: number
-  /** Whether the comments that auto-moderation publishes go into the inbox. */
+  /** Whether the comments that are published without review go into the inbox. */
   notify: boolean
+  /** Whether the model may rate comments that were sent encrypted (RFC-19). */
+  encrypted: boolean
   /** Tokens used today (UTC). */
   usedToday: number
 }
@@ -91,8 +93,10 @@ export function moderationSection(o: ModerationView): string {
 <p>Comments wait in your inbox until you publish them. With auto-moderation, a language model rates each comment first, and publishes those that are likely acceptable at once.
 You find all others in your inbox as before, with the rating, and, unless you turn it off, the published ones too, where you can reject them. The model checks for spam, scams, illegal and adult content, abuse and personal data, and for your own criteria.
 The comments are sent to the API below, which usually charges for it. If it can't be reached, the comments go into your inbox.</p>
+<p>Comments by the members of a feed that only some can read are published at once, without a rating, unless the feed asks for your approval.</p>
 <label><input type="checkbox" name="moderation_enabled" value="1"${o.enabled ? ' checked' : ''}> Moderate comments automatically</label>
-<label><input type="checkbox" name="moderation_notify" value="1"${o.notify ? ' checked' : ''}> Show the comments it publishes in my inbox, so that I can reject them</label>
+<label><input type="checkbox" name="moderation_notify" value="1"${o.notify ? ' checked' : ''}> Show comments published without my approval in my inbox, so that I can reject them</label>
+<label><input type="checkbox" name="moderation_encrypted" value="1"${o.encrypted ? ' checked' : ''}> Send comments that arrived encrypted to the API too. Without this, they wait in your inbox</label>
 <label>API key
 <input type="password" name="moderation_key" autocomplete="off" spellcheck="false" placeholder="${h(key)}">
 <small>Create a new key for this domain only, with a low spending limit (on OpenRouter: a credit limit for the key). It is stored on this server; should it ever leak, it can't cost you much, and you can revoke it without affecting anything else.</small></label>

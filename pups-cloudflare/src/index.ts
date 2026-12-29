@@ -6,7 +6,7 @@ import { cors, HttpError, htmlErrors, json, methodNotAllowed } from './http'
 import { authorize, configDocument, jwks, oauthMetadata, revoke, token } from './oauth'
 import { apps, commentSettings, feedSettings, homepage, homepageState, login, logout, mentionSettings, OWN_INDEX_KEY, password, setup, start } from './owner'
 import { receiver, work } from './receiver'
-import { hubEndpoint } from './websub'
+import { ensureEncryption, hubEndpoint } from './websub'
 import { HUB_PATH } from 'pups-feeds'
 import { covers } from './paths'
 import { CONFIG_PATH, type Env, type Settings, settings, STORAGE_PREFIX, store } from './settings'
@@ -156,6 +156,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     await ensurePagesRel(s, env)
   }
   const res = await ((onAuth ? authRoutes(req, url.pathname, s, env) : undefined) ?? (onOwner ? ownerRoutes(req, url, s, env, ctx) : undefined))
+  if (onOwner) ctx.waitUntil(ensureEncryption(s, env))
   if (res) return res
   // In auth subdomain mode, the auth host's root leads to the owner pages.
   if (onAuth && !onOwner && url.pathname == '/') return seeOther('/pups/')

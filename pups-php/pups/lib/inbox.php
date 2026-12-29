@@ -210,7 +210,7 @@ function isApprovable(array $item): bool
     return hasAction($item, 'approve');
 }
 
-/** Whether an inbox item has the Reject action: a comment that auto-moderation published. */
+/** Whether an inbox item has the Reject action: a comment that was published without review. */
 function isRejectable(array $item): bool
 {
     return hasAction($item, 'reject');
@@ -245,12 +245,18 @@ function originText(string $type, string $source, ?string $account, bool $edit =
     return "$what from " . ($account ?? urlHost($source)) . '.';
 }
 
+/** originText() for readers without actions (RFC-8). */
+function originHtml(string $text, ?string $url): string
+{
+    return '<p class="without-extension-actions">' . ($url === null ? h($text) : '<a href="' . h($url) . '">' . h($text) . '</a>') . '</p>';
+}
+
 /**
  * An inbox item. `post` is the parsed item (feeds.php); `content` its HTML for the inbox. The
  * account is included only as `attribution()` verified it. A comment that the owner can publish
  * gets Publish Comment (template `approve`) after the link to its origin, next to Dismiss, and `_pups.republish`: `publish`, the
  * feed's `republish` (`full` or `summary`) that its author agreed to. `edit` says that an
- * earlier version is published already.
+ * earlier version is published already. The source of an encrypted comment (`$post['encrypted']`) can't be read, so nothing links to it (RFC-19).
  */
 function inboxItem(Ctx $ctx, string $id, string $type, string $source, string $target, array $post, string $content, ?string $author, ?string $account,
     ?string $publish = null, bool $edit = false): array
@@ -259,9 +265,10 @@ function inboxItem(Ctx $ctx, string $id, string $type, string $source, string $t
     $url = $post['url'] ?? null;
     $origin = originText($type, $source, $account, $edit, $type === 'submission' && isCommentRef($ctx, $target));
     $link = fn(string $do, string $label) => fallbackLink($ctx, $id, $do, $label);
-    $from = '<p class="without-extension-actions"><a href="' . h($source) . '">' . h($origin) . '</a></p>';
+    $linked = !($post['encrypted'] ?? false);
+    $from = originHtml($origin, $linked ? $source : null);
     $fallback = $from . ($approve ? $link('approve', 'Publish Comment') : '') . $link('dismiss', 'Dismiss');
-    $origin = ['type' => 'display', 'text' => $origin, 'url' => $source, 'group' => 'origin'];
+    $origin = ['type' => 'display', 'text' => $origin] + ($linked ? ['url' => $source] : []) + ['group' => 'origin'];
     return array_filter([
         'id' => $id,
         'url' => is_string($url) && preg_match('#^https?://#i', $url) && isCleanUrlString($url) ? $url : null,
@@ -289,21 +296,22 @@ function withModerationNote(array $item, array $rating): array
 }
 
 /**
- * The inbox item for a comment that auto-moderation published at `url`, from its item as a
- * submission: a reply (RFC-12), which needs no decision, with the rating and a link to the
- * comment, Reject Comment and Dismiss.
+ * The inbox item for a comment that was published at `url` without review, from its item as a
+ * submission: a reply (RFC-12), which needs no decision, with a link to the comment, Reject Comment
+ * and Dismiss. `rating` is auto-moderation's; without one, its author is a member of the restricted
+ * feed (autoApproves()).
  */
-function publishedItem(Ctx $ctx, array $item, string $url, array $rating): array
+function publishedItem(Ctx $ctx, array $item, string $url, ?array $rating): array
 {
-    $note = moderationNote($rating, 'Published by auto-moderation');
+    $note = $rating ? moderationNote($rating, 'Published by auto-moderation') : 'Published at once, as a comment by a member of the feed.';
     $origin = $item['_actions']['actions'][0];
     unset($item['_pups']['republish']);
     $item['content_html'] = preg_replace(FALLBACK, '', $item['content_html'])
-        . '<p class="without-extension-actions"><a href="' . h($origin['url']) . '">' . h($origin['text']) . '</a></p>'
+        . originHtml($origin['text'], $origin['url'] ?? null)
         . '<p class="without-extension-actions"><small><a href="' . h($url) . '">' . h($note) . '</a></small></p>'
         . fallbackLink($ctx, $item['id'], 'reject', 'Reject Comment') . fallbackLink($ctx, $item['id'], 'dismiss', 'Dismiss');
     $item['_inbox']['type'] = 'reply';
-    $item['_pups'] = ['published' => $url, 'moderation' => $rating] + ($item['_pups'] ?? []);
+    $item['_pups'] = ['published' => $url] + ($rating ? ['moderation' => $rating] : []) + ($item['_pups'] ?? []);
     $item['_actions'] = ['about' => ACTIONS_ABOUT, 'actions' => [$origin, ['type' => 'display', 'text' => $note, 'url' => $url, 'group' => 'origin'],
         ['template' => 'reject', 'group' => 'decide'], ['template' => 'dismiss', 'group' => 'decide']]];
     return $item;

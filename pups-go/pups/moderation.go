@@ -67,7 +67,8 @@ func moderationFile(c *Config) string {
 
 // ModerationSettings are the settings with their defaults: Enabled, ApiKey ("" if none), Endpoint, Model, Threshold
 // (percent), Criteria, DailyTokens (thousands), Notify (whether comments that auto-moderation published go into the
-// inbox, so that the owner can reject them).
+// inbox, so that the owner can reject them), Encrypted (whether the model may rate comments that were sent encrypted,
+// RFC-19).
 type ModerationSettings struct {
 	Enabled     bool
 	ApiKey      string
@@ -77,6 +78,7 @@ type ModerationSettings struct {
 	Criteria    string
 	DailyTokens int
 	Notify      bool
+	Encrypted   bool
 }
 
 // moderationStored is data/moderation.json, in pups-php's format (apiKey null without a key).
@@ -89,6 +91,7 @@ type moderationStored struct {
 	Criteria    string  `json:"criteria"`
 	DailyTokens int     `json:"dailyTokens"`
 	Notify      bool    `json:"notify"`
+	Encrypted   bool    `json:"encrypted"`
 }
 
 // moderationSettings are the stored settings, with the defaults for what is missing or of the wrong type.
@@ -96,7 +99,7 @@ func moderationSettings(ctx *Ctx) ModerationSettings {
 	v, _ := jsonDecodeString(readFileOr(moderationFile(ctx.Config), "{}"))
 	s := asObj(v)
 	out := ModerationSettings{Enabled: s["enabled"] == true, Endpoint: MODERATION_ENDPOINT, Model: MODERATION_MODEL, Threshold: MODERATION_THRESHOLD,
-		DailyTokens: MODERATION_DAILY_TOKENS, Notify: s["notify"] != false}
+		DailyTokens: MODERATION_DAILY_TOKENS, Notify: s["notify"] != false, Encrypted: s["encrypted"] == true}
 	out.ApiKey, _ = s["apiKey"].(string)
 	if e, ok := s["endpoint"].(string); ok {
 		out.Endpoint = e
@@ -184,7 +187,7 @@ func saveModerationSettings(ctx *Ctx, form Params) string {
 	t, _ := strconv.Atoi(threshold)
 	d, _ := strconv.Atoi(daily)
 	s := ModerationSettings{Enabled: has(form, "moderation_enabled"), ApiKey: apiKey, Endpoint: endpoint, Model: model, Threshold: t, Criteria: criteria,
-		DailyTokens: d, Notify: has(form, "moderation_notify")}
+		DailyTokens: d, Notify: has(form, "moderation_notify"), Encrypted: has(form, "moderation_encrypted")}
 	switch {
 	case !isCleanUrlString(endpoint) || !moderationEndpointRe.MatchString(endpoint) && !(ctx.Config.AllowHttp && strings.HasPrefix(endpoint, "http://")):
 		return "The API endpoint must be an https URL, such as " + MODERATION_ENDPOINT + "."
@@ -201,13 +204,13 @@ func saveModerationSettings(ctx *Ctx, form Params) string {
 	case s.Enabled && s.ApiKey == "":
 		return "Auto-moderation needs an API key."
 	}
-	stored := moderationStored{s.Enabled, nil, s.Endpoint, s.Model, s.Threshold, s.Criteria, s.DailyTokens, s.Notify}
+	stored := moderationStored{s.Enabled, nil, s.Endpoint, s.Model, s.Threshold, s.Criteria, s.DailyTokens, s.Notify, s.Encrypted}
 	if s.ApiKey != "" {
 		stored.ApiKey = &s.ApiKey
 	}
 	writeAtomic(moderationFile(ctx.Config), jsonEncode(stored), 0o600)
 	Log.Event("moderation.settings", "enabled", s.Enabled, "endpoint", endpoint, "model", model, "threshold", s.Threshold, "dailyTokens", s.DailyTokens,
-		"notify", s.Notify, "criteria", charCount(criteria), "key", s.ApiKey != "")
+		"notify", s.Notify, "encrypted", s.Encrypted, "criteria", charCount(criteria), "key", s.ApiKey != "")
 	return ""
 }
 

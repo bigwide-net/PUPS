@@ -125,8 +125,8 @@ describe('webmentionParams', () => {
   it('returns via as it came, form-encoded or JSON', async () => {
     const form = new Request(MENTION, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ source: SRC, target: `${ORIGIN}/`, via: 'https://acme.example/' }) })
-    expect(await webmentionParams(form)).toEqual([SRC, `${ORIGIN}/`, 'https://acme.example/'])
+    expect(await webmentionParams(form)).toEqual([SRC, `${ORIGIN}/`, 'https://acme.example/', undefined])
     const json = new Request(MENTION, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: SRC, target: `${ORIGIN}/` }) })
-    expect(await webmentionParams(json)).toEqual([SRC, `${ORIGIN}/`, undefined])
+    expect(await webmentionParams(json)).toEqual([SRC, `${ORIGIN}/`, undefined, undefined])
   })
 })

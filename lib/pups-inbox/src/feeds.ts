@@ -2,6 +2,7 @@ import type { ChildNode, Document, Element } from 'domhandler'
 import { findAll, findOne, getInnerHTML, textContent } from 'domutils'
 import { parseDocument } from 'htmlparser2'
 import { asciiHost, isElement, normalizeSpace, wellFormed } from './content'
+import { decryptedBody } from './encrypted'
 import { type ShareLink, shareLinks } from './shares'
 
 /**
@@ -59,9 +60,12 @@ export interface Feed {
   items: Post[]
 }
 
-/** A document that can't be read. `status`: the HTTP status it answered, 404 for a missing file of the owner. */
+/**
+ * A document that can't be read. `status`: the HTTP status it answered, 404 for a missing file of the owner. `failure`:
+ * the failure code of a submission, if it isn't `fetch-failed` (RFC-19).
+ */
 export class FetchError extends Error {
-  constructor(message: string, public status?: number) {
+  constructor(message: string, public status?: number, public failure?: string) {
     super(message)
   }
 
@@ -181,8 +185,11 @@ export async function fetchDoc(src: FeedSource, url: string): Promise<{ url: str
   }
 }
 
-/** A feed or HTML page by URL: read from storage if this server serves it, else fetched. Throws FetchError. */
-export async function loadFeed(src: FeedSource, url: string): Promise<Feed> {
+/**
+ * A feed or HTML page by URL: read from storage if this server serves it, else fetched. With `key`, it must be an
+ * encrypted feed (RFC-19), which has at most one item and no further pages. Throws FetchError.
+ */
+export async function loadFeed(src: FeedSource, url: string, key?: string): Promise<Feed> {
   const path = src.ownerPath(url)
   let doc: { url: string; contentType: string; body: string }
   if (path != undefined) {
@@ -190,6 +197,7 @@ export async function loadFeed(src: FeedSource, url: string): Promise<Feed> {
     if (body == undefined) throw new FetchError(`${url} doesn't exist`, 404)
     doc = { url, contentType: '', body }
   } else doc = await fetchDoc(src, url)
+  doc.body = await decryptedBody(doc.url, doc.body, key)
   const feed = parseFeed(doc.body) ??
     (doc.contentType.includes('html') || /^\s*<(!doctype html|html)/i.test(doc.body) ? parseHtmlPage(doc.body) : undefined)
   if (!feed) throw new FetchError(`${url} is neither a JSON Feed, an RSS 2.0 feed nor an HTML page`)
@@ -200,7 +208,8 @@ export async function loadFeed(src: FeedSource, url: string): Promise<Feed> {
       if (item.inReplyTo != undefined) item.inReplyTo = resolveUrl(doc.url, item.inReplyTo)
       item.url = item.url == undefined ? doc.url : resolveUrl(doc.url, item.url)
     }
-  return { ...feed, url: doc.url }
+  if (key && feed.items.length > 1) throw new FetchError('An encrypted feed must have only one item', undefined, 'ambiguous-source')
+  return { ...feed, url: doc.url, ...key && { next: undefined } }
 }
 
 export interface Found {
@@ -216,11 +225,11 @@ export interface Found {
 
 /**
  * Finds the item that a reference (`feed URL#id`) names. Without a fragment, it is the only item of the feed, or the
- * post of an HTML page. Throws FetchError if the feed itself can't be read.
+ * post of an HTML page. `key` is that of an encrypted feed (RFC-19). Throws FetchError if the feed itself can't be read.
  */
-export async function findItem(src: FeedSource, ref: string, maxPages = MAX_PAGES): Promise<Found> {
+export async function findItem(src: FeedSource, ref: string, { key, maxPages = MAX_PAGES }: { key?: string; maxPages?: number } = {}): Promise<Found> {
   const [url, id] = splitRef(ref)
-  const first = await loadFeed(src, url)
+  const first = await loadFeed(src, url, key)
   if (first.page || id == undefined)
     return { feed: first, item: first.page || first.items.length == 1 ? first.items[0] : undefined, complete: first.page || first.items.length <= 1 }
   let feed = first

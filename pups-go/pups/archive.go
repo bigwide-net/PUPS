@@ -1062,6 +1062,10 @@ func (k *KeptFeed) feedFile() obj {
 	if c.Mentions {
 		d["_mentions"] = obj{"about": MENTIONS_SPEC, "url": mentionUrl(c)}
 	}
+	// Whether the comments that come here may be encrypted (RFC-19).
+	if k.ownsComments() {
+		d["_submissions"] = withEncryption(asObj(k.Doc["_submissions"]), c)
+	}
 	d["home_page_url"] = c.Me
 	d["feed_url"] = publicUrl(k.Path, c)
 	d["user_comment"] = FEED_COMMENT

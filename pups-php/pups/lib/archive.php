@@ -783,6 +783,9 @@ final class KeptFeed
         // While the built-in receiver takes mentions (RFC-11 "In the feed").
         if ($c->mentions)
             $d->_mentions = (object) ['about' => MENTIONS_SPEC, 'url' => mentionUrl($c)];
+        // Whether the comments that come here may be encrypted (RFC-19).
+        if ($this->ownsComments())
+            $d->_submissions = withEncryption($d->_submissions, $c);
         $d->home_page_url = $c->me;
         $d->feed_url = publicUrl($this->path, $c);
         $d->user_comment = FEED_COMMENT;

@@ -151,7 +151,7 @@ function dismissPage(Request $req, Ctx $ctx, string $do = 'dismiss'): Response
     $account = $item['_source']['accounts']['socialspec'] ?? null;
     $source = $item['_inbox']['source'] ?? '';
     return page($c, $question, '<h1>' . h($question) . '</h1>
-' . ($do === 'reject' ? '<p>Auto-moderation published it. Rejecting removes it, and the replies to it, from your site, and tells its author that you rejected it.</p>
+' . ($do === 'reject' ? '<p>It was published without your review. Rejecting removes it, and the replies to it, from your site, and tells its author that you rejected it.</p>
 ' : '') . '<p>' . ($author ? 'From <strong>' . h(visible($author)) . '</strong>' . ($account ? ' (' . h(visible($account)) . ')' : '') . ', ' : '')
         . 'source <code>' . h(visible($source)) . '</code></p>
 ' . (isset($item['title']) ? '<p><strong>' . h(visible($item['title'])) . '</strong></p>' : '') . '

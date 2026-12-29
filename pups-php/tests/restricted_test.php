@@ -234,7 +234,7 @@ test('restricted feeds: take comments from members only, and go with everything 
         return [$status['status'], $status['code'] ?? null];
     };
     eq($comment('mallory.example.com'), ['failure', 'restricted']);
-    eq($comment('bob.example.net'), ['pending', null]);
+    eq($comment('bob.example.net'), ['success', null]);
     // The owner's own comment is published at once.
     eq(postTo($t, $tok, ['id' => 'mine', 'content_html' => '<p>Thanks!</p>', '_source' => ['accounts' => ['socialspec' => '@alice.pups.test'], 'inReplyTo' => FAMILY . '#first']],
         '/feed/family.json')->status, 201);
@@ -243,7 +243,7 @@ test('restricted feeds: take comments from members only, and go with everything 
     $path = '/feed/family/comments/0.json';
     eq([getAs($t, $path)->status, getAs($t, $path, tokenOf($t, 'mallory.example.com'))->status], [401, 403]);
     $doc = getAs($t, $path, tokenOf($t, 'bob.example.net'))->json();
-    eq([count($doc['items']), $doc['_access']], [1, ['level' => 'restricted']]);
+    eq([count($doc['items']), $doc['_access']], [2, ['level' => 'restricted']]);
     // It never gets into a public feed.
     createFeed($t, $tok, '/feed/news.json', ['_submissions' => submissions()]);
     postTo($t, $tok, ['id' => 'n1', 'content_text' => 'News'], '/feed/news.json');
@@ -258,6 +258,31 @@ test('restricted feeds: take comments from members only, and go with everything 
     foreach (['/feed/family.json', '/feed/family/feed.000000.json', $path] as $p)
         eq([$t->ctx->files->read($p), $t->get($p)->status], [null, 404], $p);
     eq($t->get('/feed/family/media/x9.json')->status, 200, 'media stay');
+});
+
+test('restricted feeds: publish the comments of members at once, unless the feed asks for approval', function () {
+    [$t, $tok] = familySetup();
+    $calls = moderator($t, ['safe' => 0.1]);
+    eq(saveModeration($t, ['moderation_enabled' => '1', 'moderation_notify' => '1', 'moderation_key' => 'sk-1'])->status, 200);
+    $status = fn(string $url) => $t->get($url, ['accept' => 'application/json'])->json();
+    $s = $status(replyTo($t, 'bob.example.net', FAMILY . '#first'));
+    eq([$s['status'], count($calls)], ['success', 0], 'published, and never rated');
+    $item = inbox($t)['items'][0];
+    eq([$item['_inbox']['type'], array_column($item['_actions']['actions'], 'template')], ['reply', ['reject', 'dismiss']]);
+    contains($item['content_html'], 'Published at once, as a comment by a member of the feed.');
+    eq(inboxAction($t, $item['id'], 'reject')->status, 200);
+    eq($t->ctx->files->read('/feed/family/comments/0.json'), null, 'no comments left');
+    // Without the notifications, it doesn't get into the inbox.
+    saveModeration($t, []);
+    eq($status(replyTo($t, 'carol.example.org', FAMILY . '#first'))['status'], 'success');
+    eq(inboxIds($t), []);
+
+    eq(changeFeed($t, $tok, ['_access' => ['level' => 'restricted', 'domains' => MEMBERS, 'autoApprove' => 'no']])->status, 400);
+    eq(changeFeed($t, $tok, ['_access' => ['level' => 'restricted', 'domains' => MEMBERS, 'autoApprove' => false]])->status, 200);
+    eq($status(replyTo($t, 'bob.example.net', FAMILY . '#first', 'r-2'))['status'], 'pending');
+    // A public feed never does it, whatever _access says.
+    eq(changeFeed($t, $tok, ['_access' => ['level' => 'public', 'autoApprove' => true]])->status, 200);
+    eq($status(replyTo($t, 'mallory.example.com', FAMILY . '#first', 'r-3'))['status'], 'pending');
 });
 
 /** An existing public feed with two archives and a comment feed. */

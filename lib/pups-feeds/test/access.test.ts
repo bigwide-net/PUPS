@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  type AccessSync, accessOwner, checkAccess, commentFeeds, FeedError, type FeedHost, isDomain, postItem, putKeptFeed, readersOf, readersOfText, restrictedFeedFiles, setLinkAccess, syncAccess,
+  type AccessSync, accessOwner, autoApproves, checkAccess, commentFeeds, FeedError, type FeedHost, isDomain, postItem, putKeptFeed, readersOf, readersOfText, restrictedFeedFiles, setLinkAccess, syncAccess,
 } from '../src'
 
 // Restricted feeds (RFC-18).
@@ -50,14 +50,21 @@ describe('restricted feeds', () => {
         return [(e as FeedError).status, (e as FeedError).code]
       }
     }
-    for (const a of [null, [], 'x', {}, { level: 'secret' }, { level: 'restricted' }, access('A.example'), access(3), { level: 'public', domains: 'x' },
+    for (const a of [null, [], 'x', {}, { level: 'secret' }, { level: 'restricted' }, access('A.example'), access(3), { level: 'public', domains: 'x' }, { ...access('a.example'), autoApprove: 'no' }, { level: 'public', autoApprove: null },
       access(...Array.from({ length: 101 }, (_, i) => `d${i}.example`))])
       expect(code({ _access: a }), JSON.stringify(a)?.slice(0, 60)).toEqual([400, 'invalid_access'])
     expect(code({ _access: access('a.example') }, false)).toEqual([400, 'invalid_access'])
-    expect([code({}), code({ _access: access() }), code({ _access: { level: 'public' } }), code({}, false, '{}')]).toEqual(Array(4).fill(undefined))
+    expect([code({}), code({ _access: { ...access(), autoApprove: false } }), code({ _access: { level: 'public' } }), code({}, false, '{}')]).toEqual(Array(4).fill(undefined))
     const stored = JSON.stringify({ _access: access() })
     expect([code({}, true, stored), code(undefined, false, stored), code({ _access: { level: 'public' } }, false, stored)]).toEqual(Array(3).fill([409, 'access_missing']))
     expect(code({ _access: { level: 'public' } }, true, stored)).toBeUndefined()
+  })
+
+  it('publish the comments of members without review by default', () => {
+    const approves = (_access: unknown) => autoApproves(JSON.stringify(body({ _access })))
+    expect([access('a.example'), { ...access(), autoApprove: true }].map(approves)).toEqual([true, true])
+    expect([{ ...access(), autoApprove: false }, { ...access(), autoApprove: 'yes' }, { level: 'public', autoApprove: true }, { level: 'secret' }, null].map(approves)).toEqual(Array(5).fill(false))
+    expect([autoApproves(undefined), autoApproves(JSON.stringify(body())), autoApproves('{"_access": oops')]).toEqual([false, false, false])
   })
 
   it('cover the feed file, its archives and comment feeds, in any case', () => {

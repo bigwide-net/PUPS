@@ -1,8 +1,9 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { identityLink, jwkSet, newSigningKey, signIdentityToken, type SigningKey } from 'pups-ui'
 import { signingKey } from '../src/oauth'
+import { store } from '../src/settings'
 import { storage, web } from './fakes'
-import { bearer, call, connect, env, form, mockClientFetch, ORIGIN, PASSWORD, put, registerClient, settle, setupOwner } from './helpers'
+import { bearer, call, connect, env, form, mockClientFetch, ORIGIN, PASSWORD, put, registerClient, settle, setupOwner, testEnv, useEnv } from './helpers'
 
 /** Restricted feeds (RFC-18): who reads the feed file, its archives and its comment feeds, and what host-meta.json says. */
 const app = registerClient('feed-app.example')
@@ -148,7 +149,8 @@ describe('restricted feeds', () => {
       return await (await call(res.headers.get('location')!, { headers: { accept: 'application/json' } })).json() as any
     }
     expect(await comment('carol.example.org')).toMatchObject({ status: 'failure', code: 'restricted' })
-    expect((await comment('alice.example.com')).status).toBe('pending')
+    // A member's comment needs no approval (RFC-18 `autoApprove`).
+    expect((await comment('alice.example.com')).status).toBe('success')
     // The owner's own comment is published at once.
     expect((await post({ id: 'mine', content_html: '<p>Thanks!</p>', _source: { accounts: { socialspec: '@tim.example.com' }, inReplyTo: `${FEED}#first` } })).status).toBe(201)
     await call('/pups/comments', { method: 'POST', body: new URLSearchParams({ source: `${FEED}#mine`, target: `${FEED}#first` }) })
@@ -156,7 +158,63 @@ describe('restricted feeds', () => {
     const comments = '/feed/family/comments/0.json'
     expect([(await get(comments)).status, (await get(comments, await as('carol.example.org'))).status]).toEqual([401, 403])
     const doc = await (await get(comments, await as('alice.example.com'))).json() as any
-    expect([doc.items.length, doc._access]).toEqual([1, { level: 'restricted' }])
+    expect([doc.items.length, doc._access]).toEqual([2, { level: 'restricted' }])
+  })
+
+  it('take encrypted comments, and say so, whatever an app writes (RFC-19)', async () => {
+    const doc = await feed()
+    expect(doc._submissions.encryption).toEqual(['A256GCM'])
+    const { encryption: _, ...submissions } = doc._submissions
+    expect((await putFeed({ ...doc, _submissions: { ...submissions, encryption: ['ROT13'] } })).status).toBe(200)
+    expect((await feed())._submissions.encryption).toEqual(['A256GCM'])
+
+    const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    const raw = crypto.getRandomValues(new Uint8Array(32)), iv = crypto.getRandomValues(new Uint8Array(12))
+    const prot = b64(new TextEncoder().encode(JSON.stringify({ alg: 'dir', enc: 'A256GCM', cty: 'application/feed+json' })))
+    const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(prot) },
+      await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']), new TextEncoder().encode(JSON.stringify({
+        version: 'https://jsonfeed.org/version/1.1', title: 'Mine', items: [
+          { id: 'c2', content_html: '<p>Our secret</p>', _source: { accounts: { socialspec: '@alice.example.com' }, inReplyTo: `${FEED}#first` } }],
+      }))))
+    const source = 'https://alice.example.com/enc/x.json'
+    web.set(source, { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ protected: prot, iv: b64(iv), ciphertext: b64(sealed.slice(0, -16)), tag: b64(sealed.slice(-16)) }) })
+    const send = async (key: string) => {
+      const res = await call('/pups/comments', { method: 'POST', body: new URLSearchParams({ source: `${source}#c2`, target: `${FEED}#first`, source_key: key }) })
+      expect(res.status, await res.clone().text()).toBe(201)
+      await settle()
+      return await (await call(res.headers.get('location')!)).json() as any
+    }
+    const log = vi.spyOn(console, 'log')
+    expect((await send(b64(raw))).status).toBe('success')
+    expect(await send(b64(iv).padEnd(43, 'A'))).toMatchObject({ status: 'failure', code: 'decryption-failed' })
+    expect(JSON.stringify(log.mock.calls)).toContain('comment.member')
+    expect(JSON.stringify(log.mock.calls)).not.toContain(b64(raw))
+    log.mockRestore()
+    const comments = await (await get('/feed/family/comments/0.json', token)).json() as any
+    expect(comments.items.map((i: any) => i.content_html)).toContain('<p>Our secret</p>')
+    expect(JSON.stringify(comments)).not.toContain(source)
+  })
+
+  it('from before the update say once that comments may be encrypted', async () => {
+    const read = async (p: string) => JSON.parse(new TextDecoder().decode(storage.get(p.slice(1))!.bytes))
+    const names = ['/feed/family.json', '/feed/old1.json', '/feed/old2.json', '/feed/old3.json']
+    for (const p of names.slice(1))
+      expect((await putFeed({ ...feedBody(), _submissions: { url: COMMENTS, republish: 'full', policies: { comments: {} } } }, p)).status).toBe(201)
+    await settle()
+    for (const p of names) {
+      const { _submissions: { encryption: _, ...submissions }, ...doc } = await read(p)
+      await env.files!.put(p.slice(1), new TextEncoder().encode(JSON.stringify({ ...doc, _submissions: submissions })))
+    }
+    await store(env).setSetting('encryption', undefined)
+    useEnv(testEnv())
+    // As many requests as it takes.
+    for (let i = 0; i < 5; i++) {
+      await call('/personal-storage.json')
+      await settle()
+    }
+    expect(await Promise.all(names.map(async p => (await read(p))._submissions.encryption))).toEqual(Array(4).fill(['A256GCM']))
+    useEnv(undefined)
+    for (const p of names.slice(1)) await call(`/files${p}`, { method: 'DELETE', headers: bearer(token) })
   })
 
   it('take their archives and comment feeds along when deleted', async () => {

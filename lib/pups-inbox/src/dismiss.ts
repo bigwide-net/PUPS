@@ -56,7 +56,7 @@ export async function approveItem(r: Receiver, id: string, via: string): Promise
 }
 
 /**
- * Removes a comment that auto-moderation published, and the replies to it, from the comment feeds, removes it from the
+ * Removes a comment that was published without review, and the replies to it, from the comment feeds, removes it from the
  * inbox, and tells its author on the status page (RFC-4 `moderation-rejected`). Returns whether the comment was still
  * published. Throws ReceiverError 404 if the item isn't in the inbox, 409 if it can't be rejected.
  */

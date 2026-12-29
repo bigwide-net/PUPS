@@ -319,14 +319,17 @@ function moderationSection(Ctx $ctx, ?array $form = null): string
     $v = fn(string $name, string|int $stored) => h($form === null ? (string) $stored : (field($form, $name, MODERATION_CRITERIA_CHARS * 4) ?? ''));
     $enabled = $form === null ? $s['enabled'] : isset($form['moderation_enabled']);
     $notify = $form === null ? $s['notify'] : isset($form['moderation_notify']);
+    $encrypted = $form === null ? $s['encrypted'] : isset($form['moderation_encrypted']);
     $key = $s['apiKey'] === null ? 'e.g. sk-or-v1-…' : 'Stored, ending in …' . substr($s['apiKey'], -4) . '. Leave empty to keep it.';
     return '<section aria-labelledby="moderation-heading">
 <h2 id="moderation-heading">Auto-moderation</h2>
 <p>Comments wait in your inbox until you publish them. With auto-moderation, a language model rates each comment first, and publishes those that are likely acceptable at once.
 You find all others in your inbox as before, with the rating, and, unless you turn it off, the published ones too, where you can reject them. The model checks for spam, scams, illegal and adult content, abuse and personal data, and for your own criteria.
 The comments are sent to the API below, which usually charges for it. If it can\'t be reached, the comments go into your inbox.</p>
+<p>Comments by the members of a feed that only some can read are published at once, without a rating, unless the feed asks for your approval.</p>
 <label><input type="checkbox" name="moderation_enabled" value="1"' . ($enabled ? ' checked' : '') . '> Moderate comments automatically</label>
-<label><input type="checkbox" name="moderation_notify" value="1"' . ($notify ? ' checked' : '') . '> Show the comments it publishes in my inbox, so that I can reject them</label>
+<label><input type="checkbox" name="moderation_notify" value="1"' . ($notify ? ' checked' : '') . '> Show comments published without my approval in my inbox, so that I can reject them</label>
+<label><input type="checkbox" name="moderation_encrypted" value="1"' . ($encrypted ? ' checked' : '') . '> Send comments that arrived encrypted to the API too. Without this, they wait in your inbox</label>
 <label>API key
 <input type="password" name="moderation_key" autocomplete="off" spellcheck="false" placeholder="' . h($key) . '">
 <small>Create a new key for this domain only, with a low spending limit (on OpenRouter: a credit limit for the key). It is stored on this server; should it ever leak, it can\'t cost you much, and you can revoke it without affecting anything else.</small></label>

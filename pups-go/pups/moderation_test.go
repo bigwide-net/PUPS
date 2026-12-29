@@ -193,7 +193,7 @@ func TestModerationPublishedInInbox(t *testing.T) {
 	s3 := moderationStatus(t, a, "c-19", "<p>Nice one.</p>")
 	pg := a.Get(cfFallbackLink(t, str(cfAt(cfInboxItems(a), 0, "content_html")), "Reject Comment"))
 	includes(t, pg.Text, "Reject this comment?")
-	includes(t, pg.Text, "Auto-moderation published it.")
+	includes(t, pg.Text, "It was published without your review.")
 	eq(t, comments(), []any{s3["guid"], guid}, "the link alone rejects nothing")
 	includes(t, a.Post("/pups/inbox/reject", F{"id", hidden(t, pg.Text, "id"), "key", hidden(t, pg.Text, "key")}).Text, "The comment was removed from your site.")
 	eq(t, comments(), []any{guid})

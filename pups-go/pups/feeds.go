@@ -77,15 +77,18 @@ type FeedItem struct {
 	NotifyReplies bool
 	Links         []string
 	FeedLinks     []ShareLink
+	// Encrypted: the item came encrypted (RFC-19); only processComment() sets it.
+	Encrypted bool
 }
 
 // FetchError is a document that can't be read (a panic). Status is the HTTP status it answered, 404 for a missing
 // file of the owner, 0 for none. Gone: it answered 404 or 410, enough to withdraw a mention (RFC-11); only 410 deletes
-// a comment (RFC-4).
+// a comment (RFC-4). Failure is the failure code of a submission, if it isn't `fetch-failed` (RFC-19).
 type FetchError struct {
 	Message string
 	Status  int
 	Gone    bool
+	Failure string
 }
 
 func (e *FetchError) Error() string { return e.Message }
@@ -371,9 +374,10 @@ func fetchDoc(ctx *Ctx, url string) FetchDocResult {
 
 var htmlStartRe = regexp.MustCompile(`(?i)^\s*<(!doctype html|html)`)
 
-// loadFeed is a feed or HTML page by URL: read from storage if this server serves it, else fetched. Panics with a
-// *FetchError.
-func loadFeed(ctx *Ctx, url string) *Feed {
+// loadFeed is a feed or HTML page by URL: read from storage if this server serves it, else fetched. With key, it
+// must be an encrypted feed (RFC-19), which has at most one item and no further pages. Panics with a *FetchError.
+func loadFeed(ctx *Ctx, url string, key ...string) *Feed {
+	secret := strings.Join(key, "")
 	var doc FetchDocResult
 	if path := ownerStoragePath(url, ctx.Config); path != nil {
 		body := ctx.Files.Read(*path)
@@ -384,6 +388,7 @@ func loadFeed(ctx *Ctx, url string) *Feed {
 	} else {
 		doc = fetchDoc(ctx, url)
 	}
+	doc.Body = decryptedBody(doc.URL, doc.Body, secret)
 	feed := parseFeed(doc.Body)
 	if feed == nil && (strings.Contains(doc.ContentType, "html") || htmlStartRe.MatchString(doc.Body)) {
 		feed = parseHtmlPage(doc.Body)
@@ -410,6 +415,12 @@ func loadFeed(ctx *Ctx, url string) *Feed {
 			}
 		}
 	}
+	if secret != "" {
+		if len(feed.Items) > 1 {
+			panic(&FetchError{Message: "An encrypted feed must have only one item", Failure: "ambiguous-source"})
+		}
+		feed.Next = ""
+	}
 	feed.URL = doc.URL
 	return feed
 }
@@ -425,10 +436,10 @@ type FindItemResult struct {
 // findItem finds the item that a reference (`feed URL#id`) names. Without a fragment, it is the only item of the
 // feed, or the post of an HTML page. Complete is false if the search gave up early (a page limit, an error, another
 // host, no fragment in a feed with several items), so that a missing item isn't taken as deleted. Panics with a
-// *FetchError if the feed itself can't be read.
-func findItem(ctx *Ctx, ref string) FindItemResult {
+// *FetchError if the feed itself can't be read. With key, the feed must be encrypted, see loadFeed().
+func findItem(ctx *Ctx, ref string, key ...string) FindItemResult {
 	url, id := splitRef(ref)
-	first := loadFeed(ctx, url)
+	first := loadFeed(ctx, url, key...)
 	feed := first
 	if feed.Page || id == nil {
 		var item *FeedItem

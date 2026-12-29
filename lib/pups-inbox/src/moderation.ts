@@ -55,6 +55,8 @@ export interface ModerationSettings {
   dailyTokens: number
   /** Whether comments published by auto-moderation go into the inbox, so that the owner can reject them. */
   notify: boolean
+  /** Whether the model may rate comments that were sent encrypted (RFC-19). */
+  encrypted: boolean
 }
 
 /** Where the server keeps the settings and counts the tokens; `fetch` calls the model (tests replace it). */
@@ -114,6 +116,7 @@ export function moderationSettings(json: string | undefined): ModerationSettings
     criteria: typeof s.criteria == 'string' ? s.criteria : '',
     dailyTokens: isInt(s.dailyTokens) ? clamp(s.dailyTokens, 1, MODERATION_MAX_DAILY_TOKENS) : MODERATION_DAILY_TOKENS,
     notify: s.notify !== false,
+    encrypted: s.encrypted === true,
   }
 }
 
@@ -143,6 +146,7 @@ export function moderationFromForm(form: FormLike, old: ModerationSettings, allo
   const s: ModerationSettings = {
     enabled: form.has('moderation_enabled'), ...apiKey && { apiKey }, endpoint, model: get('moderation_model') || MODERATION_MODEL,
     threshold: Number(threshold), criteria, dailyTokens: Number(daily), notify: form.has('moderation_notify'),
+    encrypted: form.has('moderation_encrypted'),
   }
   if (!isCleanUrlString(endpoint) || !/^https:\/\/[^\s/?#]+(\/[^\s?#]*)?$/.test(endpoint) && !(allowHttp && endpoint.startsWith('http://')))
     return { error: `The API endpoint must be an https URL, such as ${MODERATION_ENDPOINT}.` }
@@ -186,7 +190,7 @@ export async function moderationView(store: ModerationStore, now: number, form?:
     threshold: v('moderation_threshold', s.threshold), minThreshold: MODERATION_MIN_THRESHOLD,
     criteria: v('moderation_criteria', s.criteria), criteriaChars: MODERATION_CRITERIA_CHARS,
     dailyTokens: v('moderation_daily_tokens', s.dailyTokens), maxDailyTokens: MODERATION_MAX_DAILY_TOKENS,
-    notify: form ? form.has('moderation_notify') : s.notify,
+    notify: form ? form.has('moderation_notify') : s.notify, encrypted: form ? form.has('moderation_encrypted') : s.encrypted,
     usedToday: await store.tokens(utcDay(now)),
   }
 }

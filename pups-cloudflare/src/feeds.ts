@@ -2,7 +2,7 @@ import {
   type AccessSync, archiveOwner, type CommentFeedOptions, type Committed, FeedError, feedFiles, type FeedHost, isFeedPath, isKeptText, keptFileOwner, postItem, putKeptFeed,
   readItem, syncAccess,
 } from 'pups-feeds'
-import { commentUrl, mentionUrl } from 'pups-inbox'
+import { commentUrl, feedEncryption, mentionUrl } from 'pups-inbox'
 import { POST_URL_TEMPLATE_PROP } from 'pups-ui'
 import { announceAccess, restrictedFeed } from './access'
 import { authenticate, listFiles, requirePath, requireScope } from './files'
@@ -35,7 +35,7 @@ export const feedHost = (s: Settings, env: Env): FeedHost => ({
     return hm.stored ? hm.doc.properties?.[POST_URL_TEMPLATE_PROP] : undefined
   },
   now: () => Date.now(),
-  ...s.comments && { commentEndpoint: commentUrl({ base: s.ownerOrigin }) },
+  ...s.comments && { commentEndpoint: commentUrl({ base: s.ownerOrigin }), encryption: feedEncryption(s.ownerOrigin) },
   ...s.mentions && { mentionEndpoint: mentionUrl({ base: s.ownerOrigin }) },
 })
 

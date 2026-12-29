@@ -83,7 +83,7 @@ function isRefId(mixed $id): bool
     return is_string($id) && preg_match('/^[a-z]-[A-Za-z0-9_-]{16}$/D', $id) === 1;
 }
 
-/** The `source` and `target` of a webmention, form-encoded or JSON. Throws 400. */
+/** The `source` and `target` of a webmention, form-encoded or JSON, and its `source_key` (RFC-19) as it was sent, or null. Throws 400. */
 function webmentionParams(Request $req): array
 {
     if ($req->method !== 'POST')
@@ -91,17 +91,17 @@ function webmentionParams(Request $req): array
     if (str_starts_with(strtolower($req->header('content-type') ?? ''), 'application/json')) {
         $body = $req->body(Limits::JSON_BYTES) ?? throw new HttpError(413, 'too_large', 'The request body is too large');
         $j = json_decode($body, true);
-        [$source, $target] = [is_array($j) ? ($j['source'] ?? null) : null, is_array($j) ? ($j['target'] ?? null) : null];
+        [$source, $target, $key] = array_map(fn($k) => is_array($j) ? $j[$k] ?? null : null, ['source', 'target', 'source_key']);
     } else {
         $form = $req->form();
-        [$source, $target] = [field($form, 'source', Limits::URL), field($form, 'target', Limits::URL)];
+        [$source, $target, $key] = [field($form, 'source', Limits::URL), field($form, 'target', Limits::URL), isset($form['source_key']) ? (count($form['source_key']) === 1 ? $form['source_key'][0] : false) : null];
     }
     foreach (['source' => $source, 'target' => $target] as $name => $v)
         if (!isCleanUrlString($v, Limits::URL) || !preg_match('#^https?://[^/?\#]+#i', $v))
             throw new HttpError(400, 'invalid_request', "$name must be an absolute http(s) URL of at most " . Limits::URL . ' characters');
     if ($source === $target)
         throw new HttpError(400, 'invalid_request', 'source and target must differ');
-    return [$source, $target];
+    return [$source, $target, $key];
 }
 
 // --- Endpoints -----------------------------------------------------------------------------
@@ -129,7 +129,11 @@ function commentEndpoint(Request $req, Ctx $ctx): ?Response
     $c = $ctx->config;
     if (!$c->comments)
         return null;
-    [$source, $target] = webmentionParams($req);
+    [$source, $target, $key] = webmentionParams($req);
+    if ($key !== null && !isSourceKey($key))
+        throw new HttpError(400, 'invalid_request', 'source_key must be 32 bytes in base64url without padding, 43 characters (RFC-19)');
+    if ($key !== null && !decryptsFeeds($c))
+        throw new HttpError(400, 'encryption-unsupported', 'This server can\'t decrypt comments');
     $post = commentTarget($ctx, $target);
     $id = 's-' . refId($source);
     try {
@@ -154,7 +158,7 @@ function commentEndpoint(Request $req, Ctx $ctx): ?Response
         throw new HttpError(400, 'moderation-unavailable', $e->getMessage() . ' Try again later.');
     }
     writeStatus($ctx, $id, ['status' => 'waiting']);
-    enqueue($ctx, ['kind' => 'comment', 'source' => $source, 'target' => $target, 'id' => $id]);
+    enqueue($ctx, ['kind' => 'comment', 'source' => $source, 'target' => $target, 'id' => $id] + ($key === null ? [] : ['key' => $key]));
     $statusUrl = commentUrl($c) . "/status/$id";
     return json(['status' => 'waiting', 'guid' => $id, 'statusUrl' => $statusUrl], 201, ['Location' => $statusUrl]);
 }
@@ -282,7 +286,8 @@ function readStatus(Ctx $ctx, string $id): ?array
 
 /**
  * Queues a job. The file name starts with a hash of the source host, so that the limit per
- * host is a glob; the same source and target replace a waiting job instead of adding one.
+ * host is a glob; the same source and target replace a waiting job instead of adding one, unless
+ * their key differs: anybody can send a webmention with a wrong one (RFC-19).
  */
 function enqueue(Ctx $ctx, array $job): void
 {
@@ -290,7 +295,7 @@ function enqueue(Ctx $ctx, array $job): void
     if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir))
         throw new \RuntimeException("Cannot create $dir");
     $hostKey = refId(urlHost($job['source']) ?? '');
-    $file = "$dir/$hostKey-" . refId($job['kind'], $job['source'], $job['target']) . '.json';
+    $file = "$dir/$hostKey-" . refId($job['kind'], $job['source'], $job['target'], ...(isset($job['key']) ? [$job['key']] : [])) . '.json';
     if (!is_file($file)) {
         $retry = ['Retry-After' => '60'];
         if (count(glob("$dir/*.json") ?: []) - count(glob("$dir/" . SEND_PREFIX . '*.json') ?: []) >= MAX_QUEUE)
@@ -298,7 +303,7 @@ function enqueue(Ctx $ctx, array $job): void
         if (count(glob("$dir/$hostKey-*.json") ?: []) >= MAX_QUEUE_PER_HOST)
             throw new HttpError(429, 'too_many_requests', 'Too many webmentions from this host are waiting. Try again later.', $retry);
     }
-    writeAtomic($file, json_encode($job + ['receivedAt' => $ctx->now(), 'attempts' => 0], JSON_FLAGS), 0644);
+    writeAtomic($file, json_encode($job + ['receivedAt' => $ctx->now(), 'attempts' => 0], JSON_FLAGS), isset($job['key']) ? 0600 : 0644);
     Log::event('mention.queued', ['kind' => $job['kind'], 'source' => $job['source'], 'target' => $job['target']]);
     $ctx->workPending = true;
 }
@@ -341,14 +346,14 @@ function processQueue(Ctx $ctx, float $budget = 20.0, int $maxJobs = 20): int
             if ($file === null)
                 break;
             if (!is_array($job) || ++$job['attempts'] > MAX_ATTEMPTS) {
-                Log::event(($job['kind'] ?? null) === 'send' ? 'send.dropped' : 'mention.dropped', ['job' => is_array($job) ? $job : null]);
+                Log::event(($job['kind'] ?? null) === 'send' ? 'send.dropped' : 'mention.dropped', ['job' => is_array($job) ? array_diff_key($job, ['key' => 0]) : null]);
                 if (is_array($job) && $job['kind'] === 'comment')
                     writeStatus($ctx, $job['id'], ['status' => 'failure', 'code' => 'moderation-unavailable', 'text' => 'The comment could not be processed.']);
                 @unlink($file);
                 continue;
             }
             // Counted before the work, so that a job that crashes the worker is dropped eventually.
-            writeAtomic($file, json_encode($job, JSON_FLAGS), 0644);
+            writeAtomic($file, json_encode($job, JSON_FLAGS), isset($job['key']) ? 0600 : 0644);
             if ($job['kind'] === 'send') {
                 $tries = ($job['tries'] ?? 0) + 1;
                 if (processSend($ctx, $job) && $tries <= count(RETRY_MS))
@@ -582,7 +587,7 @@ function withdrawComment(Ctx $ctx, string $target, string $id): array
     return $removed;
 }
 
-/** Puts a comment that auto-moderation published into the inbox. It is published already, so a full inbox only skips it. */
+/** Puts a comment that was published without review into the inbox. It is published already, so a full inbox only skips it. */
 function notifyPublished(Ctx $ctx, array $item): void
 {
     try {
@@ -595,6 +600,7 @@ function notifyPublished(Ctx $ctx, array $item): void
 function processComment(Ctx $ctx, array $job)
 {
     ['source' => $source, 'target' => $target, 'id' => $id] = $job;
+    $key = $job['key'] ?? null;
     $fail = function (string $code, string $text) use ($ctx, $id, $source) {
         writeStatus($ctx, $id, ['status' => 'failure', 'code' => $code, 'text' => $text]);
         Log::event('comment.rejected', ['source' => $source, 'code' => $code, 'text' => $text]);
@@ -614,12 +620,12 @@ function processComment(Ctx $ctx, array $job)
     }
     $published = publishedComment($ctx, $target['ref'], $id);
     try {
-        $found = findItem($ctx, $source);
+        $found = findItem($ctx, $source, $key);
         $gone = !$found['item'] && $found['complete'];
     } catch (FetchError $e) {
         // Only a 410 deletes; a 404 or any other error changes nothing (RFC-4 "Edits and deletes").
         if ($e->status !== 410)
-            return $fail('fetch-failed', $e->getMessage());
+            return $fail($e->failure ?? 'fetch-failed', $e->getMessage());
         $gone = true;
     }
     if ($gone) {
@@ -687,13 +693,15 @@ function processComment(Ctx $ctx, array $job)
     // The content as RFC-5 allows it with the policy's features, normalized; it is what the inbox shows and what is published.
     $content = commentContent($post, $policy);
     if (isset($content['code']))
-        return $fail($content['code'], $content['text']);
+        // The status page is public: it says nothing about what is in an encrypted comment (RFC-19).
+        return $fail($content['code'], $key === null || in_array($content['code'], ['empty-content', 'too-short', 'too-long'], true) ? $content['text']
+            : 'The formatting of the comment isn\'t allowed here.');
 
     $now = $ctx->now();
     $date = $post['date'] !== null && abs(strtotime($post['date']) * 1000 - $now) <= DATE_SLACK_MS ? $post['date'] : gmdate('Y-m-d\TH:i:s\Z', intdiv($now, 1000));
     // Published after the owner approves it, in full or as an abstract, and only in a kept feed, which has comment feeds.
     $approve = in_array($target['republish'], PUBLISHING, true) && commentThread($ctx, $target['ref']) !== null;
-    $item = inboxItem($ctx, $id, 'submission', $source, $target['ref'], ['date' => $date] + $post, $content['html'],
+    $item = inboxItem($ctx, $id, 'submission', $source, $target['ref'], ['date' => $date, 'encrypted' => $key !== null] + $post, $content['html'],
         $post['author'] ?? $sourceHost, $account === null ? null : '@' . accountHost($account), $approve ? $target['republish'] : null, (bool) $published);
     if ($content['markdown'] !== null)
         $item['_source'] = ['about' => SOURCE_ABOUT] + ($item['_source'] ?? []) + ['markdown' => $content['markdown']];
@@ -706,7 +714,7 @@ function processComment(Ctx $ctx, array $job)
         Log::event('comment.unchanged', ['source' => $source, 'target' => $target['ref']]);
         return;
     }
-    // Published without review: the owner's own comment, one that auto-moderation finds acceptable, or a change of notifyReplies.
+    // Published without review: the owner's own comment, that of a member of a restricted feed, one that auto-moderation finds acceptable, or a change of notifyReplies.
     // Returns the comment's address once it is published.
     $publishNow = function (string $why, array $extra = []) use ($ctx, $id, $item, $published, $date, $approve, $source, $target, $fail) {
         removeInboxItem($ctx, $id);
@@ -740,7 +748,15 @@ function processComment(Ctx $ctx, array $job)
         $publishNow('own');
         return;
     }
-    if ($approve && moderationActive($settings = moderationSettings($ctx))) {
+    $settings = moderationSettings($ctx);
+    // The members of a restricted feed know each other: no approval, and no rating.
+    if ($approve && autoApproves($ctx, $target['ref'])) {
+        $url = $publishNow('member');
+        if ($url !== null && $settings['notify'])
+            notifyPublished($ctx, publishedItem($ctx, $item, $url, null));
+        return;
+    }
+    if ($approve && moderationActive($settings) && ($key === null || $settings['encrypted'])) {
         preg_match_all('/(?:href|src)="([^"]+)"/', $content['html'], $links);
         $parent = commentThread($ctx, $target['ref'])['post'] ?? null;
         $rating = moderateComment($ctx, $settings, [
@@ -792,7 +808,7 @@ function processReaction(Ctx $ctx, array $job, array $order, array $post, array 
     if ($waiting)
         removeInboxItem($ctx, $job['id']);
     writeStatus($ctx, $job['id'], $reaction === null ? ['status' => 'deleted'] : ['status' => 'success', 'reaction' => $reaction]);
-    Log::event($reaction === null ? 'reaction.removed' : 'reaction.counted', ['source' => $job['source'], 'target' => $job['target'], 'account' => "@$host", 'reaction' => $reaction]);
+    Log::event($reaction === null ? 'reaction.removed' : 'reaction.counted', ['source' => $job['source'], 'target' => $job['target'], 'account' => "@$host", 'reaction' => isset($job['key']) ? null : $reaction]);
 }
 
 // --- Discovery -----------------------------------------------------------------------------

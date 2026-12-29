@@ -53,6 +53,7 @@ export function checkAccess(body: unknown, kept: boolean, storedText: string | u
   if (!isObject(a)) throw bad('must be an object')
   if (a.level !== 'restricted' && a.level !== 'public') throw bad('level must be restricted or public')
   if (a.level == 'restricted' && !kept) throw bad('this server restricts only the feeds it keeps, with "_pups": { "pupsControlled": true }')
+  if (a.autoApprove !== undefined && typeof a.autoApprove != 'boolean') throw bad('autoApprove must be true or false')
   if (a.domains === undefined && a.level == 'public') return
   if (!Array.isArray(a.domains) || a.domains.length > MAX_DOMAINS) throw bad(`domains must be an array of at most ${MAX_DOMAINS} domains`)
   const wrong = a.domains.find(d => !isDomain(d))
@@ -90,6 +91,15 @@ export async function restriction(path: string, wellKnown: FeedPathEntry[], read
   const text = await read(feedPath)
   const domains = readersOfText(text) ?? (path != feedPath && !decides(text) && readersOfText(await read(path)) ? [] : undefined)
   return domains && { feedPath, domains }
+}
+
+/**
+ * Whether the members' comments in the feed file `text` are published without review: in a restricted feed, unless its
+ * `_access` says `"autoApprove": false` (RFC-18).
+ */
+export function autoApproves(text: string | undefined): boolean {
+  const a = parseJsonFeed(text)?._access
+  return isObject(a) && a.level == 'restricted' && (a.autoApprove ?? true) === true
 }
 
 /** Marks an archive or a comment feed as restricted, or removes the mark. Returns whether it changed. */

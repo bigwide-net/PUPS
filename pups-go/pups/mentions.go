@@ -106,12 +106,14 @@ func (p Policy) feature(name string) bool {
 }
 
 // QueueEntry is a job of the queue, stored in data/mentions/queue/: a mention or comment to check, or (kind `send`,
-// sender.go) a mention to send to Host.
+// sender.go) a mention to send to Host. Key is the `source_key` of an encrypted comment (RFC-19), which is never
+// logged.
 type QueueEntry struct {
 	Kind       string `json:"kind"`
 	Source     string `json:"source"`
 	Target     string `json:"target"`
 	ID         string `json:"id,omitempty"`
+	Key        string `json:"key,omitempty"`
 	Host       string `json:"host,omitempty"`
 	ReceivedAt int64  `json:"receivedAt"`
 	Attempts   int    `json:"attempts"`
@@ -167,8 +169,9 @@ func isRefId(id any) bool {
 var httpUrlStartRe = regexp.MustCompile(`(?i)^https?://[^/?#]+`)
 var httpSchemeRe = regexp.MustCompile(`(?i)^https?://`)
 
-// webmentionParams are the `source` and `target` of a webmention, form-encoded or JSON. Panics 400.
-func webmentionParams(req *Request) (source, target string) {
+// webmentionParams are the `source` and `target` of a webmention, form-encoded or JSON, and its `source_key` (RFC-19) as
+// it was sent, unchecked, or nil. Panics 400.
+func webmentionParams(req *Request) (source, target string, key any) {
 	if req.Method != "POST" {
 		panic(methodNotAllowed("POST, OPTIONS"))
 	}
@@ -179,7 +182,7 @@ func webmentionParams(req *Request) (source, target string) {
 			fail(413, "too_large", "The request body is too large")
 		}
 		j, _ := jsonDecode(body)
-		s, t = asObj(j)["source"], asObj(j)["target"]
+		s, t, key = asObj(j)["source"], asObj(j)["target"], asObj(j)["source_key"]
 	} else {
 		form := req.Form()
 		if v := field(form, "source", LimitURL); v != nil {
@@ -187,6 +190,12 @@ func webmentionParams(req *Request) (source, target string) {
 		}
 		if v := field(form, "target", LimitURL); v != nil {
 			t = *v
+		}
+		// Sent twice, it is invalid.
+		if v := form["source_key"]; len(v) == 1 {
+			key = v[0]
+		} else if len(v) > 1 {
+			key = v
 		}
 	}
 	for _, p := range []struct {
@@ -200,7 +209,7 @@ func webmentionParams(req *Request) (source, target string) {
 	if s == t {
 		fail(400, "invalid_request", "source and target must differ")
 	}
-	return s.(string), t.(string)
+	return s.(string), t.(string), key
 }
 
 // --- Endpoints -----------------------------------------------------------------------------
@@ -212,7 +221,7 @@ func mentionEndpoint(req *Request, ctx *Ctx) *Response {
 	if !c.Mentions {
 		return nil
 	}
-	source, target := webmentionParams(req)
+	source, target, _ := webmentionParams(req)
 	if !strings.Contains(target, "#") && target != "https://"+ownerHost(c)+"/" && target != c.Me {
 		fail(400, "invalid_request", "target must be https://"+ownerHost(c)+"/ or a feed item (feed URL + #id)")
 	}
@@ -228,7 +237,13 @@ func commentEndpoint(req *Request, ctx *Ctx) *Response {
 	if !c.Comments {
 		return nil
 	}
-	source, target := webmentionParams(req)
+	source, target, key := webmentionParams(req)
+	if key != nil && !isSourceKey(key) {
+		fail(400, "invalid_request", "source_key must be 32 bytes in base64url without padding, 43 characters (RFC-19)")
+	}
+	if key != nil && !decryptsFeeds(c) {
+		fail(400, "encryption-unsupported", "This server can't decrypt comments")
+	}
 	post := commentTarget(ctx, target)
 	id := "s-" + refId(source)
 	var existing obj
@@ -257,7 +272,7 @@ func commentEndpoint(req *Request, ctx *Ctx) *Response {
 		fail(400, "moderation-unavailable", e.Error()+" Try again later.")
 	}
 	writeStatus(ctx, id, obj{"status": "waiting"})
-	enqueue(ctx, QueueEntry{Kind: "comment", Source: source, Target: target, ID: id})
+	enqueue(ctx, QueueEntry{Kind: "comment", Source: source, Target: target, ID: id, Key: str(key)})
 	statusUrl := commentUrl(c) + "/status/" + id
 	return jsonResponse(obj{"status": "waiting", "guid": id, "statusUrl": statusUrl}, 201, H{"Location": statusUrl})
 }
@@ -472,14 +487,19 @@ func countGlob(pattern string) int {
 }
 
 // enqueue queues a job. The file name starts with a hash of the source host, so that the limit per host is a glob;
-// the same source and target replace a waiting job instead of adding one. Panics 429 if the queue is full.
+// the same source and target replace a waiting job instead of adding one, unless their key differs: anybody can send a
+// webmention with a wrong one (RFC-19). Panics 429 if the queue is full.
 func enqueue(ctx *Ctx, job QueueEntry) {
 	dir := mentionsDir(ctx.Config) + "/queue"
 	if err := os.MkdirAll(dir, 0o755); err != nil && !isDir(dir) {
 		runtimeError("Cannot create %s", dir)
 	}
 	hostKey := refId(urlHost(job.Source))
-	file := dir + "/" + hostKey + "-" + refId(job.Kind, job.Source, job.Target) + ".json"
+	parts := []string{job.Kind, job.Source, job.Target}
+	if job.Key != "" {
+		parts = append(parts, job.Key)
+	}
+	file := dir + "/" + hostKey + "-" + refId(parts...) + ".json"
 	if !isFile(file) {
 		retry := H{"Retry-After": "60"}
 		if countGlob(dir+"/*.json")-countGlob(dir+"/"+SEND_PREFIX+"*.json") >= MAX_QUEUE {
@@ -490,9 +510,18 @@ func enqueue(ctx *Ctx, job QueueEntry) {
 		}
 	}
 	job.ReceivedAt, job.Attempts = ctx.Now(), 0
-	writeAtomic(file, jsonEncode(job), 0o644)
+	writeJob(file, job)
 	Log.Event("mention.queued", "kind", job.Kind, "source", job.Source, "target", job.Target)
 	ctx.WorkPending = true
+}
+
+// writeJob stores a job, readable only by the server if it holds a key.
+func writeJob(file string, job QueueEntry) {
+	mode := os.FileMode(0o644)
+	if job.Key != "" {
+		mode = 0o600
+	}
+	writeAtomic(file, jsonEncode(job), mode)
 }
 
 func queueLength(ctx *Ctx) int {
@@ -568,7 +597,9 @@ func processQueue(ctx *Ctx) int {
 			event := "mention.dropped"
 			var logged any
 			if job != nil {
-				logged = job
+				shown := *job
+				shown.Key = ""
+				logged = shown
 				if job.Kind == "send" {
 					event = "send.dropped"
 				}
@@ -581,13 +612,13 @@ func processQueue(ctx *Ctx) int {
 			continue
 		}
 		// Counted before the work, so that a job that crashes the worker is dropped eventually.
-		writeAtomic(file, jsonEncode(job), 0o644)
+		writeJob(file, *job)
 		if job.Kind == "send" {
 			tries := job.Tries + 1
 			if processSend(ctx, job) && tries <= len(RETRY_MS) {
 				again := *job
 				again.Attempts, again.Tries, again.Due = 0, tries, ctx.Now()+int64(RETRY_MS[tries-1])
-				writeAtomic(file, jsonEncode(again), 0o644)
+				writeJob(file, again)
 			} else if j := readJob(file); j != nil && j.ReceivedAt == job.ReceivedAt {
 				os.Remove(file)
 			}
@@ -868,7 +899,7 @@ func withdrawComment(ctx *Ctx, target, id string) []UnpublishCommentResult {
 	return removed
 }
 
-// notifyPublished puts a comment that auto-moderation published into the inbox. It is published already, so a full
+// notifyPublished puts a comment that was published without review into the inbox. It is published already, so a full
 // inbox only skips it.
 func notifyPublished(ctx *Ctx, item obj) {
 	reason := ""
@@ -920,12 +951,16 @@ func processComment(ctx *Ctx, job *QueueEntry) {
 	var found FindItemResult
 	gone := false
 	if e := try[*FetchError](func() {
-		found = findItem(ctx, source)
+		found = findItem(ctx, source, job.Key)
 		gone = found.Item == nil && found.Complete
 	}); e != nil {
 		// Only a 410 deletes; a 404 or any other error changes nothing (RFC-4 "Edits and deletes").
 		if e.Status != 410 {
-			fail("fetch-failed", e.Error())
+			code := e.Failure
+			if code == "" {
+				code = "fetch-failed"
+			}
+			fail(code, e.Error())
 			return
 		}
 		gone = true
@@ -1043,7 +1078,12 @@ func processComment(ctx *Ctx, job *QueueEntry) {
 	// published.
 	content := commentContent(post, *policy)
 	if content.Code != "" {
-		fail(content.Code, content.Text)
+		text := content.Text
+		// The status page is public: it says nothing about what is in an encrypted comment (RFC-19).
+		if job.Key != "" && !contains([]string{"empty-content", "too-short", "too-long"}, content.Code) {
+			text = "The formatting of the comment isn't allowed here."
+		}
+		fail(content.Code, text)
 		return
 	}
 
@@ -1068,7 +1108,7 @@ func processComment(ctx *Ctx, job *QueueEntry) {
 		author = sourceHost
 	}
 	dated := *post
-	dated.Date = date
+	dated.Date, dated.Encrypted = date, job.Key != ""
 	item := inboxItem(ctx, id, "submission", source, ref, &dated, content.HTML, author, acc, publish, published != nil)
 	if content.Markdown != "" {
 		src := obj{}
@@ -1097,8 +1137,8 @@ func processComment(ctx *Ctx, job *QueueEntry) {
 		Log.Event("comment.unchanged", "source", source, "target", ref)
 		return
 	}
-	// Published without review: the owner's own comment, one that auto-moderation finds acceptable, or a change of
-	// notifyReplies. Returns the comment's address once it is published, else "".
+	// Published without review: the owner's own comment, that of a member of a restricted feed, one that auto-moderation
+	// finds acceptable, or a change of notifyReplies. Returns the comment's address once it is published, else "".
 	publishNow := func(why string, extra ...any) string {
 		removeInboxItem(ctx, id)
 		if !approve {
@@ -1143,7 +1183,15 @@ func processComment(ctx *Ctx, job *QueueEntry) {
 		return
 	}
 	if approve {
-		if settings := moderationSettings(ctx); moderationActive(settings) {
+		settings := moderationSettings(ctx)
+		// The members of a restricted feed know each other: no approval, and no rating.
+		if autoApproves(ctx, ref) {
+			if url := publishNow("member"); url != "" && settings.Notify {
+				notifyPublished(ctx, publishedItem(ctx, item, url, nil))
+			}
+			return
+		}
+		if moderationActive(settings) && (job.Key == "" || settings.Encrypted) {
 			links := []string{}
 			for _, m := range moderationLinkRe.FindAllStringSubmatch(content.HTML, -1) {
 				if l := phpEntityDecode(m[1]); !contains(links, l) {
@@ -1235,7 +1283,11 @@ func processReaction(ctx *Ctx, job *QueueEntry, order []string, post *FeedItem, 
 		Log.Event("reaction.removed", "source", job.Source, "target", job.Target, "account", "@"+host)
 	} else {
 		writeStatus(ctx, job.ID, obj{"status": "success", "reaction": reaction})
-		Log.Event("reaction.counted", "source", job.Source, "target", job.Target, "account", "@"+host, "reaction", reaction)
+		var logged any = reaction
+		if job.Key != "" {
+			logged = nil
+		}
+		Log.Event("reaction.counted", "source", job.Source, "target", job.Target, "account", "@"+host, "reaction", logged)
 	}
 }
 
