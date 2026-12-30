@@ -17,4 +17,24 @@ Implementations of the **[Personal Upload Server](https://github.com/bigwide-net
 | [pups-core](lib/pups-core) | Code shared by the Cloudflare and Bunny servers (and Masthead): tokens and signing, passwords, passkey ceremonies with a pluggable challenge store, the file-type allowlist and the headers that keep uploads data, HTTP errors and size-limited bodies. |
 | [pups-feeds](lib/pups-feeds) | Kept feeds of the Cloudflare and Bunny servers (PUPS Feeds, JSON Feed Archives): items posted to a feed file, archives written by the server, feeds restricted to a list of domains (Restricted Feeds). |
 
+## Download
+
+The [latest release](https://github.com/bigwide-net/PUPS/releases/latest) has [pups-php.zip](https://github.com/bigwide-net/PUPS/releases/latest/download/pups-php.zip), and pups-go for Linux ([amd64](https://github.com/bigwide-net/PUPS/releases/latest/download/pups-go-linux-amd64.tar.gz), [arm64](https://github.com/bigwide-net/PUPS/releases/latest/download/pups-go-linux-arm64.tar.gz)) and macOS. pups-cloudflare and pups-bunny are deployed from a clone.
+
+## Releasing
+
+pups-php and pups-go are released together, with one version. Set `VERSION` in `pups-php/pups/lib/config.php` and `pups-go/pups/config.go`, commit and push, then push a tag:
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+The [release workflow](.github/workflows/release.yml) runs the tests of both, builds the files with `scripts/build-release.sh` and publishes them as a GitHub release. It uses the current `main` of [bigwide-net/lib](https://github.com/bigwide-net/lib), so push changes there first. The build stops if the webpup build in pups-php is out of date (`pups-php/scripts/sync-webpup.sh`).
+
+## Development
+
 The TypeScript servers depend on the libraries in `lib/` (pups-core, pups-ui, pups-inbox, pups-feeds) as local packages (`"pups-ui": "file:../lib/pups-ui"`), so run `npm install` in the server's folder after cloning the whole repository. Each folder has its own README with installation and development instructions.
+
+## License
+
+[MIT](LICENSE). The release files include third-party code, whose licenses are in their `THIRD-PARTY-LICENSES` (written by `scripts/third-party-licenses.mjs`).

@@ -1,0 +1,78 @@
+# Publishes a release when a version tag is pushed:
+#
+#   git tag v0.1.0 && git push origin v0.1.0
+#
+# The tag must match VERSION in pups-php/pups/lib/config.php and pups-go/pups/config.go. Started by hand (Actions →
+# Release → Run workflow), it only tests and builds; the files are then an artifact of the run.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-php:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: php tests/run.php
+        working-directory: pups-php
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      # webpup's build needs bigwide-net/lib next to this repository.
+      - uses: actions/checkout@v7
+        with:
+          path: PUPS
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: bigwide-net/lib
+          path: lib
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: PUPS/pups-go/go.mod
+          cache-dependency-path: PUPS/pups-go/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build
+        run: scripts/build-release.sh ${{ github.event_name == 'push' && '"$GITHUB_REF_NAME"' || '' }}
+        working-directory: PUPS
+      - name: Test pups-go
+        run: go vet ./... && go test ./...
+        working-directory: PUPS/pups-go
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: PUPS/dist/
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push'
+    needs: [test-php, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+      # Not a pre-release: the links to releases/latest/download/ skip those.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "PUPS ${GITHUB_REF_NAME#v}" --generate-notes
+          --notes "**Experimental:** expect backward-incompatible changes to the protocol, the configuration and the
+          stored data between versions. Back up your data before you update."

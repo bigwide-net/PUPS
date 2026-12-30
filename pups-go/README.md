@@ -6,7 +6,18 @@ A **[Personal Upload Server](https://github.com/bigwide-net/RFCs/blob/main/PUPS/
 
 It does everything pups-php does: discovery, OAuth 2.1 with PKCE and Client ID Metadata Documents, the upload API, `host-meta.json` editing, identity tokens, kept feeds with archives and a WebSub hub, feeds restricted to a list of domains ([Restricted Feeds](https://github.com/bigwide-net/RFCs/blob/main/Identity-and-Access/Restricted-Feeds.md)), whose members' comments are published at once unless the feed asks for approval, the built-in receiver of mentions and comments with your private inbox, encrypted comments ([Encrypted Submissions](https://github.com/bigwide-net/RFCs/blob/main/Interactions/Encrypted-Submissions.md)), and the owner pages, including the homepage ([webpup](../webpup)). See the [pups-php README](../pups-php/README.md) for how these work. This README covers only what differs.
 
-## Build
+## Download
+
+Download the program for your server: [Linux amd64](https://github.com/bigwide-net/PUPS/releases/latest/download/pups-go-linux-amd64.tar.gz) or [Linux arm64](https://github.com/bigwide-net/PUPS/releases/latest/download/pups-go-linux-arm64.tar.gz). `uname -m` on the server tells which: `x86_64` is `amd64`, `aarch64` is `arm64`. On the server:
+
+```sh
+curl -LO https://github.com/bigwide-net/PUPS/releases/latest/download/pups-go-linux-amd64.tar.gz
+tar -xzf pups-go-linux-amd64.tar.gz     # pups-go, config.example.json, this README and the licenses
+```
+
+The [release](https://github.com/bigwide-net/PUPS/releases/latest) also has a macOS build for local tests, and `SHA256SUMS`. To update, replace the program and restart it.
+
+## Build it yourself
 
 Build on your own computer and copy the binary to the server: it needs no other files at run time, and the server needs neither Go nor Node.js. You need Go 1.26 or later and Node.js, and two repositories side by side, because webpup's build uses the shared libraries in [bigwide-net/lib](https://github.com/bigwide-net/lib):
 
@@ -19,7 +30,7 @@ GOOS=linux GOARCH=amd64 go build -o pups-go ./cmd/pups-go     # arm64 for ARM se
 scp pups-go you@server:/opt/pups/
 ```
 
-`go generate` runs `scripts/sync-shared.sh`. It installs the npm packages of webpup and lib if they are missing, builds webpup, and copies the files that pups-go shares with the other implementations (pups-ui's `owner.css`, `owner.js`, `sun.svg` and `texts.json`, and the webpup build) into `pups/shared/`, which git ignores. The binary embeds them. `uname -m` on the server tells its architecture: `x86_64` is `amd64`, `aarch64` is `arm64`.
+`go generate` runs `scripts/sync-shared.sh`. It installs the npm packages of webpup and lib if they are missing, builds webpup, and copies the files that pups-go shares with the other implementations (pups-ui's `owner.css`, `owner.js`, `sun.svg` and `texts.json`, and the webpup build) into `pups/shared/`, which git ignores. The binary embeds them.
 
 ## Install
 

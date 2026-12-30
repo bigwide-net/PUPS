@@ -29,7 +29,7 @@ These steps work on any host with PHP and `.htaccess`, such as Namecheap, Hostin
    - Don't install PUPS on a domain that also runs other web applications, such as WordPress, a wiki or a forum. They share the origin of the owner pages, so a security hole in any of them puts your login at risk. With that login someone could sign in as you wherever you use your domain. Static files are fine.
 2. **Turn on HTTPS** for that domain. Most hosts issue a free certificate automatically, e.g. through *SSL/TLS Status*, *AutoSSL* or *Let's Encrypt*.
 3. **Choose PHP 8.1 or later** for it, e.g. in *Select PHP Version*, *MultiPHP Manager* or *PHP Configuration*.
-4. **Upload the contents of the folder `pups/`** into the domain's folder, with the hosting file manager or FTP. To get it, download this repository (on GitHub: *Code → Download ZIP*) and unpack it. `pups/` holds everything the server needs and nothing else: `.htaccess`, `index.php`, `controller.php`, `config.example.php` and the folders `assets/`, `handler/`, `lib/` and `webpup/`. Include `.htaccess`: some FTP clients hide files that start with a dot. From a clone, `scripts/make-zip.sh` packs these files into `pups-php.zip`; most hosting file managers can unpack a zip on the server.
+4. **Download [pups-php.zip](https://github.com/bigwide-net/PUPS/releases/latest/download/pups-php.zip)**, upload it into the domain's folder with the hosting file manager, and unpack it there. If your host can't unpack zips, unpack it on your computer and upload the contents, e.g. by FTP. The zip holds everything the server needs and nothing else: `.htaccess`, `index.php`, `controller.php`, `config.example.php`, the license files and the folders `assets/`, `handler/`, `lib/` and `webpup/`. Include `.htaccess`: some FTP clients hide files that start with a dot. In this repository, these files are the folder `pups/` (and the `LICENSE`), and `scripts/make-zip.sh` packs them into the zip.
 5. **Create `config.php`.** Copy `config.example.php` to `config.php` and set two values:
    - `origin`: your domain as `https://me.example.com`;
    - `setup_secret`: a long random value. Generate one with `openssl rand -base64 32` or a password manager.
@@ -46,7 +46,7 @@ Your owner pages start at `https://me.example.com/pups/`. While your domain has 
 
 **Optional:** move the data folder out of the web root. PUPS keeps everything in `data/` next to `index.php`, protected by `.htaccess`. If your host lets you create folders outside the web root (usually next to `public_html`), that is safer: set `'data_dir' => __DIR__ . '/../pups-data'` in `config.php`. PUPS creates the folder. The checks on the setup page tell you whether your host allows it, and give you the exact line.
 
-**Updating:** upload the contents of the new `pups/` folder over the old files. Your `config.php` and `data/` aren't part of the download, so they stay. So does an installed webpup, with its theme and settings: if the new PUPS comes with another version of it, the next request installs that one (PUPS notes the version it installed in `webpup-source.txt` in its data directory).
+**Updating:** unpack the new [pups-php.zip](https://github.com/bigwide-net/PUPS/releases/latest/download/pups-php.zip) over the old files. Your `config.php` and `data/` aren't part of the download, so they stay. So does an installed webpup, with its theme and settings: if the new PUPS comes with another version of it, the next request installs that one (PUPS notes the version it installed in `webpup-source.txt` in its data directory).
 
 ### When something doesn't work
 
@@ -62,7 +62,7 @@ Your owner pages start at `https://me.example.com/pups/`. While your domain has 
 
 ### Installing in a folder
 
-PUPS can live in a folder of an existing website, e.g. `https://example.com/pups/`. Upload the folder `pups/` itself into the website's document root, instead of its contents:
+PUPS can live in a folder of an existing website, e.g. `https://example.com/pups/`. Create the folder `pups/` in the website's document root and unpack `pups-php.zip` in it:
 
 - the endpoints are under `/pups/`;
 - `storage_base` is `https://example.com/pups/`, so an app's files are at `https://example.com/pups/appdata/<app>/…`;
