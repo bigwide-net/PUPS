@@ -14,7 +14,7 @@ import (
 )
 
 // OWNER_PAGES are paths (relative to the base) that are never CORS-enabled: the owner pages and their assets.
-var OWNER_PAGES = []string{"/pups/", "/pups/homepage", "/oauth/authorize", "/pups/apps", "/pups/comment-settings", "/pups/feed-settings", "/pups/sign-in", "/pups/server", "/pups/setup", "/pups/inbox/dismiss", "/pups/inbox/approve", "/pups/inbox/reject", "/pups/assets/sun.svg", "/pups/assets/owner.css", "/pups/assets/owner.js"}
+var OWNER_PAGES = []string{"/pups/", "/pups/homepage", "/oauth/authorize", "/pups/apps", "/pups/comment-settings", "/pups/feed-settings", "/pups/backup-settings", "/pups/sign-in", "/pups/server", "/pups/setup", "/pups/inbox/dismiss", "/pups/inbox/approve", "/pups/inbox/reject", "/pups/assets/sun.svg", "/pups/assets/owner.css", "/pups/assets/owner.js"}
 
 // handle handles one request. Never panics.
 func handle(req *Request, ctx *Ctx) (res *Response) {
@@ -142,6 +142,8 @@ func dispatch(req *Request, abs string, rel *string, ctx *Ctx) *Response {
 		return nil
 	case "/pups/feed-settings":
 		return feedsEndpoint(req, ctx)
+	case "/pups/backup-settings":
+		return backupEndpoint(req, ctx)
 	case HUB_PATH:
 		return hubEndpoint(req, ctx)
 	case "/pups/sign-in":

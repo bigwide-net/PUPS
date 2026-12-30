@@ -116,6 +116,9 @@ a[href$="/pups/comment-settings"] {
 a[href$="/pups/mention-settings"] {
   --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M16 8v6c0 5 6 2 6-2a10 10 0 1 0-5 8.66 '/></svg>");
 }
+a[href$="/pups/backup-settings"] {
+  --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M12 2 4 5v6c0 5 3.5 9 8 11 4.5-2 8-6 8-11V5zM8.5 12l2.5 2.5 4.5-5 '/></svg>");
+}
 nav a[href$="/password"], nav a[href$="/sign-in"], dialog h2, main:has(button[name=show]:not([data-view])) h1 {
   --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 14v3 '/></svg>");
 }

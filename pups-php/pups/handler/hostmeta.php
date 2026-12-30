@@ -19,10 +19,11 @@ const MAX_HOST_META_BYTES = 1024 * 1024;
 
 /**
  * Rels nobody may register through PUPS: discovery and identity relations. The link with IDENTITY_KEYS_REL names the
- * keys that sign the owner's identity tokens: an app that could add one could sign in as the owner anywhere.
+ * keys that sign the owner's identity tokens: an app that could add one could sign in as the owner anywhere. The links
+ * for moving to another domain could lead the owner's followers away (Site Profiles).
  */
 const RESERVED_RELS = [
-    PUPS_REL, IDENTITY_KEYS_REL, 'http://webfinger.net/rel/profile-page', 'http://webfinger.net/rel/avatar', 'me', 'self', 'lrdd',
+    PUPS_REL, IDENTITY_KEYS_REL, BACKUP_REL, FORMER_PROFILE_REL, 'http://webfinger.net/rel/profile-page', 'http://webfinger.net/rel/avatar', 'me', 'self', 'lrdd',
     'authorization_endpoint', 'token_endpoint', 'indieauth-metadata', 'micropub', 'openid', 'openid2.provider',
     'http://openid.net/specs/connect/1.0/issuer',
 ];
@@ -269,8 +270,8 @@ function linkProperties(mixed $props, array $allowed): array
     if (!is_array($props) || ($props && array_is_list($props)))
         throw new HttpError(400, 'invalid_request', 'properties must be an object');
     foreach ($props as $k => $v) {
-        // The access of a feed is the server's to announce (Restricted Feeds).
-        if (!in_array((string) $k, $allowed, true) || $k === ACCESS_PROP)
+        // The access of a feed is the server's to announce (Restricted Feeds), and what it replaces the owner's (Site Profiles).
+        if (!in_array((string) $k, $allowed, true) || $k === ACCESS_PROP || $k === REPLACES_PROP)
             throw new HttpError(403, 'property_not_allowed', 'The link property ' . substr((string) $k, 0, 512) . ' is not allowed for this link');
         if (!is_string($v) || $v === '' || strlen($v) > 2048 || hasUnsafeChars($v))
             throw new HttpError(400, 'invalid_request', 'Link property values must be non-empty strings of at most 2048 characters without control or invisible characters');
@@ -404,6 +405,8 @@ function setProperty(object $doc, array $body, array $grant, Config $c): bool
         throw new HttpError(400, 'invalid_request', 'property must be a URI of at most 512 characters');
     if (str_starts_with($property, PUPS_PROP_PREFIX))
         throw new HttpError(403, 'property_not_allowed', "PUPS's own properties can't be set");
+    if ($property === REDIRECT_PROFILE_PROP)
+        throw new HttpError(403, 'property_not_allowed', 'Only the owner can move the profile to another domain');
     $prefixes = writePrefixes($grant['scope']);
     $entries = array_filter($c->wellKnown, fn($e) => in_array($property, $e['properties'], true) && in_array($e['path'], $prefixes, true));
     if (!$entries)

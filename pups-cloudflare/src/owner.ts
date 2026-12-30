@@ -152,7 +152,7 @@ async function credentialForm(token: string, s: Settings, env: Env, error?: stri
 
 // --- Login (auth subdomain mode only) --------------------------------------------------------
 
-const RETURN_PATHS = ['/pups/apps', '/pups/homepage', '/pups/feed-settings', '/pups/comment-settings', '/pups/mention-settings', '/pups/password']
+const RETURN_PATHS = ['/pups/apps', '/pups/homepage', '/pups/feed-settings', '/pups/comment-settings', '/pups/mention-settings', '/pups/backup-settings', '/pups/password']
 const safeReturn = (r: unknown) =>
   typeof r == 'string' && r.length <= 2048 && (r.startsWith('/oauth/authorize?') || RETURN_PATHS.includes(r)) &&
     !r.includes('\\') && !/\s/.test(r) && !hasUnsafeChars(r) ? r : '/pups/apps'
@@ -363,6 +363,40 @@ export async function mentionSettings(req: Request, s: Settings, env: Env): Prom
   const error = await modifySenders(env, list => list.includes(host) ? list
     : list.length >= MAX_SENDERS ? `At most ${MAX_SENDERS} sites can forward mentions to you. Remove one first.` : [...list, host])
   return error ? refuse(error) : session.reply(page({ message: `${host} may now forward mentions to you.` }))
+}
+
+// --- Backup ------------------------------------------------------------------------------
+
+/** /pups/backup-settings: the links to the domain's backup files in host-meta.json, and their content (Site Profiles). */
+export async function backupSettings(req: Request, s: Settings, env: Env): Promise<Response> {
+  const stop = await guard(req, s, env, '/pups/backup-settings')
+  if (stop) return stop
+  const page = async (o: { message?: string; error?: string; url?: string } = {}) => {
+    const { doc, error } = await readHostMeta(s, env)
+    return ui.backupPage(s, { urls: ui.backupUrls(doc), confirm: await confirmOptions(s, env), error, ...o })
+  }
+  const session = await ownerSession(req, s, env)
+  if (req.method == 'GET') return session.reply(session.active ? page() : ui.backupUnlockPage(s, await confirmOptions(s, env)))
+  const form = await readForm(req)
+  const input = form.get('backup_url')?.toString()
+  if (session.active && !changes(form, ['add_backup', 'remove_backup'])) return session.reply(page())
+  const err = await session.confirm(form)
+  if (err) return session.reply(session.active ? page({ error: err, url: input }) : ui.backupUnlockPage(s, await confirmOptions(s, env), err))
+  const remove = form.get('remove_backup')?.toString()
+  if (remove != undefined) {
+    await modifyHostMeta(s, env, doc => ui.removeBackup(doc, remove), false)
+    return session.reply(page({ message: `${remove} is no longer a backup of your domain.` }))
+  }
+  if (!form.has('add_backup')) return session.reply(page())
+  const backup = ui.backupUrl(input ?? '', s.ownerHost)
+  if ('error' in backup) return session.reply(page({ error: backup.error, url: input }))
+  let full = false
+  await modifyHostMeta(s, env, doc => {
+    full = ui.backupUrls(doc).length >= ui.MAX_BACKUPS
+    return !full && ui.addBackup(doc, backup.url)
+  })
+  return session.reply(page(full ? { error: `At most ${ui.MAX_BACKUPS} backup files. Remove one first.`, url: input }
+    : { message: 'Added. Apps that follow you remember this address from now on.' }))
 }
 
 // --- Feeds ---------------------------------------------------------------------------

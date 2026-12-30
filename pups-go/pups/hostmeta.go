@@ -24,9 +24,10 @@ const MAX_HOST_META_BYTES = 1024 * 1024
 
 // RESERVED_RELS are rels nobody may register through PUPS: discovery and identity relations. The link with
 // IDENTITY_KEYS_REL names the keys that sign the owner's identity tokens: an app that could add one could
-// sign in as the owner anywhere.
+// sign in as the owner anywhere. The links for moving to another domain could lead the owner's followers away (Site
+// Profiles).
 var RESERVED_RELS = []string{
-	PUPS_REL, IDENTITY_KEYS_REL, "http://webfinger.net/rel/profile-page", "http://webfinger.net/rel/avatar", "me", "self", "lrdd",
+	PUPS_REL, IDENTITY_KEYS_REL, BACKUP_REL, FORMER_PROFILE_REL, "http://webfinger.net/rel/profile-page", "http://webfinger.net/rel/avatar", "me", "self", "lrdd",
 	"authorization_endpoint", "token_endpoint", "indieauth-metadata", "micropub", "openid", "openid2.provider",
 	"http://openid.net/specs/connect/1.0/issuer",
 }
@@ -410,8 +411,9 @@ func linkProperties(props any, allowed []string) obj {
 		fail(400, "invalid_request", "properties must be an object")
 	}
 	for k, v := range p {
-		// The access of a feed is the server's to announce (Restricted Feeds).
-		if !contains(allowed, k) || k == ACCESS_PROP {
+		// The access of a feed is the server's to announce (Restricted Feeds), and what it replaces the owner's (Site
+		// Profiles).
+		if !contains(allowed, k) || k == ACCESS_PROP || k == REPLACES_PROP {
 			fail(403, "property_not_allowed", "The link property "+visible(k[:min(len(k), 512)])+" is not allowed for this link")
 		}
 		if s, isStr := v.(string); !isStr || s == "" || len(s) > 2048 || hasUnsafeChars(s) {
@@ -652,6 +654,9 @@ func setProperty(doc obj, body obj, grant Grant, c *Config) bool {
 	}
 	if strings.HasPrefix(property, PUPS_PROP_PREFIX) {
 		fail(403, "property_not_allowed", "PUPS's own properties can't be set")
+	}
+	if property == REDIRECT_PROFILE_PROP {
+		fail(403, "property_not_allowed", "Only the owner can move the profile to another domain")
 	}
 	prefixes := writePrefixes(grant.Scope)
 	var entries []WellKnown

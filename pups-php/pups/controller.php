@@ -8,11 +8,11 @@ namespace Pups;
 
 foreach (['sanitize', 'crypto', 'http', 'config', 'log', 'paths', 'filetypes', 'state', 'storage', 'cimd', 'webauthn', 'html', 'owner', 'context', 'content', 'encrypted', 'feeds', 'archive', 'access', 'inbox', 'comments', 'reactions', 'shares', 'sender', 'moderation', 'markdown', 'commenthtml', 'websub', 'identity', 'identitycheck'] as $f)
     require_once __DIR__ . "/lib/$f.php";
-foreach (['discovery', 'hostmeta', 'files', 'oauth', 'admin', 'setup', 'homepage', 'mentions', 'inbox'] as $f)
+foreach (['discovery', 'backup', 'hostmeta', 'files', 'oauth', 'admin', 'setup', 'homepage', 'mentions', 'inbox'] as $f)
     require_once __DIR__ . "/handler/$f.php";
 
 /** Paths (relative to the base) that are never CORS-enabled: the owner pages and their assets. */
-const OWNER_PAGES = ['/pups/', '/pups/homepage', '/oauth/authorize', '/pups/apps', '/pups/comment-settings', '/pups/feed-settings', '/pups/sign-in', '/pups/server', '/pups/setup', '/pups/inbox/dismiss', '/pups/inbox/approve', '/pups/inbox/reject', '/pups/assets/sun.svg', '/pups/assets/owner.css', '/pups/assets/owner.js'];
+const OWNER_PAGES = ['/pups/', '/pups/homepage', '/oauth/authorize', '/pups/apps', '/pups/comment-settings', '/pups/feed-settings', '/pups/backup-settings', '/pups/sign-in', '/pups/server', '/pups/setup', '/pups/inbox/dismiss', '/pups/inbox/approve', '/pups/inbox/reject', '/pups/assets/sun.svg', '/pups/assets/owner.css', '/pups/assets/owner.js'];
 
 /** Handles one request. Never throws. */
 function handle(Request $req, Ctx $ctx): Response
@@ -90,6 +90,8 @@ function dispatch(Request $req, string $abs, ?string $rel, Ctx $ctx): ?Response
             return $c->comments ? commentsEndpoint($req, $ctx) : null;
         case '/pups/feed-settings':
             return feedsEndpoint($req, $ctx);
+        case '/pups/backup-settings':
+            return backupEndpoint($req, $ctx);
         case HUB_PATH:
             return hubEndpoint($req, $ctx);
         case '/pups/sign-in':

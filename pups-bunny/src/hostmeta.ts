@@ -4,7 +4,10 @@ import { authenticate, requireScope } from './files'
 import { HttpError, json, methodNotAllowed, readLimited } from './http'
 import { appdataPrefix, covers, isPrivate, pathFromPublicUrl, writePrefixes } from './paths'
 import { mentionLink, MENTION_REL } from 'pups-inbox'
-import { hasUnsafeChars, IDENTITY_KEYS_REL, identityLink, POST_URL_TEMPLATE_PROP, webpupPostUrlTemplate } from 'pups-ui'
+import {
+  BACKUP_REL, FORMER_PROFILE_REL, hasUnsafeChars, IDENTITY_KEYS_REL, identityLink, POST_URL_TEMPLATE_PROP, REDIRECT_PROFILE_PROP, REPLACES_PROP,
+  webpupPostUrlTemplate,
+} from 'pups-ui'
 import { currentRel, type Env, LEGACY_PAGES_REL, PAGES_REL, PROFILE_TYPE_PROP, PUPS_CLIENT_PROP, PUPS_PROP_PREFIX, PUPS_REL, type Settings, store } from './settings'
 import type { Grant } from './state'
 
@@ -24,10 +27,11 @@ const tooLargeMessage = `host-meta.json is larger than ${MAX_HOST_META_BYTES} by
 
 /**
  * Rels nobody may register through PUPS: discovery and identity relations. The link with IDENTITY_KEYS_REL names the
- * keys that sign the owner's identity tokens: an app that could add one could sign in as the owner anywhere.
+ * keys that sign the owner's identity tokens: an app that could add one could sign in as the owner anywhere. The links
+ * for moving to another domain could lead the owner's followers away (Site Profiles).
  */
 const RESERVED_RELS = new Set([
-  PUPS_REL, IDENTITY_KEYS_REL, 'http://webfinger.net/rel/profile-page', 'http://webfinger.net/rel/avatar', 'me', 'self', 'lrdd',
+  PUPS_REL, IDENTITY_KEYS_REL, BACKUP_REL, FORMER_PROFILE_REL, 'http://webfinger.net/rel/profile-page', 'http://webfinger.net/rel/avatar', 'me', 'self', 'lrdd',
   'authorization_endpoint', 'token_endpoint', 'indieauth-metadata', 'micropub', 'openid', 'openid2.provider',
   'http://openid.net/specs/connect/1.0/issuer',
 ])
@@ -165,8 +169,8 @@ function linkProperties(props: unknown, allowed: string[]): Record<string, strin
   const entries = props && typeof props == 'object' && !Array.isArray(props) ? Object.entries(props) : undefined
   if (!entries) throw new HttpError(400, 'invalid_request', 'properties must be an object')
   for (const [k, v] of entries) {
-    // The access of a feed is the server's to announce (Restricted Feeds).
-    if (!allowed.includes(k) || k == ACCESS_PROP) throw new HttpError(403, 'property_not_allowed', `The link property ${k.slice(0, 512)} is not allowed for this link`)
+    // The access of a feed is the server's to announce (Restricted Feeds), and what it replaces the owner's (Site Profiles).
+    if (!allowed.includes(k) || k == ACCESS_PROP || k == REPLACES_PROP) throw new HttpError(403, 'property_not_allowed', `The link property ${k.slice(0, 512)} is not allowed for this link`)
     if (typeof v != 'string' || !v || v.length > 2048 || hasControl(v))
       throw new HttpError(400, 'invalid_request', 'Link property values must be non-empty strings of at most 2048 characters without control or invisible characters')
   }
@@ -265,6 +269,7 @@ function setProperty(doc: HostMeta, body: any, grant: Grant, s: Settings): boole
   if (typeof property != 'string' || !property || property.length > 512 || hasControl(property))
     throw new HttpError(400, 'invalid_request', 'property must be a URI of at most 512 characters')
   if (property.startsWith(PUPS_PROP_PREFIX)) throw new HttpError(403, 'property_not_allowed', "PUPS's own properties can't be set")
+  if (property == REDIRECT_PROFILE_PROP) throw new HttpError(403, 'property_not_allowed', 'Only the owner can move the profile to another domain')
   const prefixes = writePrefixes(grant.scope)
   const entries = s.wellKnown.filter(e => e.properties.includes(property) && prefixes.includes(e.path))
   if (!entries.length) throw new HttpError(403, 'property_not_allowed', 'This property is not allowed for the granted scopes')

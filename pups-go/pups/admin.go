@@ -27,7 +27,7 @@ func nav(c *Config, current string) string {
 	}
 	return "<nav aria-label=\"Owner pages\">\n<button type=\"button\" aria-expanded=\"false\" aria-controls=\"owner-links\">Menu</button>\n<ul id=\"owner-links\">\n" +
 		item("/pups/", "Overview") + "\n" + item("/pups/apps", "Apps") + "\n" + item("/pups/homepage", "Homepage") + "\n" + item("/pups/feed-settings", "Feeds") + "\n" +
-		comments + item("/pups/sign-in", "Passkeys and password") + "\n" + item("/pups/server", "Server") + "\n</ul>\n</nav>"
+		comments + item("/pups/backup-settings", "Backup") + "\n" + item("/pups/sign-in", "Passkeys and password") + "\n" + item("/pups/server", "Server") + "\n</ul>\n</nav>"
 }
 
 func sameDomainWarning(c *Config) string {

@@ -191,6 +191,7 @@ func startPage(ctx *Ctx) *Response {
 `+homepage+`
 <li><a href="`+h(c.Path("/pups/feed-settings"))+`"><strong>Feeds</strong>Send updates to feed readers when you publish.</a></li>
 `+comments+`
+<li><a href="`+h(c.Path("/pups/backup-settings"))+`"><strong>Backup</strong>Make sure people find you if you ever lose your domain.</a></li>
 </ul>
 `+summary+`
 <details data-discovery-links>

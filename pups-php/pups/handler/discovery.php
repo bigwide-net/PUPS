@@ -115,6 +115,7 @@ function startPage(Ctx $ctx): Response
 ' . ($c->basePath === '' ? '<li><a href="' . h($c->path('/pups/homepage')) . '"><strong>Homepage</strong>Choose what visitors see and customize your theme.</a></li>' : '') . '
 <li><a href="' . h($c->path('/pups/feed-settings')) . '"><strong>Feeds</strong>Send updates to feed readers when you publish.</a></li>
 ' . ($c->comments ? '<li><a href="' . h($c->path('/pups/comment-settings')) . '"><strong>Comments</strong>Review new comments and set up automatic moderation.</a></li>' : '') . '
+<li><a href="' . h($c->path('/pups/backup-settings')) . '"><strong>Backup</strong>Make sure people find you if you ever lose your domain.</a></li>
 </ul>
 ' . ($owner ? homepageSummary($c) : '') . '
 <details data-discovery-links>

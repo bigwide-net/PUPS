@@ -25,7 +25,7 @@ export interface OwnerSite {
   mentions?: boolean
 }
 
-export type OwnerPath = '/pups/apps' | '/pups/homepage' | '/pups/feed-settings' | '/pups/comment-settings' | '/pups/mention-settings' | '/pups/password' | ''
+export type OwnerPath = '/pups/apps' | '/pups/homepage' | '/pups/feed-settings' | '/pups/comment-settings' | '/pups/mention-settings' | '/pups/backup-settings' | '/pups/password' | ''
 
 export function ownerNav(site: OwnerSite, current: OwnerPath) {
   const item = (href: string, label: string) =>
@@ -39,6 +39,7 @@ ${item('/pups/homepage', 'Homepage')}
 ${item('/pups/feed-settings', 'Feeds')}
 ${site.comments ? item('/pups/comment-settings', 'Comments') : ''}
 ${site.mentions ? item('/pups/mention-settings', 'Mentions') : ''}
+${item('/pups/backup-settings', 'Backup')}
 ${item('/pups/password', 'Password')}
 ${site.subdomainMode ? '<li><form method="post" action="/pups/logout"><button type="submit">Log out</button></form></li>' : ''}
 </ul>
