@@ -11,7 +11,7 @@ export interface UserRow {
   created_at: number
   deleted_at: number | null
   renamed_at: number | null
-  /** On the row of a renamed id's old name: the host it moved to. */
+  /** On the row of a renamed id's old name: the current host of the id, also after further renames. */
   moved_to: string | null
 }
 
@@ -49,10 +49,26 @@ function uniqueViolation(e: unknown): 'name_taken' | 'user_exists' {
   return message.includes('users.host') ? 'name_taken' : 'user_exists'
 }
 
-/** Renames an id: the old row becomes a deleted one that names the new host, the new one keeps the rest. Like insertUser. */
+/** The old hosts of an id that is at `host` now. */
+export const formerHosts = async (db: D1Database, host: string) =>
+  (await db.prepare('SELECT host FROM users WHERE moved_to = ? ORDER BY deleted_at DESC').bind(host).all<{ host: string }>()).results.map(r => r.host)
+
+/** Where the id that had this host before is now; undefined if it was never renamed away from, or its id is deleted. */
+export const movedTo = async (db: D1Database, host: string) =>
+  (await db.prepare('SELECT moved_to FROM users WHERE host = ?').bind(host).first<{ moved_to: string | null }>())?.moved_to ?? undefined
+
+/** Forgets the old hosts of a deleted id, whose names stay taken, and returns them. */
+export const releaseFormer = async (db: D1Database, host: string) =>
+  (await db.prepare('UPDATE users SET moved_to = NULL WHERE moved_to = ? RETURNING host').bind(host).all<{ host: string }>()).results.map(r => r.host)
+
+/**
+ * Renames an id: the old row becomes a deleted one that names the new host, as the rows of its earlier names do; the
+ * new one keeps the rest. Like insertUser.
+ */
 export async function renameUser(db: D1Database, old: UserRow, u: NewUser & { renamed_at: number }): Promise<'name_taken' | 'user_exists' | undefined> {
   try {
     await db.batch([
+      db.prepare('UPDATE users SET moved_to = ? WHERE moved_to = ?').bind(u.host, old.host),
       db.prepare('UPDATE users SET deleted_at = ?, moved_to = ? WHERE host = ? AND deleted_at IS NULL').bind(u.renamed_at, u.host, old.host),
       db.prepare('DELETE FROM users WHERE host = ? AND deleted_at IS NOT NULL').bind(u.host),
       db.prepare(`INSERT INTO users (host, name, domain, user_id, display_name, description, created_at, renamed_at)

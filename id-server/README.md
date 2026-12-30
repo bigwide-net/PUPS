@@ -104,7 +104,8 @@ Limits: `displayName` 1 to 100 characters, `description` up to 300.
 - **Checks.** The new name is checked like a registration, together with the display name and description, model included. The same name gets `400 same_name`.
 - **The inbox** moves to the new host, and its Dismiss URLs with it.
 - **The old name** stays taken like that of a deleted id (`NAME_RELEASE_DAYS`), so nobody can pose as the user under it.
-- **The old host** serves only the posts that are still online, until they expire; then it is gone. It has no `host-meta.json` and no webmention endpoint any more. So replies to posts made under the old name, and mentions of `@old-name`, no longer arrive.
+- **The redirect.** The old host's `host-meta.json` has only the property `https://bigwide.net/ns/redirect-profile`, the new host's links the old one as `https://bigwide.net/ns/former-profile` ([Site Profiles, Moving to another domain](https://github.com/bigwide-net/RFCs/blob/main/Identity-and-Access/Site-Profiles.md#moving-to-another-domain)). Readers that support moves then follow the new name. After several renames, every old name leads straight to the current one. A redirect ends when its name is given to another user, or the id is deleted. Names given up before the server had redirects have none.
+- **The old host** otherwise serves only the posts that are still online, until they expire. It has no webmention endpoint any more. So replies to posts made under the old name, and mentions of `@old-name`, no longer arrive.
 - **Identity tokens** of the old name stop working at once, read tokens included: no site finds their key any more. The new name starts with a new key and an empty log. Sites that knew the user by the old name, e.g. as a moderator, don't know the new one.
 
 ### `PATCH /users/<userId>`
@@ -117,7 +118,7 @@ Posts that are already online keep the name they were published with. `host-meta
 
 ### `DELETE /users/<userId>`
 
-`204`. The id's data is deleted (inbox, posts, queue, signing key), and its host answers `404`.
+`204`. The id's data is deleted (inbox, posts, queue, signing key), and its host answers `404`, as do the hosts of its old names.
 
 The name stays taken for `NAME_RELEASE_DAYS` (default `0`: forever). The same user can register a new id. Copies that other sites made of the id's posts stay there.
 
@@ -230,7 +231,7 @@ Replaces the list: a JSON array of at most 100 distinct host names, lowercase, w
 
 | Path | |
 | --- | --- |
-| `/.well-known/host-meta.json` | The webmention endpoint, the link to the key set with its issuer, name and description. CORS. |
+| `/.well-known/host-meta.json` | The webmention endpoint, the link to the key set with its issuer, name and description, and the id's old names. On an old name, only the redirect. CORS. |
 | `/posts/<id>` | A post's feed (`application/feed+json`) while it is online, then `410`. CORS. |
 | `/pups/mention` | The webmention endpoint (Mentions): `202`, then checked by the alarm; `403 sender_not_allowed` for a forwarded mention from a host not in the id's list. CORS. |
 | `/pups/inbox/action?id=…&key=…` | The Dismiss action (Feed Actions), with the id's capability key. CORS. |

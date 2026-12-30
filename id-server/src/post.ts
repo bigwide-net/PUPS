@@ -17,8 +17,10 @@ export interface Profile {
   displayName: string
   description: string
   createdAt: number
-  /** The id was renamed: its old host serves only the posts that are still online. */
+  /** The id was renamed: its old host serves only the posts that are still online, and the redirect to `movedTo`. */
   retired?: boolean
+  /** On a retired id: the host its id has now. */
+  movedTo?: string
 }
 
 export interface PostInput {

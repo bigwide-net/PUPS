@@ -1,7 +1,7 @@
 import { isRefId, isSenderHost, readLimited } from 'pups-inbox'
 import { sanitizeText } from 'pups-ui'
 import { type Config, type Env, userOf } from './config'
-import { deleteUser, insertUser, renameUser, updateUser, userById, type UserRow } from './directory'
+import { deleteUser, formerHosts, insertUser, movedTo, releaseFormer, renameUser, updateUser, userById, type UserRow } from './directory'
 import { ApiError } from './errors'
 import { checkName, checkProfile, type ProfileRefusal, type Refusal } from './names'
 import { iso } from './post'
@@ -132,15 +132,18 @@ async function register(req: Request, env: Env, c: Config) {
   refuse(await checkName(name, domain, userId, env, c, false))
   refuseProfile(await checkProfile({ name, displayName, description }, domain, userId, env, c))
   const row = { host, name, domain, user_id: userId, display_name: displayName, description, created_at: Date.now() }
+  const heir = await movedTo(env.DIRECTORY, host)
   const refused = await insertUser(env.DIRECTORY, row)
   if (refused) throw new ApiError(409, refused, refused == 'name_taken' ? 'This name is taken' : 'This user has an id already')
   await stub(env, host).init({ host, displayName, description, createdAt: row.created_at })
+  if (heir) await stub(env, heir).setFormer(await formerHosts(env.DIRECTORY, heir))
   return json(user({ ...row, deleted_at: null, renamed_at: null, moved_to: null }, c), 201)
 }
 
 /**
  * POST /users/<userId>/rename: gives the id a new name, at most once per RENAME_INTERVAL_DAYS. The inbox moves along;
- * the old name stays taken like that of a deleted id, and its host serves only the posts that are still online.
+ * the old name stays taken like that of a deleted id, and its host serves only the posts that are still online, and a
+ * redirect to the new one (Site Profiles "Moving to another domain"), as do the hosts of all earlier names.
  */
 async function rename(req: Request, u: UserRow, env: Env, c: Config) {
   const b = await body(req)
@@ -157,10 +160,16 @@ async function rename(req: Request, u: UserRow, env: Env, c: Config) {
   const row = {
     host, name, domain, user_id: u.user_id, display_name: u.display_name, description: u.description, created_at: u.created_at, renamed_at: now,
   }
+  const heir = await movedTo(env.DIRECTORY, host)
   const refused = await renameUser(env.DIRECTORY, u, row)
   if (refused) throw new ApiError(409, refused, refused == 'name_taken' ? 'This name is taken' : 'This user has an id already')
-  const inbox = await stub(env, u.host).retire()
-  await stub(env, host).init({ host, displayName: u.display_name, description: u.description, createdAt: u.created_at }, inbox)
+  const former = await formerHosts(env.DIRECTORY, host)
+  const moved = await stub(env, u.host).retire(host)
+  await stub(env, host).init({ host, displayName: u.display_name, description: u.description, createdAt: u.created_at }, moved, former)
+  // The new host confirms the move by now. Earlier names lead straight to it, so that no chain gets too long to follow.
+  await Promise.all(former.filter(h => h != u.host).map(h => stub(env, h).redirect(h, host)))
+  // The name was released by an id that moved on: it isn't a former name of that id any more.
+  if (heir && heir != u.host) await stub(env, heir).setFormer(await formerHosts(env.DIRECTORY, heir))
   return json(user({ ...row, deleted_at: null, moved_to: null }, c))
 }
 
@@ -240,7 +249,7 @@ async function dispatch(req: Request, parts: string[], env: Env, c: Config, url:
     if (m == 'DELETE') {
       const host = await deleteUser(env.DIRECTORY, userId)
       if (!host) throw new ApiError(404, 'not_found', 'This user has no id')
-      await stub(env, host).wipe()
+      await Promise.all([host, ...await releaseFormer(env.DIRECTORY, host)].map(h => stub(env, h).wipe()))
       return json(undefined, 204)
     }
     return wrong('GET, PATCH, DELETE')

@@ -108,10 +108,11 @@ export class IdUser extends DurableObject<Env> {
 
   /**
    * Sets up the id, with the inbox of its old host if it was renamed (retire()). The capability URLs in the inbox are
-   * rewritten to this host and its key.
+   * rewritten to this host and its key. `former` are the hosts of all its old names, which host-meta.json confirms.
    */
-  async init(p: Profile, moved?: { host: string; inbox?: string; senders?: string[] }) {
+  async init(p: Profile, moved?: { host: string; inbox?: string; senders?: string[] }, former: string[] = []) {
     this.kvSet('profile', JSON.stringify(p))
+    this.kvSet('former', JSON.stringify(former))
     if (moved?.senders?.length) this.kvSet('mention-senders', JSON.stringify(moved.senders))
     if (!moved?.inbox) return
     const secret = config(this.env).inboxSecret
@@ -125,17 +126,29 @@ export class IdUser extends DurableObject<Env> {
     if (p) this.kvSet('profile', JSON.stringify({ ...p, displayName, description }))
   }
 
+  /** Replaces the hosts of the id's old names. */
+  setFormer(former: string[]) {
+    if (this.active()) this.kvSet('former', JSON.stringify(former))
+  }
+
+  /** On the host of an old name: its redirect leads to `movedTo` from now on. */
+  redirect(host: string, movedTo: string) {
+    const p = this.profile() ?? { host, displayName: '', description: '', createdAt: Date.now() }
+    this.kvSet('profile', JSON.stringify({ ...p, retired: true, movedTo }))
+  }
+
   /**
-   * The id moves to another host: returns its inbox and its senders of forwarded mentions, and keeps only the posts that are still online, until they expire,
-   * and the mentions they still have to send. Its host answers nothing else from now on; the alarm deletes the rest.
+   * The id moves to the host `movedTo`: returns its inbox and its senders of forwarded mentions, and keeps only the posts that are still online, until they expire,
+   * and the mentions they still have to send. Its host answers
+   * nothing else from now on but a host-meta.json that redirects to the new one; the alarm deletes the rest.
    */
-  async retire(): Promise<{ host: string; inbox?: string; senders: string[] } | undefined> {
+  async retire(movedTo: string): Promise<{ host: string; inbox?: string; senders: string[] } | undefined> {
     const p = this.active()
     if (!p) return
     const inbox = this.kvGet('inbox'), senders = this.senders()
-    this.kvSet('profile', JSON.stringify({ ...p, retired: true }))
-    // Its identity tokens end here too: without host-meta.json, no server finds the key any more.
-    this.one("DELETE FROM kv WHERE key IN ('inbox', 'inbox-version', 'identity-key', 'mention-senders')")
+    this.kvSet('profile', JSON.stringify({ ...p, retired: true, movedTo }))
+    // Its identity tokens end here too: without the link in host-meta.json, no server finds the key any more.
+    this.one("DELETE FROM kv WHERE key IN ('inbox', 'inbox-version', 'identity-key', 'mention-senders', 'former')")
     this.one('DELETE FROM identity_log')
     this.one('DELETE FROM queue WHERE substr(key, 1, length(?)) != ?', SEND_PREFIX, SEND_PREFIX)
     this.one('DELETE FROM posts WHERE feed IS NULL OR expires_at <= ?', Date.now())
@@ -269,9 +282,10 @@ export class IdUser extends DurableObject<Env> {
     const read = req.method == 'GET' || req.method == 'HEAD'
     const post = POST_PATH.exec(path)
     if (post) return read ? this.servePost(post[1]!) : json({ error: 'method_not_allowed' }, 405)
-    if (p.retired) return notFound()
-    if (path == '/.well-known/host-meta.json')
-      return read ? json(this.hostMeta(p), 200, { 'cache-control': 'public, max-age=300' }) : json({ error: 'method_not_allowed' }, 405)
+    const meta = path == '/.well-known/host-meta.json'
+    if (p.retired && !(meta && p.movedTo)) return notFound()
+    if (meta)
+      return read ? json(p.retired ? this.redirectMeta(p) : this.hostMeta(p), 200, { 'cache-control': 'public, max-age=300' }) : json({ error: 'method_not_allowed' }, 405)
     if (path == '/pups/mention') {
       const res = await mentionEndpoint(req, await this.receiver(p))
       if (res?.status == 202) await this.schedule()
@@ -286,14 +300,22 @@ export class IdUser extends DurableObject<Env> {
 
   /**
    * host-meta.json: the webmention endpoint (Mentions "Discovery"), the keys of the id's identity tokens with their
-   * issuer (Identity Tokens "Announcing the keys"), the name and the short description (PUPS "Site properties").
+   * issuer (Identity Tokens "Announcing the keys"), the name and the short description (Site Profiles "Site
+   * properties"), and the hosts of old names (Site Profiles "Redirecting a profile").
    */
   private hostMeta(p: Profile) {
+    const former: string[] = JSON.parse(this.kvGet('former') ?? '[]')
     return {
-      links: [{ rel: MENTION_REL, href: `https://${p.host}/pups/mention` }, identityLink(`https://${p.host}`)],
+      links: [
+        { rel: MENTION_REL, href: `https://${p.host}/pups/mention` }, identityLink(`https://${p.host}`),
+        ...former.map(h => ({ rel: 'https://bigwide.net/ns/former-profile', href: `https://${h}/` })),
+      ],
       properties: { 'https://bigwide.net/ns/name': p.displayName, ...p.description && { 'https://bigwide.net/ns/summary': p.description } },
     }
   }
+
+  /** host-meta.json of an old name: only where the profile is now. No endpoint and no keys: the old name is no id. */
+  private redirectMeta = (p: Profile) => ({ properties: { 'https://bigwide.net/ns/redirect-profile': `https://${p.movedTo}/` } })
 
   private servePost(id: string): Response {
     const row = this.one('SELECT feed, expires_at FROM posts WHERE id = ?', id)
@@ -377,8 +399,8 @@ export class IdUser extends DurableObject<Env> {
       this.one('SELECT MIN(keep_until) AS t FROM posts')?.t,
       ...this.sql.exec('SELECT job FROM queue').toArray().map(row => (JSON.parse(row.job as string) as Job).due ?? now),
     ].filter(t => t != null).map(Number)
-    // A retired id is deleted when its last post went offline and its last mention was sent.
-    if (!times.length) return this.profile()?.retired ? this.wipe() : this.ctx.storage.deleteAlarm()
+    // Of a retired id, only the redirect is left when its last post went offline and its last mention was sent.
+    if (!times.length) return this.ctx.storage.deleteAlarm()
     await this.ctx.storage.setAlarm(Math.max(Math.min(...times), now))
   }
 

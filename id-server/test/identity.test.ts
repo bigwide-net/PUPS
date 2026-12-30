@@ -125,10 +125,12 @@ describe('identity tokens', () => {
     const old = (await token({ audience: POLLS, read: true }, 'v-2')).body.token
     expect(await verifies(old, 'mover.downread.test')).toBe(true)
     expect((await api('POST', '/users/v-2/rename', { name: 'moved' })).status).toBe(200)
-    expect((await call('https://mover.downread.test/.well-known/host-meta.json')).status).toBe(404)
+    expect(await (await call('https://mover.downread.test/.well-known/host-meta.json')).json())
+      .toEqual({ properties: { 'https://bigwide.net/ns/redirect-profile': 'https://moved.downread.test/' } })
     expect((await call('https://mover.downread.test/pups/jwks.json')).status).toBe(404)
-    // With no post online, nothing is left of the old id, its key included.
-    expect(await sql('mover.downread.test', "SELECT COUNT(*) AS n FROM sqlite_master WHERE name IN ('kv', 'identity_log')")).toEqual([{ n: 0 }])
+    // With no post online, only the redirect is left of the old id, no key and no log.
+    expect(await sql('mover.downread.test', 'SELECT key FROM kv')).toEqual([{ key: 'profile' }])
+    expect(await sql('mover.downread.test', 'SELECT * FROM identity_log')).toEqual([])
 
     expect((await api('GET', '/users/v-2/identity-tokens')).body).toEqual({ uses: [] })
     const fresh = (await token({ audience: POLLS }, 'v-2')).body.token
