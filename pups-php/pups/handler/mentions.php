@@ -34,7 +34,7 @@ const STATUS_KEEP_MS = 24 * 3600_000;
 const PENDING_KEEP_MS = 30 * 24 * 3600_000;
 /** A comment keeps its own date if it is at most this far from the time of submission (Feed Submissions). */
 const DATE_SLACK_MS = 30 * 60_000;
-/** The policy defaults of Feed Submissions "Policies". */
+/** The policy defaults of Feed Submissions "Policies". `allowEdit` and `allowDelete` may also be a number of minutes, see allowsChange(). */
 const POLICY_DEFAULTS = ['title' => 'none', 'minLength' => 2, 'maxLength' => 2000, 'requireSocialSpec' => false, 'allowEdit' => false, 'allowDelete' => false,
     'commentLimit' => COMMENT_POLICY_LIMIT, 'maxDepth' => MAX_DEPTH_DEFAULT,
     // The features of Comment HTML: a missing one is off.
@@ -43,6 +43,15 @@ const POLICY_DEFAULTS = ['title' => 'none', 'minLength' => 2, 'maxLength' => 200
 const MAX_TITLE_CHARS = 300;
 /** The longest comment a feed's policy can allow. */
 const MAX_COMMENT_CHARS = 20000;
+
+/**
+ * Whether `allowEdit` or `allowDelete` allows a change that was received at `at` (ms) to an item published at
+ * `published` (null: not yet): always, never, or for a number of minutes after publication.
+ */
+function allowsChange(bool|int $rule, ?string $published, int $at): bool
+{
+    return is_bool($rule) ? $rule : $rule && ($published === null || $at <= (strtotime($published) + $rule * 60) * 1000);
+}
 
 function mentionUrl(Config $c): string
 {
@@ -152,6 +161,8 @@ function commentEndpoint(Request $req, Ctx $ctx): ?Response
     // tell.
     if ($existing && !$post['reactions'] && !$post['policy']['allowEdit'] && !$post['policy']['allowDelete'] && !isPublished($ctx, $target, $id))
         throw new HttpError(400, 'edit-not-allowed', 'This comment was submitted already, and the feed allows neither edits nor deletes');
+    if ($post['deleted'] && !$existing && !isPublished($ctx, $target, $id))
+        throw new HttpError(400, 'target-gone', 'The comment was deleted');
     try {
         // The owner's own comments don't go into the inbox, nor do reactions; whether it is one is known only later.
         if (!isOwnerUrl($ctx, $source) && !$post['reactions'])
@@ -172,7 +183,8 @@ function commentEndpoint(Request $req, Ctx $ctx): ?Response
  *   (Reactions);
  * - 'republish';
  * - 'reactions': the reactions it takes, in its order, if this server counts them (in a kept feed), else [];
- * - 'depth': the depth a comment would have, 1 on a post.
+ * - 'depth': the depth a comment would have, 1 on a post;
+ * - 'deleted': whether it is the stub of a deleted comment: only the replies it has can still be changed and deleted.
  * Throws 400 otherwise (Feed Submissions: the cheap checks are synchronous).
  */
 function commentTarget(Ctx $ctx, string $target): array
@@ -183,11 +195,12 @@ function commentTarget(Ctx $ctx, string $target): array
     $path = ownerStoragePath($url, $ctx->config);
     if ($path === null)
         throw new HttpError(400, 'invalid_request', 'target is not a feed on this server');
+    $deleted = false;
     if (keptFileOwner($path, $ctx->config) !== null && archiveOwner($path, $ctx->config) === null) {
         // A reply: the feed's rules apply, also to the post that the thread belongs to.
         $thread = commentThread($ctx, $target) ?? throw new HttpError(400, 'target-gone', 'The comment isn\'t published (anymore)');
         $s = json_decode(json_encode($thread['feed']->doc->_submissions ?? null), true);
-        [$exists, $open, $depth] = [true, allowsComments($thread['post']), $thread['depth']];
+        [$exists, $open, $depth, $deleted] = [true, allowsComments($thread['post']), $thread['depth'], isDeletedComment($thread['parent'])];
     } else {
         try {
             $found = findItem($ctx, $target);
@@ -217,7 +230,7 @@ function commentTarget(Ctx $ctx, string $target): array
         throw new HttpError(400, 'max-depth', "Replies are nested at most {$policy['maxDepth']} levels deep here");
     if ($policy !== null && $reactions)
         $policy['minLength'] = max(2, $policy['minLength']);
-    return ['policy' => $policy, 'republish' => is_string($s['republish'] ?? null) ? $s['republish'] : 'no', 'reactions' => $reactions, 'depth' => $depth];
+    return ['policy' => $policy, 'republish' => is_string($s['republish'] ?? null) ? $s['republish'] : 'no', 'reactions' => $reactions, 'depth' => $depth, 'deleted' => $deleted];
 }
 
 /**
@@ -244,6 +257,9 @@ function policy(array $p): array
     $out = POLICY_DEFAULTS;
     foreach (POLICY_DEFAULTS as $k => $default)
         if (isset($p[$k]) && gettype($p[$k]) === gettype($default) && ($k !== 'title' || in_array($p[$k], ['required', 'allowed', 'none'], true)))
+            $out[$k] = $p[$k];
+    foreach (['allowEdit', 'allowDelete'] as $k)
+        if (is_int($p[$k] ?? null) && $p[$k] >= 0)
             $out[$k] = $p[$k];
     $out['maxDepth'] = maxDepthOf($out['maxDepth']);
     // A comment has at most MAX_COMMENT_CHARS characters, whatever the feed says.
@@ -565,32 +581,25 @@ function attribution(array $post, array $feed, string $sourceUrl): array
 // --- Comments (Feed Submissions) ------------------------------------------------------------------------
 
 /**
- * Removes a published comment and the replies to it from the comment feeds (unpublishComment())
- * and from the inbox (those that auto-moderation published), and queues their mentions again, so
- * that receivers drop them. Returns what was removed.
+ * Deletes a published comment from the comment feeds (unpublishComment()), where a stub stays if it has replies, and
+ * from the inbox if auto-moderation published it, and queues its mentions again, so that receivers drop them. Returns
+ * the comment as it was, ['item', 'address'], or null.
  */
-function withdrawComment(Ctx $ctx, string $target, string $id): array
+function withdrawComment(Ctx $ctx, string $target, string $id): ?array
 {
     $answered = commentThread($ctx, $target)['parent'] ?? null;
     $removed = unpublishComment($ctx, $target, $id);
-    $ids = array_map(fn($r) => itemId($r['item']), $removed);
+    if (!$removed)
+        return null;
     try {
-        modifyInbox($ctx, function (array &$items) use ($ids) {
+        modifyInbox($ctx, function (array &$items) use ($id) {
             $before = count($items);
-            $items = array_values(array_filter($items, fn($i) => !in_array($i['id'] ?? null, $ids, true) || ($i['_inbox']['type'] ?? null) === 'submission'));
+            $items = array_values(array_filter($items, fn($i) => ($i['id'] ?? null) !== $id || ($i['_inbox']['type'] ?? null) === 'submission'));
             return count($items) < $before;
         });
     } catch (ForeignInbox) {
     }
-    $changes = [];
-    foreach ($removed as $i => ['item' => $item, 'address' => $address]) {
-        $parent = $i ? null : $answered;
-        foreach ($i ? $removed : [] as $p)
-            if (sameRef($p['address'], replyRef($item->_source->inReplyTo ?? null)))
-                $parent = $p['item'];
-        $changes[] = ['address' => $address, 'before' => $item, 'answered' => $parent];
-    }
-    queueMentions($ctx, $changes);
+    queueMentions($ctx, [['address' => $removed['address'], 'before' => $removed['item'], 'answered' => $answered]]);
     return $removed;
 }
 
@@ -626,6 +635,9 @@ function processComment(Ctx $ctx, array $job)
         $existing = null;
     }
     $published = publishedComment($ctx, $target['ref'], $id);
+    $deleted = isDeletedComment($published);
+    // While it waits for approval, an item isn't published yet.
+    $allows = fn(string $rule) => allowsChange($policy[$rule] ?? false, $published ? (string) ($published->date_published ?? '') : null, $job['receivedAt']);
     try {
         $found = findItem($ctx, $source, $key);
         $gone = !$found['item'] && $found['complete'];
@@ -643,7 +655,11 @@ function processComment(Ctx $ctx, array $job)
             Log::event('reaction.deleted', ['source' => $source, 'target' => $target['ref']]);
             return;
         }
-        if (($existing || $published) && ($policy['allowDelete'] ?? false)) {
+        if ($deleted) {
+            writeStatus($ctx, $id, ['status' => 'deleted']);
+            return;
+        }
+        if (($existing || $published) && $allows('allowDelete')) {
             removeInboxItem($ctx, $id);
             if ($published)
                 withdrawComment($ctx, $target['ref'], $id);
@@ -651,7 +667,7 @@ function processComment(Ctx $ctx, array $job)
             Log::event('comment.deleted', ['source' => $source]);
             return;
         }
-        return $fail('item-not-found', 'The comment is not in the author feed.');
+        return $fail('item-not-found', $published && ($policy['allowDelete'] ?? false) ? 'It is too late to delete this comment; it stays published.' : 'The comment is not in the author feed.');
     }
     $post = $found['item'];
     if (!$post)
@@ -671,13 +687,18 @@ function processComment(Ctx $ctx, array $job)
     $secret = $own ? restrictedUrl($source, $ctx) : null;
     if ($secret !== null && $secret !== restrictedUrl($target['ref'], $ctx))
         return $fail('fetch-failed', 'The author feed is restricted.');
+    // Its replies answered what it said: a stub never gets a new text, and takes no new replies or reactions.
+    if ($deleted)
+        return $fail('edit-not-allowed', 'The comment was deleted, and can\'t be published again.');
+    if ($target['deleted'] && !$published)
+        return $fail('target-gone', 'The comment was deleted.');
     if ($reactions && ($kind = submissionKind($post))['kind'] !== 'comment')
         return processReaction($ctx, $job, $reactions, $post, $found['feed'], $kind['text'] ?? null, (bool) $existing, $fail);
     if ($policy === null)
         return $fail('comments-disabled', 'This feed accepts reactions, but no comments.');
     if ($target['depth'] > $policy['maxDepth'])
         return $fail('max-depth', "Replies are nested at most {$policy['maxDepth']} levels deep here.");
-    $editNotAllowed = fn() => $fail('edit-not-allowed', 'This comment was submitted already, and the feed doesn\'t allow edits.');
+    $editNotAllowed = fn() => $fail('edit-not-allowed', $policy['allowEdit'] ? 'It is too late to edit this comment.' : 'This comment was submitted already, and the feed doesn\'t allow edits.');
     // An edit of a published comment that changes only notifyReplies is allowed anyway, so that is decided below.
     if ($existing && !$published && !$policy['allowEdit'])
         return $editNotAllowed();
@@ -752,7 +773,7 @@ function processComment(Ctx $ctx, array $job)
         $publishNow('notify-replies');
         return;
     }
-    if ($published && !$policy['allowEdit'])
+    if ($published && !$allows('allowEdit'))
         return $editNotAllowed();
     // The owner's own comment needs no approval: it is published at once, and never goes into the inbox.
     if (isOwnerUrl($ctx, $source) && isOwnerUrl($ctx, $found['feed']['url'])) {

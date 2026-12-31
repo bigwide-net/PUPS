@@ -400,20 +400,47 @@ function removeLink(object $doc, array $body, array $grant): bool
     return count($doc->links ?? []) !== $before;
 }
 
-function setProperty(object $doc, array $body, array $grant, Config $c): bool
+/**
+ * The granted well-known paths that declare the `property` of a request; without one, the request is refused.
+ * @return array{string, array<array>}
+ */
+function propertyEntries(array $body, array $grant, Config $c): array
 {
     $property = $body['property'] ?? null;
-    $value = $body['value'] ?? null;
     if (!is_string($property) || $property === '' || strlen($property) > 512 || hasUnsafeChars($property))
         throw new HttpError(400, 'invalid_request', 'property must be a URI of at most 512 characters');
     if (str_starts_with($property, PUPS_PROP_PREFIX))
-        throw new HttpError(403, 'property_not_allowed', "PUPS's own properties can't be set");
+        throw new HttpError(403, 'property_not_allowed', "PUPS's own properties can't be changed");
     if ($property === REDIRECT_PROFILE_PROP)
         throw new HttpError(403, 'property_not_allowed', 'Only the owner can move the profile to another domain');
     $prefixes = writePrefixes($grant['scope']);
     $entries = array_filter($c->wellKnown, fn($e) => in_array($property, $e['properties'], true) && in_array($e['path'], $prefixes, true));
     if (!$entries)
         throw new HttpError(403, 'property_not_allowed', 'This property is not allowed for the granted scopes');
+    return [$property, $entries];
+}
+
+/**
+ * Removes a property the app may also set, whoever set it, but only one of bigwide.net: those of other vocabularies are
+ * the owner's to remove, even if the configuration declares them.
+ */
+function removeProperty(object $doc, array $body, array $grant, Config $c): bool
+{
+    [$property] = propertyEntries($body, $grant, $c);
+    if (!str_starts_with($property, BIGWIDE_NS))
+        throw new HttpError(403, 'property_not_allowed', 'Apps can only remove properties of ' . BIGWIDE_NS);
+    if (!isset($doc->properties) || !property_exists($doc->properties, $property))
+        return false;
+    unset($doc->properties->{$property});
+    if (!(array) $doc->properties)
+        unset($doc->properties);
+    return true;
+}
+
+function setProperty(object $doc, array $body, array $grant, Config $c): bool
+{
+    [$property, $entries] = propertyEntries($body, $grant, $c);
+    $value = $body['value'] ?? null;
     if (!is_string($value) || $value === '' || strlen($value) > 2048 || hasUnsafeChars($value))
         throw new HttpError(400, 'invalid_request', 'value must be a non-empty string of at most 2048 characters without control or invisible characters');
     if (array_filter($entries, fn($e) => in_array($property, $e['urlProperties'], true)))
@@ -457,7 +484,7 @@ function onGrantRevoked(string $clientId, Ctx $ctx): void
     }
 }
 
-/** POST <host_meta_endpoint>: apps add, change, remove and order links and set properties in host-meta.json. */
+/** POST <host_meta_endpoint>: apps add, change, remove and order links and set and remove properties in host-meta.json. */
 function hostMetaEndpoint(Request $req, Ctx $ctx): Response
 {
     if ($req->method !== 'POST')
@@ -484,10 +511,13 @@ function hostMetaEndpoint(Request $req, Ctx $ctx): Response
         case 'set-property':
             modifyHostMeta($ctx, fn($doc) => setProperty($doc, $body, $grant, $ctx->config));
             return json(['ok' => true], 201);
+        case 'remove-property':
+            modifyHostMeta($ctx, fn($doc) => removeProperty($doc, $body, $grant, $ctx->config));
+            return new Response(204);
         case 'order':
             modifyHostMeta($ctx, fn($doc) => orderLinks($doc, $body, $grant, $ctx->config));
             return new Response(204);
         default:
-            throw new HttpError(400, 'invalid_request', 'action must be add, remove, set-property or order');
+            throw new HttpError(400, 'invalid_request', 'action must be add, remove, set-property, remove-property or order');
     }
 }

@@ -147,14 +147,17 @@ test('auto-moderation: the comments it publishes are in the inbox, where the own
     eq([inbox($t)['items'], $comments(), $t->get("/pups/comments/status/{$s['guid']}")->json()['status']], [[], [$s['guid']], 'success']);
     eq(inboxAction($t, $item['id'], 'reject')->status, 404);
 
-    // Reject removes it from the site, with the replies to it, from the inbox too, and tells the author.
+    // Reject removes it from the site, where a stub keeps the reply to it, from the inbox too, and tells the author.
     $s2 = $t->get(comment($t, 'c-18', '<p>Me too.</p>'))->json();
     replyTo($t, 'carol.example', $s2['pubUrl']);
     eq(array_map(fn($i) => $i['_inbox']['type'], inbox($t)['items']), ['reply', 'reply']);
     $res = inboxAction($t, $s2['guid'], 'reject');
     eq([$res->status, $res->json()], [200, ['message' => 'Rejected', 'actions' => [['type' => 'display', 'text' => 'Comment rejected and removed.']]]]);
-    eq([$comments(), inbox($t)['items']], [[$s['guid']], []]);
+    eq($comments(), [$s2['guid'], $s['guid']]);
+    eq(stored($t, '/feed/comments/0.json')['items'][0]['_pups']['deleted'], true);
     eq(array_intersect_key($t->get("/pups/comments/status/{$s2['guid']}")->json(), ['status' => 0, 'code' => 0]), ['status' => 'failure', 'code' => 'moderation-rejected']);
+    inboxAction($t, inbox($t)['items'][0]['id'], 'reject');
+    eq([$comments(), inbox($t)['items']], [[$s['guid']], []], 'the stub goes with the last reply');
 
     // On the fallback page, after a confirmation.
     $s3 = $t->get(comment($t, 'c-19', '<p>Nice one.</p>'))->json();

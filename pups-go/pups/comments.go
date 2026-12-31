@@ -192,7 +192,12 @@ func publishedComment(ctx *Ctx, target, id string) obj {
 	if thread == nil {
 		return nil
 	}
-	for _, item := range asList(threadFeed(thread).Doc["items"]) {
+	return commentIn(threadFeed(thread).Doc, id)
+}
+
+// commentIn is the comment id in a comment feed, or nil.
+func commentIn(doc obj, id string) obj {
+	for _, item := range asList(doc["items"]) {
 		if s := itemId(item); s != nil && *s == id {
 			return asObj(item)
 		}
@@ -238,16 +243,22 @@ func commentAddress(ctx *Ctx, target, id string) string {
 	return ""
 }
 
+// threadName is what the titles of comment feeds call the post, or "" if neither it nor its feed has a title.
+func threadName(thread *CommentThreadResult) string {
+	if title, _ := thread.Post["title"].(string); title != "" {
+		return "“" + title + "”"
+	}
+	if feedTitle, ok := thread.Feed.Doc["title"].(string); ok {
+		return "a post in “" + feedTitle + "”"
+	}
+	return ""
+}
+
 // newCommentFeed is a new comment feed, for the comments on what thread answers.
 func newCommentFeed(ctx *Ctx, thread *CommentThreadResult) obj {
 	c := ctx.Config
 	post := thread.Post
-	on := ""
-	if title, _ := post["title"].(string); title != "" {
-		on = "“" + title + "”"
-	} else if feedTitle, ok := thread.Feed.Doc["title"].(string); ok {
-		on = "a post in “" + feedTitle + "”"
-	}
+	on := threadName(thread)
 	var feedName string
 	if thread.Depth == 1 {
 		feedName = "Comments"
@@ -475,7 +486,13 @@ func publishComment(ctx *Ctx, inboxItem obj) (string, obj) {
 				at = p
 			}
 		}
+		if at >= 0 && isDeletedComment(asObj(items[at])) {
+			fail(409, "conflict", "The comment was deleted.")
+		}
 		if at < 0 {
+			if isDeletedComment(thread.Parent) {
+				fail(409, "conflict", "What the comment answers was deleted.")
+			}
 			limit, ok := asInt(policy["commentLimit"])
 			if !ok {
 				limit = COMMENT_POLICY_LIMIT
@@ -517,79 +534,106 @@ func publishComment(ctx *Ctx, inboxItem obj) (string, obj) {
 	return url, built
 }
 
-// UnpublishCommentResult is a comment that unpublishComment() removed, and its address.
+// isDeletedComment is whether an item is the stub of a deleted comment: see unpublishComment().
+func isDeletedComment(item obj) bool {
+	deleted, _ := asObj(item["_pups"])["deleted"].(bool)
+	return deleted
+}
+
+// deletedStub is what stays of a deleted comment with replies: its place in the thread, without its content, author and
+// link.
+func deletedStub(ctx *Ctx, item obj) obj {
+	source := obj{"about": SOURCE_ABOUT}
+	if ref := asObj(item["_source"])["inReplyTo"]; ref != nil {
+		source["inReplyTo"] = ref
+	}
+	stub := obj{
+		"id":             item["id"],
+		"content_html":   "<p><em>This comment was deleted.</em></p>",
+		"date_published": item["date_published"],
+		"date_modified":  isoTime(ctx.Now()),
+		"authors":        []any{obj{"name": "[deleted]"}},
+		"_source":        source,
+		"_commenting":    obj{"about": COMMENTING_ABOUT, "allowComments": false},
+		"_pups":          obj{"about": FEED_SPEC, "deleted": true},
+	}
+	setComments(stub, commentsOf(item))
+	return stub
+}
+
+// UnpublishCommentResult is a comment that unpublishComment() deleted, as it was, and its address.
 type UnpublishCommentResult struct {
 	Item    obj
 	Address string
 }
 
-// unpublishComment removes a published comment, with all replies to it (Feed Submissions "Edits and deletes"), from the
-// comment feed of what it answers, target, and updates the counts up to the post. Returns what was removed: the comment
-// first, and every reply after what it answers; none if it wasn't there.
-func unpublishComment(ctx *Ctx, target, id string) []UnpublishCommentResult {
-	return lockedFiles(ctx.Files, func() []UnpublishCommentResult {
-		removed := []UnpublishCommentResult{}
+// unpublishComment deletes a published comment from the comment feed of what it answers, target, and updates the counts
+// up to the post. One with replies is replaced with a stub, so that the replies stay. One without is removed, and so are
+// the stubs above it that have no other replies. Returns the comment as it was; nil if it wasn't there or was deleted
+// already.
+func unpublishComment(ctx *Ctx, target, id string) *UnpublishCommentResult {
+	return lockedFiles(ctx.Files, func() *UnpublishCommentResult {
 		thread := commentThread(ctx, target)
 		if thread == nil {
-			return removed
+			return nil
 		}
 		level := threadFeed(thread)
-		doc := level.Doc
-		for _, item := range rcvObjects(doc["items"]) {
-			if s := itemId(item); s != nil && *s == id {
-				removed = append(removed, UnpublishCommentResult{item, publicUrl(level.Path, ctx.Config) + "#" + rawurlencode(id)})
-			}
+		comment := commentIn(level.Doc, id)
+		if comment == nil || isDeletedComment(comment) {
+			return nil
 		}
-		if len(removed) == 0 {
-			return removed
+		var path string
+		var replies obj
+		if commentIdRe.MatchString(id) {
+			path = rcvCommentFeedPath(thread.Path, thread.Index, id)
+			replies = parseJsonFeed(ctx.Files.Read(path))
 		}
-		for i := 0; i < len(removed) && i < 10_000; i++ {
-			rid := itemId(removed[i].Item)
-			if rid == nil || !commentIdRe.MatchString(rcvStr(rid)) {
-				continue
+		if len(asList(replies["items"])) > 0 {
+			// The comment feed of the replies names the comment's author, link and title.
+			replies["title"] = "Replies to a deleted comment"
+			if on := threadName(thread); on != "" {
+				replies["title"] = "Replies to a deleted comment on " + on
 			}
-			path := rcvCommentFeedPath(thread.Path, thread.Index, rcvStr(rid))
-			for _, reply := range rcvObjects(parseJsonFeed(ctx.Files.Read(path))["items"]) {
-				if r := itemId(reply); r != nil {
-					removed = append(removed, UnpublishCommentResult{reply, publicUrl(path, ctx.Config) + "#" + rawurlencode(rcvStr(r))})
+			replies["home_page_url"] = ctx.Config.Me
+			if s, ok := thread.Post["url"].(string); ok && httpUrlRe.MatchString(s) {
+				replies["home_page_url"] = s
+			}
+			for _, reply := range rcvObjects(replies["items"]) {
+				if ref := asObj(asObj(reply["_source"])["inReplyTo"]); ref != nil {
+					delete(ref, "feedTitle")
 				}
 			}
-		}
-		kept := []any{}
-		for _, item := range asList(doc["items"]) {
-			if s := itemId(item); s == nil || *s != id {
-				kept = append(kept, item)
+			text := jsonPretty(replies)
+			checkQuota(ctx, map[string]string{path: text})
+			ctx.Files.Write(path, text)
+			items := asList(level.Doc["items"])
+			for i, item := range items {
+				if s := itemId(asObj(item)); s != nil && *s == id {
+					items[i] = deletedStub(ctx, comment)
+				}
+			}
+		} else {
+			gone := id
+			for k := len(thread.Levels) - 1; k >= 0; k-- {
+				l := thread.Levels[k]
+				kept := []any{}
+				for _, item := range asList(l.Doc["items"]) {
+					if s := itemId(item); s == nil || *s != gone {
+						kept = append(kept, item)
+					}
+				}
+				l.Doc["items"] = kept
+				if len(kept) > 0 || k == 0 || !isDeletedComment(commentIn(thread.Levels[k-1].Doc, l.Parent)) {
+					break
+				}
+				gone = l.Parent
 			}
 		}
-		doc["items"] = kept
-		dropReplies(ctx, thread.Path, thread.Index, id, 0)
 		writeThread(ctx, thread)
-		// Their reactions go with them (Reactions "Reactions on the server").
-		ids := []string{}
-		for _, r := range removed {
-			if s := itemId(r.Item); s != nil {
-				ids = append(ids, rcvStr(s))
-			}
-		}
-		dropCommentReactions(ctx, thread.Path, thread.Index, ids)
-		return removed
+		// Its reactions go with it (Reactions "Reactions on the server").
+		dropCommentReactions(ctx, thread.Path, thread.Index, []string{id})
+		return &UnpublishCommentResult{comment, publicUrl(level.Path, ctx.Config) + "#" + rawurlencode(id)}
 	})
-}
-
-// dropReplies deletes the comment feed of the replies to a comment, and theirs, on all levels.
-func dropReplies(ctx *Ctx, feedPath string, index int64, id string, depth int) {
-	if !commentIdRe.MatchString(id) || depth > MAX_DEPTH_LIMIT {
-		return
-	}
-	path := rcvCommentFeedPath(feedPath, index, id)
-	for _, item := range asList(parseJsonFeed(ctx.Files.Read(path))["items"]) {
-		if reply := itemId(item); reply != nil {
-			dropReplies(ctx, feedPath, index, rcvStr(reply), depth+1)
-		}
-	}
-	if ctx.Files.Stat(path) != nil {
-		ctx.Files.Delete(path)
-	}
 }
 
 // --- Comment feed paths and kept items (archive.go) in the forms used here ---------------------------------------

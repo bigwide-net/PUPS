@@ -2,8 +2,8 @@ import { isCleanUrlString, sanitizeText } from 'pups-ui'
 import { commentContent } from './comment-html'
 import { accountHost, handles, handleText, visibleText } from './content'
 import { feedEncryption, isSourceKey } from './encrypted'
-import { type Feed, FetchError, type FeedSource, fetchDoc, findItem, loadFeed, type Post, readLimited, replyRef, resolveUrl, sameRef, splitRef, urlHost } from './feeds'
-import { COMMENTING_ABOUT, commentItem, type CommentFeeds, isSameComment, PUBLISHING, refusal } from './comments'
+import { type Feed, FetchError, type FeedSource, fetchDoc, findItem, loadFeed, type Post, readLimited, resolveUrl, sameRef, splitRef, urlHost } from './feeds'
+import { COMMENTING_ABOUT, commentItem, type CommentFeeds, isDeletedComment, isSameComment, PUBLISHING, refusal } from './comments'
 import { moderateComment, moderationActive, moderationApproves, moderationSettings, type ModerationStore } from './moderation'
 import {
   checkRoomForSubmission, excerptHtml, findInboxItem, ForeignInbox, type InboxContext, InboxFull, inboxItem, modifyInbox, publishedItem, putInboxItem,
@@ -47,7 +47,8 @@ export const PENDING_KEEP_MS = 30 * 24 * 3600_000
 const DATE_SLACK_MS = 30 * 60_000
 /** The policy defaults of Feed Submissions "Policies". */
 const POLICY_DEFAULTS = {
-  title: 'none', minLength: 2, maxLength: 2000, requireSocialSpec: false, allowEdit: false, allowDelete: false, commentLimit: 1000, maxDepth: 5,
+  title: 'none', minLength: 2, maxLength: 2000, requireSocialSpec: false, allowEdit: false as TimedRule, allowDelete: false as TimedRule,
+  commentLimit: 1000, maxDepth: 5,
   // The features of Comment HTML: a missing one is off.
   allowStyle: false, allowLinks: false, allowCode: false, allowQuote: false, allowImages: false, allowTables: false, allowLists: false,
   allowHeadlines: false, urlAutoLinking: false,
@@ -55,6 +56,12 @@ const POLICY_DEFAULTS = {
 /** The deepest nesting of replies that the server publishes. */
 const MAX_DEPTH_LIMIT = 10
 type Policy = typeof POLICY_DEFAULTS
+/** Feed Submissions allowEdit and allowDelete: always, never, or for this many minutes after publication. */
+type TimedRule = boolean | number
+
+/** Whether a rule allows a change that was received at `at` (ms) to an item published at `published`, or not yet. */
+const allowsChange = (rule: TimedRule, published: string | undefined, at: number) =>
+  typeof rule == 'boolean' ? rule : !!rule && (published == undefined || at <= Date.parse(published) + rule * 60_000)
 const MAX_TITLE_CHARS = 300
 const URL_LIMIT = 2048
 const BODY_LIMIT = 16 * 1024
@@ -320,6 +327,7 @@ export async function commentEndpoint(req: Request, r: Receiver): Promise<Respon
     // tell.
     if (existing && !post.reactions && !post.policy!.allowEdit && !post.policy!.allowDelete && !await r.commentFeeds?.published(target, id))
       throw new ReceiverError(400, 'edit-not-allowed', 'This comment was submitted already, and the feed allows neither edits nor deletes')
+    if (post.deleted && !existing && !await r.commentFeeds?.published(target, id)) throw new ReceiverError(400, 'target-gone', 'The comment was deleted')
     try {
       // The owner's own comments don't go into the inbox, nor do reactions; whether it is one is known only later.
       if (!isOwnerUrl(r, source) && !post.reactions) await checkRoomForSubmission(r, id, urlHost(source))
@@ -354,6 +362,8 @@ interface Target {
   reactions?: string[]
   /** The depth a comment would have: 1 on a post, 2 on a comment on a post. */
   depth: number
+  /** Whether it is the stub of a deleted comment: only the replies it has can still be changed and deleted. */
+  deleted: boolean
 }
 
 /**
@@ -366,12 +376,12 @@ async function commentTarget(r: Receiver, target: string): Promise<Target> {
   const [url, id] = splitRef(target)
   if (id == undefined) throw new ReceiverError(400, 'invalid_request', 'Only comments on posts and comments are accepted: target must be a feed URL + #id')
   if (r.feeds.ownerPath(url) == undefined) throw new ReceiverError(400, 'invalid_request', 'target is not a feed on this server')
-  let s, exists, open, depth
+  let s, exists, open, depth, deleted = false
   if (r.commentFeeds?.isCommentFeed(url)) {
     // A reply: the feed's rules apply, also to the post that the thread belongs to.
     const reply = await r.commentFeeds.reply(target)
     if (!reply) throw new ReceiverError(400, 'target-gone', "The comment isn't published (anymore)")
-    ;[s, exists, open, depth] = [reply.submissions, true, reply.open, reply.depth]
+    ;[s, exists, open, depth, deleted] = [reply.submissions, true, reply.open, reply.depth, reply.deleted]
   } else {
     let found
     try {
@@ -395,7 +405,7 @@ async function commentTarget(r: Receiver, target: string): Promise<Target> {
   // (Reactions "Synchronous checks").
   if (policy && !reactions && depth > policy.maxDepth) throw new ReceiverError(400, 'max-depth', `Replies are nested at most ${policy.maxDepth} levels deep here`)
   if (policy && reactions) policy.minLength = Math.max(2, policy.minLength)
-  return { ...policy && { policy }, ...reactions && { reactions }, depth, republish: typeof s.republish == 'string' ? s.republish : 'no' }
+  return { ...policy && { policy }, ...reactions && { reactions }, depth, deleted, republish: typeof s.republish == 'string' ? s.republish : 'no' }
 }
 
 /**
@@ -423,6 +433,8 @@ function toPolicy(p: Record<string, unknown>): Policy {
   for (const [k, dflt] of Object.entries(POLICY_DEFAULTS) as [keyof Policy, unknown][])
     if (typeof p[k] == typeof dflt && (k != 'title' || ['required', 'allowed', 'none'].includes(p[k] as string)))
       (out as Record<string, unknown>)[k] = p[k]
+  for (const k of ['allowEdit', 'allowDelete'] as const)
+    if (Number.isSafeInteger(p[k]) && (p[k] as number) >= 0) out[k] = p[k] as number
   out.maxDepth = Number.isInteger(out.maxDepth) ? Math.max(1, Math.min(MAX_DEPTH_LIMIT, out.maxDepth)) : POLICY_DEFAULTS.maxDepth
   // Lengths are whole numbers, and a comment has at most MAX_COMMENT_CHARS characters, whatever the feed says.
   out.maxLength = Number.isInteger(out.maxLength) ? Math.max(1, Math.min(MAX_COMMENT_CHARS, out.maxLength)) : POLICY_DEFAULTS.maxLength
@@ -695,26 +707,24 @@ function attribution(post: Post, feed: Feed, sourceUrl: string): [string | undef
 // --- Comments (Feed Submissions) ----------------------------------------------------------------------
 
 /**
- * Removes a published comment and the replies to it from the comment feeds and from the inbox (those that were
- * published without review), and queues their mentions again, so that receivers drop them. Returns what was removed.
+ * Deletes a published comment from its comment feed, where a stub stays if it has replies, and from the inbox if it was
+ * published without review, and queues its mentions again, so that receivers drop them. Returns the comment as it was.
  */
 export async function withdrawComment(r: Receiver, target: string, id: string) {
-  if (!r.commentFeeds) return []
+  if (!r.commentFeeds) return
   const answered = await r.commentFeeds.item(target)
   const removed = await r.commentFeeds.unpublish(target, id)
-  const ids = new Set(removed.map(({ item }) => item.id))
+  if (!removed) return
   try {
     await modifyInbox(r, items => {
       const before = items.length
-      items.splice(0, before, ...items.filter(i => !ids.has(i.id) || i._inbox?.type == 'submission'))
+      items.splice(0, before, ...items.filter(i => i.id != id || i._inbox?.type == 'submission'))
       return items.length < before
     })
   } catch (e) {
     if (!(e instanceof ForeignInbox)) throw e
   }
-  await queueMentions(r, removed.map(({ item, address }, i) => ({
-    address, before: item, answered: i ? removed.find(p => sameRef(p.address, replyRef(item._source?.inReplyTo)))?.item : answered,
-  })))
+  await queueMentions(r, [{ address: removed.address, before: removed.item, answered }])
   return removed
 }
 
@@ -748,6 +758,9 @@ async function processComment(r: Receiver, job: Job) {
     throw e
   })
   const published = await r.commentFeeds?.published(job.target, id)
+  const deleted = isDeletedComment(published?.item)
+  // While it waits for approval, an item isn't published yet.
+  const allows = (rule?: TimedRule) => rule != undefined && allowsChange(rule, published && String(published.item.date_published), job.receivedAt)
   let found, gone = false
   try {
     found = await findItem(r.feeds, source, { key: sourceKey })
@@ -765,14 +778,15 @@ async function processComment(r: Receiver, job: Job) {
       r.log('reaction.deleted', { source, target: job.target })
       return
     }
-    if ((existing || published) && policy?.allowDelete) {
+    if (deleted) return void await writeStatus(r, id, { status: 'deleted' })
+    if ((existing || published) && allows(policy?.allowDelete)) {
       await removeInboxItem(r, id)
       if (published) await withdrawComment(r, job.target, id)
       await writeStatus(r, id, { status: 'deleted' })
       r.log('comment.deleted', { source })
       return
     }
-    return fail('item-not-found', 'The comment is not in the author feed.')
+    return fail('item-not-found', published && policy?.allowDelete ? 'It is too late to delete this comment; it stays published.' : 'The comment is not in the author feed.')
   }
   const post = found!.item
   if (!post) return fail(found!.feed.page ? 'invalid-feed' : 'ambiguous-source', 'The comment could not be found in the author feed.')
@@ -787,13 +801,16 @@ async function processComment(r: Receiver, job: Job) {
   // What the owner writes in a restricted feed never gets into another one.
   const secret = own ? await r.commentFeeds?.restricted(source) : undefined
   if (secret && secret != await r.commentFeeds!.restricted(job.target)) return fail('fetch-failed', 'The author feed is restricted.')
+  // Its replies answered what it said: a stub never gets a new text, and takes no new replies or reactions.
+  if (deleted) return fail('edit-not-allowed', "The comment was deleted, and can't be published again.")
+  if (target.deleted && !published) return fail('target-gone', 'The comment was deleted.')
   if (reactions) {
     const kind = submissionKind(post)
     if (kind.kind != 'comment') return processReaction(r, job, reactions, post, found!.feed, kind.kind == 'reaction' ? kind.text : undefined, !!existing, fail)
   }
   if (!policy) return fail('comments-disabled', 'This feed accepts reactions, but no comments.')
   if (target.depth > policy.maxDepth) return fail('max-depth', `Replies are nested at most ${policy.maxDepth} levels deep here.`)
-  const editNotAllowed = () => fail('edit-not-allowed', "This comment was submitted already, and the feed doesn't allow edits.")
+  const editNotAllowed = () => fail('edit-not-allowed', policy.allowEdit ? 'It is too late to edit this comment.' : "This comment was submitted already, and the feed doesn't allow edits.")
   // An edit of a published comment that changes only notifyReplies is allowed anyway, so that is decided below.
   if (existing && !published && !policy.allowEdit) return editNotAllowed()
   if (target.republish == 'summary' && !(typeof post.url == 'string' && /^https?:\/\//i.test(post.url) && isCleanUrlString(post.url)))
@@ -860,7 +877,7 @@ async function processComment(r: Receiver, job: Job) {
   // A change of notifyReplies alone needs neither approval nor allowEdit (Feed Submissions "Edits and deletes"), and
   // changes no mentions.
   if (published && isSameComment(item, published.item, true)) return void await publishNow('notify-replies')
-  if (published && !policy.allowEdit) return editNotAllowed()
+  if (published && !allows(policy.allowEdit)) return editNotAllowed()
   // The owner's own comment needs no approval: it is published at once, and never goes into the inbox.
   if (own) return void await publishNow('own')
   const settings = moderationSettings(await r.moderation?.load())

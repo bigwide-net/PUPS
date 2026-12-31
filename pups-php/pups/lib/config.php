@@ -17,6 +17,8 @@ const IDENTITY_KEYS_REL = 'https://bigwide.net/ns/identity-keys';
 const ISSUER_PROP = 'https://bigwide.net/ns/issuer';
 /** Ownership marker property on links that PUPS added for an app. */
 const PUPS_CLIENT_PROP = 'https://bigwide.net/ns/pups#client';
+/** The namespace of the bigwide.net properties, the only ones apps may remove from host-meta.json. */
+const BIGWIDE_NS = 'https://bigwide.net/ns/';
 const PUPS_PROP_PREFIX = 'https://bigwide.net/ns/pups#';
 /** Links to the site's Markdown pages (Site Profiles "Pages"). */
 const PAGES_REL = 'https://bigwide.net/ns/pages';

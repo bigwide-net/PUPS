@@ -135,17 +135,18 @@ describe('auto-moderation', () => {
     expect([inbox(files).items, comments(), (await status(`${ORIGIN}/pups/comments/status/${s.guid}`)).status]).toEqual([[], [s.guid], 'success'])
     expect((await action(item.id, 'reject')).status).toBe(404)
 
-    // Reject removes it from the site, with the replies to it, and tells the author.
+    // Reject removes it from the site, where a stub keeps the reply to it, and from the inbox, and tells the author.
     const s2 = await status(await comment('c-18', '<p>Me too.</p>'))
     await replyTo('carol.example', s2.pubUrl)
     expect(inbox(files).items.map((i: any) => i._inbox.type)).toEqual(['reply', 'reply'])
     const res = await action(s2.guid, 'reject')
     expect([res.status, await res.json()]).toEqual([200, { message: 'Rejected', actions: [{ type: 'display', text: 'Comment rejected and removed.' }] }])
-    expect(comments()).toEqual([s.guid])
-    expect(files.has('/feed/comments/0/1.json') && stored('/feed/comments/0/1.json').items).toBeFalsy()
+    expect(comments()).toEqual([s2.guid, s.guid])
+    expect(stored('/feed/comments/0.json').items[0]._pups.deleted).toBe(true)
     expect(await status(`${ORIGIN}/pups/comments/status/${s2.guid}`)).toMatchObject({ status: 'failure', code: 'moderation-rejected' })
-    // Carol's reply went with it, from the inbox too.
-    expect(inbox(files).items).toEqual([])
+    // Carol's reply stays until it is rejected, too; then the stub goes.
+    await action(inbox(files).items[0].id, 'reject')
+    expect([inbox(files).items, comments()]).toEqual([[], [s.guid]])
 
     // On the fallback page, after a confirmation.
     const s3 = await status(await comment('c-19', '<p>Nice one.</p>'))

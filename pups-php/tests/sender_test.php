@@ -88,7 +88,7 @@ test('sending mentions: notifyReplies can be changed without allowEdit and witho
     eq(stored($t, '/feed/comments/0.json')['items'][0]['_commenting']['notifyReplies'] ?? null, false);
 });
 
-test('sending mentions: edits and deletes send the mentions again, also for the replies removed with a comment', function () {
+test('sending mentions: edits and deletes send the mentions again, but not for the replies that stay', function () {
     [$t, $bob, $bobs] = withBob(['allowEdit' => true, 'allowDelete' => true]);
     mentionable($t, 'bob.example');
     mentionable($t, 'dave.example');
@@ -106,8 +106,11 @@ test('sending mentions: edits and deletes send the mentions again, also for the 
     serve($t, 'https://bob.example/comments.json', []);
     webmention($t, COMMENTS, 'https://bob.example/comments.json#c-17', ORIGIN . '/feed.json#p-12');
     processQueue($t->ctx);
-    eq($t->ctx->files->read("/feed/comments/0/$bob.json"), null);
-    eq(sent($t), [['https://bob.example/mention', ['source' => $carol, 'target' => $bobs]]], 'Bob is told again about the reply removed with his comment');
+    eq([$t->ctx->files->stat("/feed/comments/0/$bob.json") !== null, sent($t)], [true, []], 'the reply stays');
+    serve($t, 'https://carol.example/comments.json', []);
+    webmention($t, COMMENTS, 'https://carol.example/comments.json#r-1', $bobs);
+    processQueue($t->ctx);
+    eq([$t->ctx->files->read("/feed/comments/0/$bob.json"), sent($t)], [null, []], 'the stub names nobody to tell');
 });
 
 test('sending mentions: retries after 5xx, not after 4xx; remembers domains without an endpoint', function () {

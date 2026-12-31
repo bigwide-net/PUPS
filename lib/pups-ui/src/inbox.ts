@@ -28,7 +28,7 @@ export function dismissConfirmPage(site: string, i: DismissItem): Response {
   const [verb, question] = i.action == 'approve' ? ['Publish Comment', `Publish this ${i.what}?`]
     : i.action == 'reject' ? ['Reject Comment', `Reject this ${i.what}?`] : ['Dismiss', `Dismiss this ${i.what}?`]
   return page(question, `<h1>${h(question)}</h1>
-${i.action == 'reject' ? `<p>It was published without your review. Rejecting removes it, and the replies to it, from your site, and tells its author that you rejected it.</p>\n` : ''}<p>${i.author ? `From <strong>${h(visible(i.author))}</strong>${i.account ? ` (${h(visible(i.account))})` : ''}, ` : ''}source <code>${h(visible(i.source))}</code></p>
+${i.action == 'reject' ? `<p>It was published without your review. Rejecting removes it from your site, and tells its author that you rejected it.</p>\n` : ''}<p>${i.author ? `From <strong>${h(visible(i.author))}</strong>${i.account ? ` (${h(visible(i.account))})` : ''}, ` : ''}source <code>${h(visible(i.source))}</code></p>
 ${i.title ? `<p><strong>${h(visible(i.title))}</strong></p>` : ''}
 <blockquote>${h(i.excerpt)}</blockquote>
 <form method="post">

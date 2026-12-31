@@ -56,7 +56,7 @@ export async function approveItem(r: Receiver, id: string, via: string): Promise
 }
 
 /**
- * Removes a comment that was published without review, and the replies to it, from the comment feeds, removes it from the
+ * Deletes a comment that was published without review (withdrawComment()), removes it from the
  * inbox, and tells its author on the status page (Feed Submissions `moderation-rejected`). Returns whether the comment
  * was still published. Throws ReceiverError 404 if the item isn't in the inbox, 409 if it can't be rejected.
  */
@@ -67,8 +67,8 @@ export async function rejectItem(r: Receiver, id: string, via: string): Promise<
   const removed = await withdrawComment(r, item._inbox.target, id)
   await removeInboxItem(r, id)
   await writeStatus(r, id, { status: 'failure', code: 'moderation-rejected', text: 'The owner removed the comment.' })
-  r.log('inbox.rejected', { id, removed: removed.length, via })
-  return removed.length > 0
+  r.log('inbox.rejected', { id, removed: !!removed, via })
+  return !!removed
 }
 
 /** POST /pups/inbox/action?id=…&key=… (Feed Actions "Performing an action"). */

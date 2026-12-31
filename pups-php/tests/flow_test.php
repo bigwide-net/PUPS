@@ -572,6 +572,36 @@ test('host-meta.json: profile images in /pups/images/ and their URL properties',
     eq($t->get('/pups/apps')->status, 200);
 });
 
+test('host-meta.json: removes only bigwide.net properties of granted well-known paths', function () {
+    $ns = 'https://bigwide.net/ns/';
+    $other = 'https://other.example/x';
+    $t = new T(['well_known_paths' => [
+        ['path' => '/.well-known/about.md', 'properties' => ["{$ns}name", "{$ns}theme-color", $other]],
+        ['path' => '/pups/images/', 'properties' => ["{$ns}banner"], 'url_properties' => ["{$ns}banner"]],
+    ]]);
+    ok($t->get('/personal-storage.json')->json()['property_removal'] ?? false, 'the configuration document says so');
+    // Whoever set them: here the owner did.
+    $props = ["{$ns}name" => 'Alice', "{$ns}banner" => ORIGIN . '/pups/images/b.png', "{$ns}post-url-template" => ORIGIN . '/p/{feed}/{index}',
+        "{$ns}redirect-profile" => 'https://new.example/', "{$ns}pups#x" => 'a', $other => 'b', 'https://unknown.example/y' => 'c'];
+    $t->ctx->files->write('/.well-known/host-meta.json', json_encode(['links' => [], 'properties' => $props]));
+    $tok = $t->connect($t->registerClient('app.example'), 'write:/.well-known/about.md')['access_token'];
+    $remove = fn($p) => $t->hostMeta($tok, ['action' => 'remove-property', 'property' => $p])->status;
+    $now = fn() => $t->get('/.well-known/host-meta.json')->json()['properties'] ?? null;
+    eq($t->hostMeta($tok, ['action' => 'set-property', 'property' => $other, 'value' => 'b'])->status, 201, 'declared: may be set');
+    foreach (["{$ns}banner", "{$ns}post-url-template", "{$ns}redirect-profile", "{$ns}pups#x", $other, 'https://unknown.example/y'] as $p)
+        eq($remove($p), 403, $p);
+    foreach (['', null, [], str_repeat('x', 600)] as $p)
+        eq($remove($p), 400);
+    eq($remove("{$ns}theme-color"), 204, 'not set');
+    eq($now(), $props, 'nothing changed');
+    eq($remove("{$ns}name"), 204);
+    unset($props["{$ns}name"]);
+    eq($now(), $props, 'only the one');
+    $t->ctx->files->write('/.well-known/host-meta.json', json_encode(['links' => [], 'properties' => ["{$ns}name" => 'Alice']]));
+    eq($remove("{$ns}name"), 204);
+    eq($now(), null, 'no empty properties');
+});
+
 test('host-meta.json: publishes pages with titles, hidden flags and a footer, and orders them', function () {
     $t = new T();
     $pages = 'https://bigwide.net/ns/pages';

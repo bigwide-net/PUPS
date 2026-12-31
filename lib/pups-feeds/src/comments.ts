@@ -1,7 +1,6 @@
 import {
   allowsComments, archiveOwner, canonical, COMMENT_ID, commentFeedParts, commentFeedPath, commentsOf, type Committed, FEED_SPEC, FeedError,
-  type FeedHost, type FeedPathEntry, isFeedPath, isKept, itemId, itemIndex, type JsonObject, keptFileOwner, KeptFeed, parseJsonFeed, replyFeeds,
-  setComments,
+  type FeedHost, type FeedPathEntry, isFeedPath, isKept, itemId, itemIndex, type JsonObject, keptFileOwner, KeptFeed, parseJsonFeed, setComments,
 } from './kept'
 import { autoApproves, readersOf, restriction } from './access'
 import { countReactions, parseReactions, type Reactions, reactionsPath, reactionsText, setReactions } from './reactions'
@@ -23,6 +22,7 @@ export const COMMENT_LIMIT = 1000
 /** Feed Submissions' default `maxDepth`, and the deepest nesting the server publishes. */
 export const MAX_DEPTH = 5
 export const MAX_DEPTH_LIMIT = 10
+const SOURCE_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Source.md'
 const SUBMISSIONS_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md'
 
 /** A policy's `maxDepth` as the server applies it: Feed Submissions' default if it is missing, and between 1 and MAX_DEPTH_LIMIT. */
@@ -126,19 +126,25 @@ export async function commentThread(o: ThreadHost, target: string): Promise<Thre
   return { ...thread, levels, depth: levels.length }
 }
 
-/** A new comment feed, for the comments on what `t` answers. */
-function newCommentFeed(host: FeedHost, t: Thread): JsonObject {
+const httpUrl = (u: unknown) => typeof u == 'string' && /^https?:\/\//i.test(u) ? u : undefined
+
+/** What the titles of comment feeds call the post, if it or its feed has a title. */
+function threadName(t: Thread) {
   const title = typeof t.post.title == 'string' && t.post.title ? t.post.title : undefined
   const feedTitle = typeof t.feed.doc.title == 'string' ? t.feed.doc.title : undefined
-  const on = title != undefined ? `“${title}”` : feedTitle != undefined ? `a post in “${feedTitle}”` : undefined
+  return title != undefined ? `“${title}”` : feedTitle != undefined ? `a post in “${feedTitle}”` : undefined
+}
+
+/** A new comment feed, for the comments on what `t` answers. */
+function newCommentFeed(host: FeedHost, t: Thread): JsonObject {
+  const on = threadName(t)
   const by = (t.parent.authors as JsonObject[] | undefined)?.[0]?.name
   const name = t.depth == 1 ? on != undefined ? `Comments on ${on}` : 'Comments'
     : `Replies to a comment${typeof by == 'string' && by ? ` by ${by}` : ''}${on != undefined ? ` on ${on}` : ''}`
-  const http = (u: unknown) => typeof u == 'string' && /^https?:\/\//i.test(u) ? u : undefined
   return {
     version: 'https://jsonfeed.org/version/1.1',
     title: name,
-    home_page_url: http(t.parent.url) ?? http(t.post.url) ?? host.me,
+    home_page_url: httpUrl(t.parent.url) ?? httpUrl(t.post.url) ?? host.me,
     feed_url: host.publicUrl(last(t.levels).path),
     user_comment: `${t.depth == 1 ? 'The comments on' : 'The replies to'} ${t.parentAddress} that the owner approved, republished by a Personal Upload Server (PUPS) following ${FEED_SPEC} and ${SUBMISSIONS_SPEC}.`,
     _pups: { about: FEED_SPEC, pupsControlled: true, inReplyTo: t.parentAddress },
@@ -178,12 +184,11 @@ export function commentCounts(doc: JsonObject | undefined): [number, number] {
  * What writing the comment feeds of a thread means after the deepest one changed, from the bottom up: each one, or its
  * deletion when it is empty, then the counts of the item it answers in the level above, and last the post's. A comment
  * without replies has `{count: 0, total: 0}` while it can get replies, at a depth below the policy's `maxDepth`.
- * `drop` are further files to delete.
  */
-async function writeThread(host: FeedHost, t: Thread, drop: string[] = []): Promise<Committed> {
+async function writeThread(host: FeedHost, t: Thread): Promise<Committed> {
   const maxDepth = maxDepthOf(commentPolicy(t.feed)?.maxDepth)
   const files: Committed['files'] = []
-  const deletes = [...drop]
+  const deletes: string[] = []
   for (let k = t.levels.length - 1; k >= 0; k--) {
     const { path, parent, doc } = t.levels[k]!
     const [count, total] = commentCounts(doc)
@@ -223,7 +228,9 @@ export async function publishComment(host: FeedHost, t: Thread, build: (republis
   const items = doc.items as JsonObject[]
   const id = itemId(comment)!
   const at = items.findIndex(i => itemId(i) == id)
+  if (isDeletedComment(items[at])) throw new FeedError(409, 'conflict', 'The comment was deleted.')
   if (at < 0) {
+    if (isDeletedComment(t.parent)) throw new FeedError(409, 'conflict', 'What the comment answers was deleted.')
     const limit = Number.isInteger(policy?.commentLimit) ? policy!.commentLimit as number : COMMENT_LIMIT
     if (commentCounts(t.levels[0]!.doc)[1] >= limit) throw new FeedError(409, 'comment-limit', `The post has ${limit} comments, as many as the feed allows.`)
     setComments(comment, open)
@@ -242,38 +249,70 @@ export async function publishComment(host: FeedHost, t: Thread, build: (republis
   return { address: withId(host.publicUrl(level.path), id), committed: await writeThread(host, t) }
 }
 
+/** Whether an item is the stub of a deleted comment: see unpublishComment(). */
+export const isDeletedComment = (item: JsonObject | undefined) => isObject(item?._pups) && item._pups.deleted == true
+
+/** What stays of a deleted comment with replies: its place in the thread, without its content, author and link. */
+function stubOf(host: FeedHost, item: JsonObject): JsonObject {
+  const inReplyTo = isObject(item._source) ? item._source.inReplyTo ?? null : null
+  const stub: JsonObject = {
+    id: item.id,
+    content_html: '<p><em>This comment was deleted.</em></p>',
+    date_published: item.date_published,
+    date_modified: isoNow(host),
+    authors: [{ name: '[deleted]' }],
+    _source: { about: SOURCE_SPEC, ...inReplyTo != null && { inReplyTo } },
+    _commenting: { about: SUBMISSIONS_SPEC, allowComments: false },
+    _pups: { about: FEED_SPEC, deleted: true },
+  }
+  setComments(stub, commentsOf(item))
+  return stub
+}
+
 /**
- * Removes a published comment, with all replies to it (Feed Submissions "Edits and deletes"), from the comment feed of
- * what it answers, and updates the counts up to the post. Returns what to write, and what was removed, each with its
- * address:
- * the comment first, and every reply after what it answers. Undefined if it wasn't there.
+ * Deletes a published comment from the comment feed of what it answers, and updates the counts up to the post. One with
+ * replies is replaced with a stub, so that the replies stay. One without is removed, and so are the stubs above it that
+ * have no other replies. Returns what to write, and the comment as it was, with its address. Undefined if it wasn't
+ * there, or was deleted already.
  */
 export async function unpublishComment(host: FeedHost, t: Thread, id: string)
-  : Promise<{ committed: Committed; removed: { item: JsonObject; address: string }[] } | undefined> {
+  : Promise<{ committed: Committed; removed: { item: JsonObject; address: string } } | undefined> {
   const level = last(t.levels)
-  const items = level.doc?.items as JsonObject[] | undefined
-  const comment = items?.find(i => itemId(i) == id)
-  if (!comment) return
-  const removed = [{ item: comment, address: withId(host.publicUrl(level.path), id) }]
-  for (let i = 0; i < removed.length && i < 10_000; i++) {
-    const rid = itemId(removed[i]!.item)
-    const path = rid != undefined && COMMENT_ID.test(rid) ? commentFeedPath(t.path, t.index, rid) : undefined
-    for (const reply of path == undefined ? [] : parseJsonFeed(await host.read(path))?.items as JsonObject[] ?? [])
-      if (isObject(reply) && itemId(reply) != undefined) removed.push({ item: reply, address: withId(host.publicUrl(path!), itemId(reply)!) })
+  const comment = find(level.doc, id)
+  if (!comment || isDeletedComment(comment)) return
+  const files: Committed['files'] = []
+  const path = COMMENT_ID.test(id) ? commentFeedPath(t.path, t.index, id) : undefined
+  const replies = path == undefined ? undefined : parseJsonFeed(await host.read(path))
+  if (replies && (replies.items as unknown[]).length) {
+    level.doc!.items = (level.doc!.items as JsonObject[]).map(i => i == comment ? stubOf(host, i) : i)
+    // The comment feed of the replies names the comment's author, link and title.
+    const on = threadName(t)
+    replies.title = `Replies to a deleted comment${on != undefined ? ` on ${on}` : ''}`
+    replies.home_page_url = httpUrl(t.post.url) ?? host.me
+    for (const r of replies.items as JsonObject[])
+      if (isObject(r) && isObject(r._source) && isObject(r._source.inReplyTo)) delete r._source.inReplyTo.feedTitle
+    files.push({ path: path!, text: JSON.stringify(replies, null, 4) })
+  } else {
+    let gone = id
+    for (let k = t.levels.length - 1; k >= 0; k--) {
+      const { doc, parent } = t.levels[k]!
+      doc!.items = (doc!.items as JsonObject[]).filter(i => itemId(i) != gone)
+      if ((doc!.items as unknown[]).length || !k || !isDeletedComment(find(t.levels[k - 1]!.doc, parent))) break
+      gone = parent
+    }
   }
-  level.doc!.items = items!.filter(i => i != comment)
-  const committed = await writeThread(host, t, await replyFeeds(host, t.path, t.index, [id]))
-  // Their reactions go with them (Reactions "Reactions on the server").
-  const path = reactionsPath(t.path, t.index)
-  const record = parseReactions(await host.read(path))
-  const ids = removed.map(({ item }) => itemId(item)).filter(i => i != undefined && record.comments?.[i])
-  if (ids.length) {
-    for (const i of ids) delete record.comments![i!]
+  const committed = await writeThread(host, t)
+  committed.files.unshift(...files)
+  // Its reactions go with it (Reactions "Reactions on the server").
+  const reactions = reactionsPath(t.path, t.index)
+  const record = parseReactions(await host.read(reactions))
+  if (record.comments?.[id]) {
+    delete record.comments[id]
     const text = reactionsText(record)
-    if (text == undefined) committed.deletes.push(path)
-    else committed.files.unshift({ path, text })
+    if (text == undefined) committed.deletes.push(reactions)
+    else committed.files.unshift({ path: reactions, text })
   }
-  return { committed, removed }
+  return { committed, removed: { item: comment, address: withId(host.publicUrl(level.path), id) } }
 }
 
 /**
@@ -346,12 +385,12 @@ export function commentFeeds(o: CommentFeedOptions) {
       return path != undefined && keptFileOwner(path, o.wellKnown) != undefined && archiveOwner(path, o.wellKnown) == undefined
     },
     /**
-     * For a reply to the published comment `target`: its depth, the `_submissions` of the post's feed, and whether the
-     * post takes comments. Undefined if the comment isn't published.
+     * For a reply to the published comment `target`: its depth, the `_submissions` of the post's feed, whether the post
+     * takes comments, and whether the comment was deleted, so that only a stub is left. Undefined if the comment isn't published.
      */
     async reply(target: string) {
       const t = await thread(target)
-      return t && { depth: t.depth, submissions: isObject(t.feed.doc._submissions) ? t.feed.doc._submissions : undefined, open: allowsComments(t.post) }
+      return t && { depth: t.depth, submissions: isObject(t.feed.doc._submissions) ? t.feed.doc._submissions : undefined, open: allowsComments(t.post), deleted: isDeletedComment(t.parent) }
     },
     /** Whether `host` may not read, and therefore not comment on, `target`: its feed is restricted (Restricted Feeds) and doesn't list the host. */
     async refuses(target: string, host: string) {
@@ -419,11 +458,11 @@ export function commentFeeds(o: CommentFeedOptions) {
       if (c) await o.write(c)
       return !!c
     }),
-    /** Removes a published comment, with its replies, from those on `target`. Returns what was removed, the comment first. */
+    /** Deletes a published comment from those on `target`, see unpublishComment(). Returns it as it was, with its address. */
     unpublish: (target: string, id: string) => locked(target, async t => {
       const r = t && await unpublishComment(o.host, t, id)
       if (r) await o.write(r.committed)
-      return r?.removed ?? []
+      return r?.removed
     }),
   }
 }

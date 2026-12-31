@@ -390,10 +390,27 @@ func TestCommentFeedReplies(t *testing.T) {
 	erin := str(cfAt(cfInboxItems(a), 0, "id"))
 	eq(t, cfInboxAction(a, erin, "approve").Obj()["message"], "The post has 3 comments, as many as the feed allows.")
 
-	// Bob deletes his comment: the replies go with it.
-	cfServe(a, "https://bob.example/comments.json", []any{})
-	cfWebmention(a, cfComments, "https://bob.example/comments.json#c-17", ORIGIN+"/feed.json#p-12")
-	processQueue(a.Ctx)
+	// Bob deletes his comment: a stub keeps the replies, and tells nothing of him.
+	eq(t, cfWithdraw(a, "bob.example", "c-17", ORIGIN+"/feed.json#p-12")["status"], "deleted")
+	stub := asObj(cfAt(cfStored(a, "/feed/comments/0.json"), "items", 0))
+	eq(t, []any{stub["id"], stub["content_html"], stub["authors"], cfAt(stub, "_commenting", "allowComments"), cfAt(stub, "_pups", "deleted")},
+		[]any{bob, "<p><em>This comment was deleted.</em></p>", []any{obj{"name": "[deleted]"}}, false, true})
+	eq(t, []any{stub["url"], cfAt(stub, "_source", "accounts"), cfAt(stub, "_source", "markdown")}, []any{nil, nil, nil})
+	eq(t, cfAt(stub, "_source", "comments"), obj{"feedUrl": bobs, "count": 1, "total": 2})
+	left := cfStored(a, "/feed/comments/0/"+bob+".json")
+	eq(t, []any{left["title"], left["home_page_url"], cfItemIds(left)},
+		[]any{"Replies to a deleted comment on “Is RSS the better social network?”", ORIGIN + "/", []any{carol}})
+	eq(t, cfAt(cfPost(a), "_source", "comments"), obj{"feedUrl": top, "count": 1, "total": 3})
+	// It takes no new replies, and can't be published again. Deleting it again changes nothing.
+	res = cfWebmention(a, cfComments, "https://erin.example/comments.json#r-9", top+"#"+bob)
+	eq(t, []any{res.Status, res.Obj()["error"]}, []any{400, "target-gone"})
+	eq(t, a.Get(cfComment(t, a)).Obj()["code"], "edit-not-allowed")
+	eq(t, cfWithdraw(a, "bob.example", "c-17", ORIGIN+"/feed.json#p-12")["status"], "deleted")
+
+	// Carol can still delete her reply, and leaves a stub too. With Dave's, the last one, all stubs go.
+	eq(t, cfWithdraw(a, "carol.example", "r-1", top+"#"+bob)["status"], "deleted")
+	eq(t, cfAt(cfStored(a, "/feed/comments/0/"+bob+".json"), "items", 0, "_pups", "deleted"), true)
+	eq(t, cfWithdraw(a, "dave.example", "r-1", bobs+"#"+carol)["status"], "deleted")
 	for _, gone := range []string{"/feed/comments/0.json", "/feed/comments/0/" + bob + ".json", "/feed/comments/0/" + carol + ".json"} {
 		ok(t, a.Ctx.Files.Stat(gone) == nil, gone)
 	}
@@ -406,6 +423,42 @@ func TestCommentFeedReplies(t *testing.T) {
 	ok(t, a.Ctx.Files.Stat("/feed/comments/0/"+erin+".json") != nil, "a reply to Erin")
 	cfPostTo(a, tok, obj{"id": "p-12", "_pups": obj{"delete": true}})
 	ok(t, a.Ctx.Files.Stat("/feed/comments/0.json") == nil && a.Ctx.Files.Stat("/feed/comments/0/"+erin+".json") == nil, "the thread is gone")
+}
+
+// cfWithdraw removes an item from the comment feed of host and sends its webmention again. Returns the status page.
+func cfWithdraw(a *TestApp, host, id, target string) obj {
+	cfServe(a, "https://"+host+"/comments.json", []any{})
+	url := str(cfWebmention(a, cfComments, "https://"+host+"/comments.json#"+id, target).Obj()["statusUrl"])
+	processQueue(a.Ctx)
+	return a.Get(url).Obj()
+}
+
+// comment feeds: edits and deletes only for the minutes that the policy gives
+func TestCommentFeedTimeLimits(t *testing.T) {
+	a, tok := cfSetup(t, obj{"allowEdit": 15, "allowDelete": 30}, "full")
+	cfPostTo(a, tok, obj{"id": "p-12", "content_text": "I think so."})
+	cfComment(t, a)
+	// The time doesn't run while it waits for approval.
+	a.Offset += 3600_000
+	eq(t, a.Get(cfComment(t, a, "c-17", "<p>Second version.</p>")).Obj()["status"], "pending")
+	id := str(cfAt(cfInboxItems(a), 0, "id"))
+	cfInboxAction(a, id, "approve")
+	a.Offset += 14 * 60_000
+	eq(t, a.Get(cfComment(t, a, "c-17", "<p>In time.</p>")).Obj()["status"], "pending")
+	// Approved later, but sent in time.
+	a.Offset += 2 * 60_000
+	cfInboxAction(a, id, "approve")
+	s := a.Get(cfComment(t, a, "c-17", "<p>Too late.</p>")).Obj()
+	eq(t, []any{s["code"], s["text"]}, []any{"edit-not-allowed", "It is too late to edit this comment."})
+	eq(t, cfAt(cfStored(a, "/feed/comments/0.json"), "items", 0, "content_html"), "<p>In time.</p>")
+
+	a.Offset += 15 * 60_000
+	s = cfWithdraw(a, "bob.example", "c-17", ORIGIN+"/feed.json#p-12")
+	eq(t, s["code"], "item-not-found")
+	includes(t, str(s["text"]), "too late")
+	a.Offset -= 2 * 60_000
+	eq(t, cfWithdraw(a, "bob.example", "c-17", ORIGIN+"/feed.json#p-12")["status"], "deleted")
+	ok(t, a.Ctx.Files.Stat("/feed/comments/0.json") == nil, "gone")
 }
 
 // comment feeds: take inReplyTo in the object form, and name their own feed and title, or the answered comment's, in

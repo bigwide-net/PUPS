@@ -119,8 +119,14 @@ function isCommentRef(Ctx $ctx, string $target): bool
 function publishedComment(Ctx $ctx, string $target, string $id): ?\stdClass
 {
     $thread = commentThread($ctx, $target);
-    foreach (($thread ? threadFeed($thread)['doc'] : null)?->items ?? [] as $item)
-        if (itemId($item) === $id)
+    return $thread ? commentIn(threadFeed($thread)['doc'], $id) : null;
+}
+
+/** The comment `id` in a comment feed, or null. */
+function commentIn(?\stdClass $doc, string $id): ?\stdClass
+{
+    foreach ($doc->items ?? [] as $item)
+        if ($item instanceof \stdClass && itemId($item) === $id)
             return $item;
     return null;
 }
@@ -157,14 +163,20 @@ function commentAddress(Ctx $ctx, string $target, string $id): ?string
     return $thread ? publicUrl(threadFeed($thread)['path'], $ctx->config) . '#' . rawurlencode($id) : null;
 }
 
+/** What the titles of comment feeds call the post, or null if neither it nor its feed has a title. */
+function threadName(array $thread): ?string
+{
+    $title = $thread['post']->title ?? null;
+    $feedTitle = $thread['feed']->doc->title ?? null;
+    return is_string($title) && $title !== '' ? "“{$title}”" : (is_string($feedTitle) ? "a post in “{$feedTitle}”" : null);
+}
+
 /** A new comment feed, for the comments on what `thread` answers. */
 function newCommentFeed(Ctx $ctx, array $thread): \stdClass
 {
     $c = $ctx->config;
     $post = $thread['post'];
-    $title = is_string($post->title ?? null) && $post->title !== '' ? $post->title : null;
-    $feedTitle = is_string($thread['feed']->doc->title ?? null) ? $thread['feed']->doc->title : null;
-    $on = $title !== null ? "“{$title}”" : ($feedTitle !== null ? "a post in “{$feedTitle}”" : null);
+    $on = threadName($thread);
     if ($thread['depth'] === 1)
         $feedName = $on !== null ? "Comments on $on" : 'Comments';
     else {
@@ -308,7 +320,11 @@ function publishComment(Ctx $ctx, array $inboxItem, ?\stdClass &$built = null): 
         foreach ($doc->items as $p => $item)
             if (itemId($item) === $comment->id)
                 $at = $p;
+        if ($at !== null && isDeletedComment($doc->items[$at]))
+            throw new HttpError(409, 'conflict', 'The comment was deleted.');
         if ($at === null) {
+            if (isDeletedComment($thread['parent']))
+                throw new HttpError(409, 'conflict', 'What the comment answers was deleted.');
             $limit = is_int($policy?->commentLimit ?? null) ? $policy->commentLimit : COMMENT_POLICY_LIMIT;
             if (commentCounts($thread['levels'][0]['doc'])[1] >= $limit)
                 throw new HttpError(409, 'comment-limit', "The post has $limit comments, as many as the feed allows.");
@@ -333,50 +349,70 @@ function publishComment(Ctx $ctx, array $inboxItem, ?\stdClass &$built = null): 
     });
 }
 
+/** Whether an item is the stub of a deleted comment: see unpublishComment(). */
+function isDeletedComment(?\stdClass $item): bool
+{
+    return ($item->_pups->deleted ?? null) === true;
+}
+
+/** What stays of a deleted comment with replies: its place in the thread, without its content, author and link. */
+function deletedStub(Ctx $ctx, \stdClass $item): \stdClass
+{
+    $stub = (object) [
+        'id' => $item->id,
+        'content_html' => '<p><em>This comment was deleted.</em></p>',
+        'date_published' => $item->date_published ?? null,
+        'date_modified' => gmdate('Y-m-d\TH:i:s\Z', intdiv($ctx->now(), 1000)),
+        'authors' => [(object) ['name' => '[deleted]']],
+        '_source' => (object) (['about' => SOURCE_ABOUT] + (isset($item->_source->inReplyTo) ? ['inReplyTo' => $item->_source->inReplyTo] : [])),
+        '_commenting' => (object) ['about' => COMMENTING_ABOUT, 'allowComments' => false],
+        '_pups' => (object) ['about' => FEED_SPEC, 'deleted' => true],
+    ];
+    setComments($stub, commentsOf($item));
+    return $stub;
+}
+
 /**
- * Removes a published comment, with all replies to it (Feed Submissions "Edits and deletes"), from the comment
- * feed of what it answers, `target`, and updates the counts up to the post. Returns what was removed,
- * each ['item', 'address']: the comment first, and every reply after what it answers; [] if it wasn't there.
+ * Deletes a published comment from the comment feed of what it answers, `target`, and updates the counts up to the
+ * post. One with replies is replaced with a stub, so that the replies stay. One without is removed, and so are the stubs
+ * above it that have no other replies. Returns the comment as it was: ['item', 'address'], or null if it wasn't there or
+ * was deleted already.
  */
-function unpublishComment(Ctx $ctx, string $target, string $id): array
+function unpublishComment(Ctx $ctx, string $target, string $id): ?array
 {
     return $ctx->files->locked(function () use ($ctx, $target, $id) {
         $thread = commentThread($ctx, $target);
-        $level = $thread ? count($thread['levels']) - 1 : 0;
-        $doc = $thread['levels'][$level]['doc'] ?? null;
-        $removed = [];
-        foreach ($doc->items ?? [] as $item)
-            if ($item instanceof \stdClass && itemId($item) === $id)
-                $removed[] = ['item' => $item, 'address' => publicUrl($thread['levels'][$level]['path'], $ctx->config) . '#' . rawurlencode($id)];
-        if (!$removed)
-            return [];
-        for ($i = 0; $i < count($removed) && $i < 10_000; $i++) {
-            $rid = itemId($removed[$i]['item']);
-            if (!is_string($rid) || !preg_match('/^' . COMMENT_ID . '$/D', $rid))
-                continue;
-            $path = commentFeedPath($thread['path'], $thread['index'], $rid);
-            foreach (parseJsonFeed($ctx->files->read($path))?->items ?? [] as $reply)
-                if ($reply instanceof \stdClass && is_string(itemId($reply)))
-                    $removed[] = ['item' => $reply, 'address' => publicUrl($path, $ctx->config) . '#' . rawurlencode(itemId($reply))];
-        }
-        $doc->items = array_values(array_filter($doc->items, fn($i) => itemId($i) !== $id));
-        dropReplies($ctx, $thread['path'], $thread['index'], $id);
+        $comment = $thread ? commentIn(threadFeed($thread)['doc'], $id) : null;
+        if (!$comment || isDeletedComment($comment))
+            return null;
+        $level = count($thread['levels']) - 1;
+        $doc = $thread['levels'][$level]['doc'];
+        $path = preg_match('/^' . COMMENT_ID . '$/D', $id) ? commentFeedPath($thread['path'], $thread['index'], $id) : null;
+        $replies = $path === null ? null : parseJsonFeed($ctx->files->read($path));
+        if ($replies?->items) {
+            // The comment feed of the replies names the comment's author, link and title.
+            $on = threadName($thread);
+            $url = $thread['post']->url ?? null;
+            $replies->title = 'Replies to a deleted comment' . ($on !== null ? " on $on" : '');
+            $replies->home_page_url = is_string($url) && preg_match('#^https?://#i', $url) ? $url : $ctx->config->me;
+            foreach ($replies->items as $reply)
+                if (($reply->_source->inReplyTo ?? null) instanceof \stdClass)
+                    unset($reply->_source->inReplyTo->feedTitle);
+            $text = json_encode($replies, FEED_JSON | JSON_PRETTY_PRINT);
+            checkQuota($ctx, [$path => $text]);
+            $ctx->files->write($path, $text);
+            $doc->items = array_map(fn($i) => $i === $comment ? deletedStub($ctx, $i) : $i, $doc->items);
+        } else
+            for ($k = $level, $gone = $id; $k >= 0; $k--) {
+                ['doc' => $doc, 'parent' => $parent] = $thread['levels'][$k];
+                $doc->items = array_values(array_filter($doc->items, fn($i) => itemId($i) !== $gone));
+                if ($doc->items || !$k || !isDeletedComment(commentIn($thread['levels'][$k - 1]['doc'], $parent)))
+                    break;
+                $gone = $parent;
+            }
         writeThread($ctx, $thread);
-        // Their reactions go with them (Reactions "Reactions on the server").
-        dropCommentReactions($ctx, $thread['path'], $thread['index'], array_filter(array_map(fn($r) => itemId($r['item']), $removed), 'is_string'));
-        return $removed;
+        // Its reactions go with it (Reactions "Reactions on the server").
+        dropCommentReactions($ctx, $thread['path'], $thread['index'], [$id]);
+        return ['item' => $comment, 'address' => publicUrl($thread['levels'][$level]['path'], $ctx->config) . '#' . rawurlencode($id)];
     });
-}
-
-/** Deletes the comment feed of the replies to a comment, and theirs, on all levels. */
-function dropReplies(Ctx $ctx, string $feedPath, int $index, string $id, int $depth = 0): void
-{
-    if (!preg_match('/^' . COMMENT_ID . '$/D', $id) || $depth > MAX_DEPTH_LIMIT)
-        return;
-    $path = commentFeedPath($feedPath, $index, $id);
-    foreach (parseJsonFeed($ctx->files->read($path))?->items ?? [] as $item)
-        if (is_string($reply = itemId($item)))
-            dropReplies($ctx, $feedPath, $index, $reply, $depth + 1);
-    if ($ctx->files->stat($path))
-        $ctx->files->delete($path);
 }

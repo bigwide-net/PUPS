@@ -20,9 +20,10 @@ export interface CommentFeeds {
   isCommentFeed(url: string): boolean
   /**
    * For a reply to the published comment `target`: its depth (2 for a reply to a comment on a post), the `_submissions`
-   * of the post's feed, and whether the post takes comments. Undefined if the comment isn't published.
+   * of the post's feed, whether the post takes comments, and whether the comment was deleted, so that only a stub is left,
+   * which takes no new replies. Undefined if the comment isn't published.
    */
-  reply(target: string): Promise<{ depth: number; submissions?: Record<string, any>; open: boolean } | undefined>
+  reply(target: string): Promise<{ depth: number; submissions?: Record<string, any>; open: boolean; deleted: boolean } | undefined>
   /** Whether `host` may not read, and therefore not comment on, `target`: its feed is restricted (Restricted Feeds) and doesn't list the host. */
   refuses(target: string, host: string): Promise<boolean>
   /** The restricted feed that a URL belongs to, if it does. */
@@ -41,10 +42,10 @@ export interface CommentFeeds {
   /** The item that `target` names: a post of a kept feed, or a published comment. */
   item(target: string): Promise<Record<string, any> | undefined>
   /**
-   * Removes a published comment, with its replies, from those on `target`. Returns what was removed, the comment first and
-   * every reply after what it answers, each with its address; nothing if it wasn't there.
+   * Deletes a published comment from those on `target`. One with replies leaves a stub (isDeletedComment()), and the replies
+   * stay. Returns the comment as it was, with its address; undefined if it wasn't there or was deleted already.
    */
-  unpublish(target: string, id: string): Promise<{ item: Record<string, any>; address: string }[]>
+  unpublish(target: string, id: string): Promise<{ item: Record<string, any>; address: string } | undefined>
   /**
    * Sets the reaction of `account` (a host) to `target`, a post or a published comment, as submitted in `source`, or
    * removes it without `reaction`, and writes the item's counts in the order of `order` (Reactions). Refuses a `target`
@@ -54,6 +55,9 @@ export interface CommentFeeds {
   /** Removes the reaction to `target` that came from `source`, if it is still its account's. Returns whether there was one. */
   unreact(target: string, source: string, order: string[]): Promise<boolean>
 }
+
+/** Whether a published item is the stub of a deleted comment, which stays while the comment has replies. */
+export const isDeletedComment = (item: Record<string, any> | undefined) => item?._pups?.deleted == true
 
 /** Feed Submissions, whose `_commenting` carries `notifyReplies`. */
 export const COMMENTING_ABOUT = 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md'

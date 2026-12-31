@@ -78,7 +78,7 @@ describe('sending mentions', () => {
     expect(stored('/feed/comments/0.json').items[0]._commenting?.notifyReplies).toBe(false)
   })
 
-  it('edits and deletes send the mentions again, also for the replies removed with a comment', async () => {
+  it('edits and deletes send the mentions again, but not for the replies that stay', async () => {
     const { r, web, posted, replyTo, action, files, bob, bobs } = await withBob({ allowEdit: true, allowDelete: true })
     for (const host of ['bob.example', 'dave.example']) mentionable(web, host)
     await replyTo('carol.example', bobs, 'r-1', '<p>Ask @dave.example.</p>')
@@ -95,12 +95,15 @@ describe('sending mentions', () => {
       ['https://dave.example/mention', { source: carol, target: 'https://dave.example/' }],
     ])
     posted.length = 0
-    // Bob deletes his comment, and Carol's reply goes with it: Bob is told again about her reply.
+    // Bob deletes his comment, but Carol's reply stays. When she deletes it, nobody is told: the stub names no author.
     web.set('https://bob.example/comments.json', feedDoc([]))
     await commentEndpoint(webmention(COMMENTS, 'https://bob.example/comments.json#c-17', `${ORIGIN}/feed.json#p-12`), r)
     await processQueue(r)
-    expect(files.has(`/feed/comments/0/${bob}.json`)).toBe(false)
-    expect(sent(posted)).toEqual([['https://bob.example/mention', { source: carol, target: bobs }]])
+    expect([files.has(`/feed/comments/0/${bob}.json`), sent(posted)]).toEqual([true, []])
+    web.set('https://carol.example/comments.json', feedDoc([]))
+    await commentEndpoint(webmention(COMMENTS, 'https://carol.example/comments.json#r-1', bobs), r)
+    await processQueue(r)
+    expect([files.has(`/feed/comments/0/${bob}.json`), sent(posted)]).toEqual([false, []])
   })
 
   it('retries after 5xx, not after 4xx; remembers domains without an endpoint', async () => {

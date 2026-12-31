@@ -46,7 +46,7 @@ func approveItem(ctx *Ctx, id, via string) string {
 	return url
 }
 
-// rejectItem removes a comment that auto-moderation published, and the replies to it, from the comment feeds
+// rejectItem deletes a comment that auto-moderation published from the comment feeds
 // (withdrawComment()), removes it from the inbox, and tells its author on the status page (Feed Submissions
 // `moderation-rejected`). Returns whether the comment was still published. Panics 404 if the item isn't in the
 // inbox, 409 if it can't be rejected.
@@ -61,8 +61,8 @@ func rejectItem(ctx *Ctx, id, via string) bool {
 	removed := withdrawComment(ctx, str(rcvDig(item, "_inbox", "target")), id)
 	removeInboxItem(ctx, id)
 	writeStatus(ctx, id, obj{"status": "failure", "code": "moderation-rejected", "text": "The owner removed the comment."})
-	Log.Event("inbox.rejected", "id", id, "removed", len(removed), "via", via)
-	return len(removed) > 0
+	Log.Event("inbox.rejected", "id", id, "removed", removed != nil, "via", via)
+	return removed != nil
 }
 
 // inboxActionEndpoint is POST /pups/inbox/action?id=…&key=… (Feed Actions "Performing an action").
@@ -166,7 +166,7 @@ func dismissPage(req *Request, ctx *Ctx, do string) (res *Response) {
 	}
 	intro := ""
 	if do == "reject" {
-		intro = "<p>It was published without your review. Rejecting removes it, and the replies to it, from your site, and tells its author that you rejected it.</p>\n"
+		intro = "<p>It was published without your review. Rejecting removes it from your site, and tells its author that you rejected it.</p>\n"
 	}
 	title := ""
 	if t := item["title"]; t != nil {

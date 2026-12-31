@@ -43,6 +43,8 @@ function configDocument(Config $c, bool $hasOwner): array
             'link_properties' => $e['linkProperties'] ?: null,
         ], fn($v) => $v !== null), $c->wellKnown),
         'host_meta_endpoint' => "$c->base/pups/host-meta",
+        // The host-meta endpoint has the action `remove-property`.
+        'property_removal' => true,
         ...($c->postFallback ? ['post_endpoint' => "$c->base/pups/post"] : []),
         // The built-in receiver: clients learn here that the mention link in host-meta.json is this
         // server, and where to send comments on the owner's feeds (`_submissions.url`).

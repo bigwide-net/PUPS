@@ -76,6 +76,8 @@ func configDocument(c *Config, hasOwner bool) obj {
 		"scopes_supported":   scopesSupported(c),
 		"well_known_paths":   paths,
 		"host_meta_endpoint": c.Base + "/pups/host-meta",
+		// The host-meta endpoint has the action `remove-property`.
+		"property_removal": true,
 		// Feed files with the PUPS Feeds marker are kept by this server: it writes their archives, and takes items by
 		// POST.
 		"kept_feeds":       true,

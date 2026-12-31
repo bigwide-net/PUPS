@@ -650,14 +650,15 @@ func removeLink(doc obj, body obj, grant Grant) bool {
 	return len(kept) != len(links)
 }
 
-func setProperty(doc obj, body obj, grant Grant, c *Config) bool {
+// propertyEntries are the granted well-known paths that declare the `property` of a request; without one, the request
+// is refused.
+func propertyEntries(body obj, grant Grant, c *Config) (string, []WellKnown) {
 	property, isStr := body["property"].(string)
-	value := body["value"]
 	if !isStr || property == "" || len(property) > 512 || hasUnsafeChars(property) {
 		fail(400, "invalid_request", "property must be a URI of at most 512 characters")
 	}
 	if strings.HasPrefix(property, PUPS_PROP_PREFIX) {
-		fail(403, "property_not_allowed", "PUPS's own properties can't be set")
+		fail(403, "property_not_allowed", "PUPS's own properties can't be changed")
 	}
 	if property == REDIRECT_PROFILE_PROP {
 		fail(403, "property_not_allowed", "Only the owner can move the profile to another domain")
@@ -672,6 +673,30 @@ func setProperty(doc obj, body obj, grant Grant, c *Config) bool {
 	if len(entries) == 0 {
 		fail(403, "property_not_allowed", "This property is not allowed for the granted scopes")
 	}
+	return property, entries
+}
+
+// removeProperty removes a property the app may also set, whoever set it, but only one of bigwide.net: those of other
+// vocabularies are the owner's to remove, even if the configuration declares them.
+func removeProperty(doc obj, body obj, grant Grant, c *Config) bool {
+	property, _ := propertyEntries(body, grant, c)
+	if !strings.HasPrefix(property, BIGWIDE_NS) {
+		fail(403, "property_not_allowed", "Apps can only remove properties of "+BIGWIDE_NS)
+	}
+	props := asObj(doc["properties"])
+	if _, exists := props[property]; !exists {
+		return false
+	}
+	delete(props, property)
+	if len(props) == 0 {
+		delete(doc, "properties")
+	}
+	return true
+}
+
+func setProperty(doc obj, body obj, grant Grant, c *Config) bool {
+	property, entries := propertyEntries(body, grant, c)
+	value := body["value"]
 	v, valueIsStr := value.(string)
 	if !valueIsStr || v == "" || len(v) > 2048 || hasUnsafeChars(v) {
 		fail(400, "invalid_request", "value must be a non-empty string of at most 2048 characters without control or invisible characters")
@@ -732,7 +757,7 @@ func onGrantRevoked(clientId string, ctx *Ctx) {
 	}
 }
 
-// hostMetaEndpoint is POST <host_meta_endpoint>: apps add, change, remove and order links and set properties in
+// hostMetaEndpoint is POST <host_meta_endpoint>: apps add, change, remove and order links and set and remove properties in
 // host-meta.json.
 func hostMetaEndpoint(req *Request, ctx *Ctx) *Response {
 	if req.Method != "POST" {
@@ -775,10 +800,13 @@ func hostMetaEndpoint(req *Request, ctx *Ctx) *Response {
 	case "set-property":
 		modifyHostMeta(ctx, func(doc obj) bool { return setProperty(doc, body, grant, ctx.Config) }, true)
 		return jsonResponse(obj{"ok": true}, 201)
+	case "remove-property":
+		modifyHostMeta(ctx, func(doc obj) bool { return removeProperty(doc, body, grant, ctx.Config) }, true)
+		return newResponse(204, nil, "")
 	case "order":
 		modifyHostMeta(ctx, func(doc obj) bool { return orderLinks(doc, body, grant, ctx.Config) }, true)
 		return newResponse(204, nil, "")
 	}
-	fail(400, "invalid_request", "action must be add, remove, set-property or order")
+	fail(400, "invalid_request", "action must be add, remove, set-property, remove-property or order")
 	return nil
 }

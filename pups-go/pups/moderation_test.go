@@ -178,16 +178,19 @@ func TestModerationPublishedInInbox(t *testing.T) {
 	eq(t, []any{cfInboxItems(a), comments(), a.Get("/pups/comments/status/" + guid).Obj()["status"]}, []any{[]any{}, []any{guid}, "success"})
 	eq(t, cfInboxAction(a, guid, "reject").Status, 404)
 
-	// Reject removes it from the site, with the replies to it, from the inbox too, and tells the author.
+	// Reject removes it from the site, where a stub keeps the reply to it, from the inbox too, and tells the author.
 	s2 := moderationStatus(t, a, "c-18", "<p>Me too.</p>")
 	guid2 := str(s2["guid"])
 	cfReplyTo(t, a, "carol.example", str(s2["pubUrl"]))
 	eq(t, cfColumn(cfColumn(cfInboxItems(a), "_inbox"), "type"), []any{"reply", "reply"})
 	res := cfInboxAction(a, guid2, "reject")
 	eq(t, []any{res.Status, res.Obj()}, []any{200, obj{"message": "Rejected", "actions": []any{obj{"type": "display", "text": "Comment rejected and removed."}}}})
-	eq(t, []any{comments(), cfInboxItems(a)}, []any{[]any{guid}, []any{}})
+	eq(t, comments(), []any{guid2, guid})
+	eq(t, cfAt(cfStored(a, "/feed/comments/0.json"), "items", 0, "_pups", "deleted"), true)
 	s2 = a.Get("/pups/comments/status/" + guid2).Obj()
 	eq(t, obj{"status": s2["status"], "code": s2["code"]}, obj{"status": "failure", "code": "moderation-rejected"})
+	cfInboxAction(a, str(cfAt(cfInboxItems(a), 0, "id")), "reject")
+	eq(t, []any{comments(), cfInboxItems(a)}, []any{[]any{guid}, []any{}}, "the stub goes with the last reply")
 
 	// On the fallback page, after a confirmation.
 	s3 := moderationStatus(t, a, "c-19", "<p>Nice one.</p>")

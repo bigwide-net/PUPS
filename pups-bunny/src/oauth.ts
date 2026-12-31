@@ -40,6 +40,8 @@ export const configDocument = (s: Settings, hasOwner: boolean) => ({
     ...e.linkProperties.length && { link_properties: e.linkProperties },
   })),
   host_meta_endpoint: `${s.ownerOrigin}/pups/host-meta`,
+  // The host-meta endpoint has the action `remove-property`.
+  property_removal: true,
   ...s.postFallback && { post_endpoint: `${s.ownerOrigin}/pups/post` },
   // The built-in receiver: clients learn here that the mention link in host-meta.json is this server, and where to
   // send comments on the owner's feeds (`_submissions.url`).

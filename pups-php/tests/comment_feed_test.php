@@ -211,10 +211,33 @@ test('comment feeds: replies to comments, as deep as the policy allows, counted 
     $erin = inbox($t)['items'][0]['id'];
     eq(inboxAction($t, $erin, 'approve')->json()['message'], 'The post has 3 comments, as many as the feed allows.');
 
-    // Bob deletes his comment: the replies go with it.
-    serve($t, 'https://bob.example/comments.json', []);
-    webmention($t, COMMENTS, 'https://bob.example/comments.json#c-17', ORIGIN . '/feed.json#p-12');
-    processQueue($t->ctx);
+    // Bob deletes his comment: a stub keeps the replies, and tells nothing of him.
+    $withdraw = function (string $host, string $id, string $target) use ($t) {
+        serve($t, "https://$host/comments.json", []);
+        $url = webmention($t, COMMENTS, "https://$host/comments.json#$id", $target)->json()['statusUrl'];
+        processQueue($t->ctx);
+        return $t->get($url)->json()['status'];
+    };
+    eq($withdraw('bob.example', 'c-17', ORIGIN . '/feed.json#p-12'), 'deleted');
+    $stub = stored($t, '/feed/comments/0.json')['items'][0];
+    eq([$stub['id'], $stub['content_html'], $stub['authors'], $stub['_commenting']['allowComments'], $stub['_pups']['deleted']],
+        [$bob, '<p><em>This comment was deleted.</em></p>', [['name' => '[deleted]']], false, true]);
+    eq([isset($stub['url']), isset($stub['_source']['accounts']), isset($stub['_source']['markdown'])], [false, false, false]);
+    eq($stub['_source']['comments'], ['feedUrl' => $bobs, 'count' => 1, 'total' => 2]);
+    $left = stored($t, "/feed/comments/0/$bob.json");
+    eq([$left['title'], $left['home_page_url'], array_column($left['items'], 'id')],
+        ['Replies to a deleted comment on “Is RSS the better social network?”', ORIGIN . '/', [$carol]]);
+    eq(post($t)['_source']['comments'], ['feedUrl' => $top, 'count' => 1, 'total' => 3]);
+    // It takes no new replies, and can't be published again. Deleting it again changes nothing.
+    $res = webmention($t, COMMENTS, 'https://erin.example/comments.json#r-9', "$top#$bob");
+    eq([$res->status, $res->json()['error']], [400, 'target-gone']);
+    eq($t->get(comment($t))->json()['code'], 'edit-not-allowed');
+    eq($withdraw('bob.example', 'c-17', ORIGIN . '/feed.json#p-12'), 'deleted');
+
+    // Carol can still delete her reply, and leaves a stub too. With Dave's, the last one, all stubs go.
+    eq($withdraw('carol.example', 'r-1', "$top#$bob"), 'deleted');
+    eq(stored($t, "/feed/comments/0/$bob.json")['items'][0]['_pups']['deleted'], true);
+    eq($withdraw('dave.example', 'r-1', "$bobs#$carol"), 'deleted');
     foreach (['/feed/comments/0.json', "/feed/comments/0/$bob.json", "/feed/comments/0/$carol.json"] as $gone)
         eq($t->ctx->files->stat($gone), null, $gone);
     eq(post($t)['_source']['comments'], ['count' => 0, 'total' => 0]);
@@ -226,6 +249,39 @@ test('comment feeds: replies to comments, as deep as the policy allows, counted 
     ok($t->ctx->files->stat("/feed/comments/0/$erin.json") !== null, 'a reply to Erin');
     postTo($t, $tok, ['id' => 'p-12', '_pups' => ['delete' => true]]);
     eq([$t->ctx->files->stat('/feed/comments/0.json'), $t->ctx->files->stat("/feed/comments/0/$erin.json")], [null, null]);
+});
+
+test('comment feeds: edits and deletes only for the minutes that the policy gives', function () {
+    [$t, $tok] = commentSetup(['allowEdit' => 15, 'allowDelete' => 30]);
+    postTo($t, $tok, ['id' => 'p-12', 'content_text' => 'I think so.']);
+    comment($t);
+    // The time doesn't run while it waits for approval.
+    $t->offset += 3600_000;
+    eq($t->get(comment($t, 'c-17', '<p>Second version.</p>'))->json()['status'], 'pending');
+    $id = inbox($t)['items'][0]['id'];
+    inboxAction($t, $id, 'approve');
+    $t->offset += 14 * 60_000;
+    eq($t->get(comment($t, 'c-17', '<p>In time.</p>'))->json()['status'], 'pending');
+    // Approved later, but sent in time.
+    $t->offset += 2 * 60_000;
+    inboxAction($t, $id, 'approve');
+    $s = $t->get(comment($t, 'c-17', '<p>Too late.</p>'))->json();
+    eq([$s['code'], $s['text']], ['edit-not-allowed', 'It is too late to edit this comment.']);
+    eq(stored($t, '/feed/comments/0.json')['items'][0]['content_html'], '<p>In time.</p>');
+
+    $withdraw = function () use ($t) {
+        serve($t, 'https://bob.example/comments.json', []);
+        $url = webmention($t, COMMENTS, 'https://bob.example/comments.json#c-17', ORIGIN . '/feed.json#p-12')->json()['statusUrl'];
+        processQueue($t->ctx);
+        return $t->get($url)->json();
+    };
+    $t->offset += 15 * 60_000;
+    $s = $withdraw();
+    eq($s['code'], 'item-not-found');
+    contains($s['text'], 'too late');
+    $t->offset -= 2 * 60_000;
+    eq($withdraw()['status'], 'deleted');
+    eq($t->ctx->files->stat('/feed/comments/0.json'), null);
 });
 
 test('comment feeds: take inReplyTo in the object form, and name their own feed and title, or the answered comment\'s, in the comment they publish', function () {

@@ -156,10 +156,33 @@ describe('comment feeds', () => {
     const erin = inbox(files).items[0].id
     expect((await (await action(erin, 'approve')).json()).message).toBe('The post has 3 comments, as many as the feed allows.')
 
-    // Bob deletes his comment: the replies go with it.
-    web.set('https://bob.example/comments.json', feedDoc([]))
-    await commentEndpoint(webmention(COMMENTS, 'https://bob.example/comments.json#c-17', `${ORIGIN}/feed.json#p-12`), r)
-    await processQueue(r)
+    // Bob deletes his comment: a stub keeps the replies, and tells nothing of him.
+    const withdraw = async (host: string, id: string, target: string) => {
+      web.set(`https://${host}/comments.json`, feedDoc([]))
+      const res = (await commentEndpoint(webmention(COMMENTS, `https://${host}/comments.json#${id}`, target), r))!
+      await processQueue(r)
+      return (await status(res.headers.get('location')!)).status
+    }
+    expect(await withdraw('bob.example', 'c-17', `${ORIGIN}/feed.json#p-12`)).toBe('deleted')
+    const [stub] = stored('/feed/comments/0.json').items
+    expect(stub).toEqual({
+      id: bob, content_html: '<p><em>This comment was deleted.</em></p>', date_published: expect.any(String), date_modified: expect.any(String), authors: [{ name: '[deleted]' }],
+      _source: { about: SOURCE_SPEC, inReplyTo: { value: `${ORIGIN}/feed.json#p-12`, feedUrl: `${ORIGIN}/feed.json`, feedTitle: 'Notes' }, comments: { feedUrl: bobs, count: 1, total: 2 } },
+      _commenting: { about: expect.any(String), allowComments: false }, _pups: { about: expect.any(String), deleted: true },
+    })
+    const left = stored(`/feed/comments/0/${bob}.json`)
+    expect([left.title, left.home_page_url, ids(left)]).toEqual(['Replies to a deleted comment on “Is RSS the better social network?”', `${ORIGIN}/`, [carol]])
+    expect(post()._source.comments).toEqual({ feedUrl: top, count: 1, total: 3 })
+    // It takes no new replies, and can't be published again. Deleting it again changes nothing.
+    const refused = (await commentEndpoint(webmention(COMMENTS, 'https://erin.example/comments.json#r-9', `${top}#${bob}`), r))!
+    expect([refused.status, (await refused.json()).error]).toEqual([400, 'target-gone'])
+    expect(await status(await comment())).toMatchObject({ status: 'failure', code: 'edit-not-allowed' })
+    expect(await withdraw('bob.example', 'c-17', `${ORIGIN}/feed.json#p-12`)).toBe('deleted')
+
+    // Carol can still delete her reply, and leaves a stub too. With Dave's, the last one, all stubs go.
+    expect(await withdraw('carol.example', 'r-1', `${top}#${bob}`)).toBe('deleted')
+    expect(stored(`/feed/comments/0/${bob}.json`).items[0]._pups.deleted).toBe(true)
+    expect(await withdraw('dave.example', 'r-1', `${bobs}#${carol}`)).toBe('deleted')
     expect(['/feed/comments/0.json', `/feed/comments/0/${bob}.json`, `/feed/comments/0/${carol}.json`].filter(p => files.has(p))).toEqual([])
     expect(post()._source.comments).toEqual({ count: 0, total: 0 })
     expect((await action(erin, 'approve')).status).toBe(200)
@@ -170,6 +193,37 @@ describe('comment feeds', () => {
     expect(files.has(`/feed/comments/0/${erin}.json`)).toBe(true)
     await app.post({ id: 'p-12', _pups: { delete: true } })
     expect([...files.keys()].filter(p => p.startsWith('/feed/comments/'))).toEqual([])
+  })
+
+  it('allows edits and deletes only for the minutes that the policy gives', async () => {
+    const { r, t, web, app, files, stored, status, comment, action } = await setupComments({ allowEdit: 15, allowDelete: 30 })
+    await app.post({ id: 'p-12', content_text: 'I think so.' })
+    await comment()
+    // The time doesn't run while it waits for approval.
+    t.now += 3600_000
+    expect((await status(await comment('c-17', '<p>Second version.</p>'))).status).toBe('pending')
+    const id = inbox(files).items[0].id
+    await action(id, 'approve')
+    const published = Date.parse(stored('/feed/comments/0.json').items[0].date_published)
+    t.now = published + 15 * 60_000
+    expect((await status(await comment('c-17', '<p>In time.</p>'))).status).toBe('pending')
+    // Approved later, but sent in time.
+    t.now += 60_000
+    await action(id, 'approve')
+    expect(await status(await comment('c-17', '<p>Too late.</p>'))).toMatchObject({ status: 'failure', code: 'edit-not-allowed', text: 'It is too late to edit this comment.' })
+    expect(stored('/feed/comments/0.json').items[0].content_html).toBe('<p>In time.</p>')
+
+    const withdraw = async () => {
+      web.set('https://bob.example/comments.json', feedDoc([]))
+      const res = (await commentEndpoint(webmention(COMMENTS, 'https://bob.example/comments.json#c-17', `${ORIGIN}/feed.json#p-12`), r))!
+      await processQueue(r)
+      return status(res.headers.get('location')!)
+    }
+    t.now = published + 31 * 60_000
+    expect(await withdraw()).toMatchObject({ status: 'failure', code: 'item-not-found', text: expect.stringContaining('too late') })
+    t.now = published + 30 * 60_000
+    expect((await withdraw()).status).toBe('deleted')
+    expect(files.has('/feed/comments/0.json')).toBe(false)
   })
 
   it('shows and publishes a comment without the action fallbacks of the system it comes from', async () => {

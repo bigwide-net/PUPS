@@ -34,6 +34,9 @@ const PAGES_REL = "https://bigwide.net/ns/pages"
 // version.
 const LEGACY_PAGES_REL = "https://bigwide.net/ns/webpup-pages"
 
+// BIGWIDE_NS is the namespace of the bigwide.net properties, the only ones apps may remove from host-meta.json.
+const BIGWIDE_NS = "https://bigwide.net/ns/"
+
 // PROFILE_TYPE_PROP is the kind of site (Site Profiles "Profile types"), a top-level property of host-meta.json.
 // Without it, readers assume `person`.
 const PROFILE_TYPE_PROP = "https://bigwide.net/ns/profile-type"

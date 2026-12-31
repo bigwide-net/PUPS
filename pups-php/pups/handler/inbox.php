@@ -46,7 +46,7 @@ function approveItem(Ctx $ctx, string $id, string $via): string
 }
 
 /**
- * Removes a comment that auto-moderation published, and the replies to it, from the comment feeds
+ * Deletes a comment that auto-moderation published from the comment feeds
  * (withdrawComment()), removes it from the inbox, and tells its author on the status page (Feed Submissions
  * `moderation-rejected`). Returns whether the comment was still published. Throws 404 if the item
  * isn't in the inbox, 409 if it can't be rejected.
@@ -59,7 +59,7 @@ function rejectItem(Ctx $ctx, string $id, string $via): bool
     $removed = withdrawComment($ctx, $item['_inbox']['target'], $id);
     removeInboxItem($ctx, $id);
     writeStatus($ctx, $id, ['status' => 'failure', 'code' => 'moderation-rejected', 'text' => 'The owner removed the comment.']);
-    Log::event('inbox.rejected', ['id' => $id, 'removed' => count($removed), 'via' => $via]);
+    Log::event('inbox.rejected', ['id' => $id, 'removed' => (bool) $removed, 'via' => $via]);
     return (bool) $removed;
 }
 
@@ -151,7 +151,7 @@ function dismissPage(Request $req, Ctx $ctx, string $do = 'dismiss'): Response
     $account = $item['_source']['accounts']['socialspec'] ?? null;
     $source = $item['_inbox']['source'] ?? '';
     return page($c, $question, '<h1>' . h($question) . '</h1>
-' . ($do === 'reject' ? '<p>It was published without your review. Rejecting removes it, and the replies to it, from your site, and tells its author that you rejected it.</p>
+' . ($do === 'reject' ? '<p>It was published without your review. Rejecting removes it from your site, and tells its author that you rejected it.</p>
 ' : '') . '<p>' . ($author ? 'From <strong>' . h(visible($author)) . '</strong>' . ($account ? ' (' . h(visible($account)) . ')' : '') . ', ' : '')
         . 'source <code>' . h(visible($source)) . '</code></p>
 ' . (isset($item['title']) ? '<p><strong>' . h(visible($item['title'])) . '</strong></p>' : '') . '

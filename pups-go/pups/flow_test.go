@@ -709,6 +709,39 @@ func TestFlowHostMetaProfileImages(t *testing.T) {
 	eq(t, a.Get("/pups/apps").Status, 200)
 }
 
+func TestFlowHostMetaRemoveProperty(t *testing.T) {
+	// host-meta.json: removes only bigwide.net properties of granted well-known paths
+	ns := "https://bigwide.net/ns/"
+	other := "https://other.example/x"
+	a := newApp(t, TestOpts{Config: map[string]any{"well_known_paths": []any{
+		obj{"path": "/.well-known/about.md", "properties": []any{ns + "name", ns + "theme-color", other}},
+		obj{"path": "/pups/images/", "properties": []any{ns + "banner"}, "url_properties": []any{ns + "banner"}},
+	}}})
+	eq(t, a.Get("/personal-storage.json").Obj()["property_removal"], true)
+	// Whoever set them: here the owner did.
+	props := obj{ns + "name": "Alice", ns + "banner": ORIGIN + "/pups/images/b.png", POST_URL_TEMPLATE_PROP: flowTemplate,
+		REDIRECT_PROFILE_PROP: "https://new.example/", ns + "pups#x": "a", other: "b", "https://unknown.example/y": "c"}
+	flowWriteHostMeta(t, a, obj{"links": []any{}, "properties": props})
+	tok := str(a.Connect(a.RegisterClient("app.example"), "write:/.well-known/about.md")["access_token"])
+	remove := func(p any) int { return a.HostMeta(tok, obj{"action": "remove-property", "property": p}).Status }
+	now := func() any { return a.Get("/.well-known/host-meta.json").Obj()["properties"] }
+	eq(t, a.HostMeta(tok, obj{"action": "set-property", "property": other, "value": "b"}).Status, 201, "declared: may be set")
+	for _, p := range []string{ns + "banner", POST_URL_TEMPLATE_PROP, REDIRECT_PROFILE_PROP, ns + "pups#x", other, "https://unknown.example/y"} {
+		eq(t, remove(p), 403, p)
+	}
+	for _, p := range []any{"", nil, []any{}, strings.Repeat("x", 600)} {
+		eq(t, remove(p), 400)
+	}
+	eq(t, remove(ns+"theme-color"), 204, "not set")
+	eq(t, now(), props, "nothing changed")
+	eq(t, remove(ns+"name"), 204)
+	delete(props, ns+"name")
+	eq(t, now(), props, "only the one")
+	flowWriteHostMeta(t, a, obj{"links": []any{}, "properties": obj{ns + "name": "Alice"}})
+	eq(t, remove(ns+"name"), 204)
+	eq(t, now(), nil, "no empty properties")
+}
+
 func TestFlowHostMetaPages(t *testing.T) {
 	// host-meta.json: publishes pages with titles, hidden flags and a footer, and orders them
 	a := newApp(t)

@@ -111,7 +111,7 @@ func TestSenderNotifyRepliesChange(t *testing.T) {
 	eq(t, cfAt(cfStored(a, "/feed/comments/0.json"), "items", 0, "_commenting", "notifyReplies"), false)
 }
 
-// sending mentions: edits and deletes send the mentions again, also for the replies removed with a comment
+// sending mentions: edits and deletes send the mentions again, but not for the replies that stay
 func TestSenderEditsAndDeletes(t *testing.T) {
 	a, bob, bobs, _ := senderWithBob(t, obj{"allowEdit": true, "allowDelete": true}, obj{})
 	senderMentionable(a, "bob.example", 202)
@@ -130,8 +130,11 @@ func TestSenderEditsAndDeletes(t *testing.T) {
 	cfServe(a, "https://bob.example/comments.json", []any{})
 	cfWebmention(a, cfComments, "https://bob.example/comments.json#c-17", ORIGIN+"/feed.json#p-12")
 	processQueue(a.Ctx)
-	ok(t, a.Ctx.Files.Read("/feed/comments/0/"+bob+".json") == nil, "the replies are gone")
-	eq(t, senderSent(a), []any{[]any{"https://bob.example/mention", obj{"source": carol, "target": bobs}}}, "Bob is told again about the reply removed with his comment")
+	ok(t, a.Ctx.Files.Stat("/feed/comments/0/"+bob+".json") != nil && len(a.Posted) == 0, "the reply stays")
+	cfServe(a, "https://carol.example/comments.json", []any{})
+	cfWebmention(a, cfComments, "https://carol.example/comments.json#r-1", bobs)
+	processQueue(a.Ctx)
+	ok(t, a.Ctx.Files.Stat("/feed/comments/0/"+bob+".json") == nil && len(a.Posted) == 0, "the stub names nobody to tell")
 }
 
 // sending mentions: retries after 5xx, not after 4xx; remembers domains without an endpoint

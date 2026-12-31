@@ -8,7 +8,7 @@ import {
   BACKUP_REL, FORMER_PROFILE_REL, hasUnsafeChars, IDENTITY_KEYS_REL, identityLink, POST_URL_TEMPLATE_PROP, REDIRECT_PROFILE_PROP, REPLACES_PROP,
   webpupPostUrlTemplate,
 } from 'pups-ui'
-import { currentRel, type Env, LEGACY_PAGES_REL, PAGES_REL, PROFILE_TYPE_PROP, PUPS_CLIENT_PROP, PUPS_PROP_PREFIX, PUPS_REL, type Settings, store } from './settings'
+import { BIGWIDE_NS, currentRel, type Env, LEGACY_PAGES_REL, PAGES_REL, PROFILE_TYPE_PROP, PUPS_CLIENT_PROP, PUPS_PROP_PREFIX, PUPS_REL, type Settings, store } from './settings'
 import type { Grant } from './state'
 
 /**
@@ -267,15 +267,35 @@ function removeLink(doc: HostMeta, body: any, grant: Grant): boolean {
   return (doc.links?.length ?? 0) != before
 }
 
-function setProperty(doc: HostMeta, body: any, grant: Grant, s: Settings): boolean {
-  const { property, value } = body
+/** The granted well-known paths that declare the `property` of a request; without one, the request is refused. */
+function propertyEntries(property: unknown, grant: Grant, s: Settings) {
   if (typeof property != 'string' || !property || property.length > 512 || hasControl(property))
     throw new HttpError(400, 'invalid_request', 'property must be a URI of at most 512 characters')
-  if (property.startsWith(PUPS_PROP_PREFIX)) throw new HttpError(403, 'property_not_allowed', "PUPS's own properties can't be set")
+  if (property.startsWith(PUPS_PROP_PREFIX)) throw new HttpError(403, 'property_not_allowed', "PUPS's own properties can't be changed")
   if (property == REDIRECT_PROFILE_PROP) throw new HttpError(403, 'property_not_allowed', 'Only the owner can move the profile to another domain')
   const prefixes = writePrefixes(grant.scope)
   const entries = s.wellKnown.filter(e => e.properties.includes(property) && prefixes.includes(e.path))
   if (!entries.length) throw new HttpError(403, 'property_not_allowed', 'This property is not allowed for the granted scopes')
+  return entries
+}
+
+/**
+ * Removes a property the app may also set, whoever set it, but only one of bigwide.net: those of other vocabularies
+ * are the owner's to remove, even if the configuration declares them.
+ */
+function removeProperty(doc: HostMeta, body: any, grant: Grant, s: Settings): boolean {
+  const { property } = body
+  propertyEntries(property, grant, s)
+  if (!property.startsWith(BIGWIDE_NS)) throw new HttpError(403, 'property_not_allowed', `Apps can only remove properties of ${BIGWIDE_NS}`)
+  if (!doc.properties || !Object.hasOwn(doc.properties, property)) return false
+  delete doc.properties[property]
+  if (!Object.keys(doc.properties).length) delete doc.properties
+  return true
+}
+
+function setProperty(doc: HostMeta, body: any, grant: Grant, s: Settings): boolean {
+  const { property, value } = body
+  const entries = propertyEntries(property, grant, s)
   if (typeof value != 'string' || !value || value.length > 2048 || hasControl(value))
     throw new HttpError(400, 'invalid_request', 'value must be a non-empty string of at most 2048 characters without control or invisible characters')
   if (entries.some(e => e.urlProperties.includes(property))) ownFile(value, grant, s)
@@ -285,7 +305,7 @@ function setProperty(doc: HostMeta, body: any, grant: Grant, s: Settings): boole
   return true
 }
 
-/** POST <host_meta_endpoint>: apps add and order links and set properties in host-meta.json. */
+/** POST <host_meta_endpoint>: apps add and order links and set and remove properties in host-meta.json. */
 export async function hostMetaEndpoint(req: Request, s: Settings, env: Env): Promise<Response> {
   if (req.method != 'POST') throw methodNotAllowed('POST, OPTIONS')
   const grant = await authenticate(req, s, env, true)
@@ -309,11 +329,14 @@ export async function hostMetaEndpoint(req: Request, s: Settings, env: Env): Pro
     case 'set-property':
       await modifyHostMeta(s, env, doc => setProperty(doc, body, grant, s))
       return json({ ok: true }, 201)
+    case 'remove-property':
+      await modifyHostMeta(s, env, doc => removeProperty(doc, body, grant, s))
+      return new Response(null, { status: 204 })
     case 'order':
       await modifyHostMeta(s, env, doc => orderLinks(doc, body, grant, s))
       return new Response(null, { status: 204 })
     default:
-      throw new HttpError(400, 'invalid_request', 'action must be add, remove, set-property or order')
+      throw new HttpError(400, 'invalid_request', 'action must be add, remove, set-property, remove-property or order')
   }
 }
 

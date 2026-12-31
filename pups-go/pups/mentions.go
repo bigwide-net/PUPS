@@ -55,16 +55,36 @@ const MAX_COMMENT_CHARS = 20000
 const QUEUE_BUDGET_SECONDS = 20.0
 const QUEUE_MAX_JOBS = 20
 
+// TimedRule is Feed Submissions' allowEdit or allowDelete: always, never (the zero value), or for a number of minutes
+// after publication.
+type TimedRule struct {
+	Always  bool
+	Minutes int64
+}
+
+// Any is whether the rule allows changes at all.
+func (r TimedRule) Any() bool { return r.Always || r.Minutes > 0 }
+
+// Allows is whether the rule allows a change that was received at (ms) to a published item, or to one that isn't
+// published yet (nil).
+func (r TimedRule) Allows(published obj, at int64) bool {
+	if r.Always || published == nil {
+		return r.Any()
+	}
+	date, err := time.Parse(time.RFC3339, str(published["date_published"]))
+	return r.Minutes > 0 && err == nil && float64(at-date.UnixMilli()) <= float64(r.Minutes)*60_000
+}
+
 // Policy is a comments policy (Feed Submissions "Policies") with the features of Comment HTML.
 type Policy struct {
 	Title             string `json:"title"`
 	MinLength         int    `json:"minLength"`
 	MaxLength         int    `json:"maxLength"`
 	RequireSocialSpec bool   `json:"requireSocialSpec"`
-	AllowEdit         bool   `json:"allowEdit"`
-	AllowDelete       bool   `json:"allowDelete"`
-	CommentLimit      int    `json:"commentLimit"`
-	MaxDepth          int    `json:"maxDepth"`
+	AllowEdit         TimedRule
+	AllowDelete       TimedRule
+	CommentLimit      int `json:"commentLimit"`
+	MaxDepth          int `json:"maxDepth"`
 	// The features of Comment HTML: a missing one is off.
 	AllowStyle     bool `json:"allowStyle"`
 	AllowLinks     bool `json:"allowLinks"`
@@ -260,8 +280,11 @@ func commentEndpoint(req *Request, ctx *Ctx) *Response {
 	// A published comment may always be sent again, to change notifyReplies (Feed Submissions "Edits and deletes");
 	// processComment() decides. So may a reaction, which can always be changed (Reactions): in a feed with reactions,
 	// only processComment() can tell.
-	if existing != nil && len(post.Reactions) == 0 && !(post.Policy != nil && (post.Policy.AllowEdit || post.Policy.AllowDelete)) && !isPublished(ctx, target, id) {
+	if existing != nil && len(post.Reactions) == 0 && !(post.Policy != nil && (post.Policy.AllowEdit.Any() || post.Policy.AllowDelete.Any())) && !isPublished(ctx, target, id) {
 		fail(400, "edit-not-allowed", "This comment was submitted already, and the feed allows neither edits nor deletes")
+	}
+	if post.Deleted && existing == nil && !isPublished(ctx, target, id) {
+		fail(400, "target-gone", "The comment was deleted")
 	}
 	// The owner's own comments don't go into the inbox, nor do reactions; whether it is one is known only later.
 	if e := try[*InboxFull](func() {
@@ -285,6 +308,8 @@ type CommentTargetResult struct {
 	Republish string
 	Reactions []string
 	Depth     int
+	// Whether it is the stub of a deleted comment: only the replies it has can still be changed and deleted.
+	Deleted bool
 }
 
 // isArray is PHP's is_array() for a decoded value: an object or an array.
@@ -310,7 +335,7 @@ func commentTarget(ctx *Ctx, target string) CommentTargetResult {
 		fail(400, "invalid_request", "target is not a feed on this server")
 	}
 	var s obj
-	var exists, open bool
+	var exists, open, deleted bool
 	var depth int
 	if path := *p; keptFileOwner(path, c) != "" && archiveOwner(path, c) == "" {
 		// A reply: the feed's rules apply, also to the post that the thread belongs to.
@@ -319,7 +344,7 @@ func commentTarget(ctx *Ctx, target string) CommentTargetResult {
 			fail(400, "target-gone", "The comment isn't published (anymore)")
 		}
 		s = asObj(thread.Feed.Doc["_submissions"])
-		exists, open, depth = true, allowsComments(thread.Post), thread.Depth
+		exists, open, depth, deleted = true, allowsComments(thread.Post), thread.Depth, isDeletedComment(thread.Parent)
 	} else {
 		var found FindItemResult
 		if e := try[*FetchError](func() { found = findItem(ctx, target) }); e != nil {
@@ -367,7 +392,7 @@ func commentTarget(ctx *Ctx, target string) CommentTargetResult {
 	if !ok {
 		republish = "no"
 	}
-	return CommentTargetResult{Policy: pol, Republish: republish, Reactions: reactions, Depth: depth}
+	return CommentTargetResult{Policy: pol, Republish: republish, Reactions: reactions, Depth: depth, Deleted: deleted}
 }
 
 // submissionsOf: the `_submissions` that apply to a feed of the owner. For a JSON Feed archive, those of its feed file
@@ -408,11 +433,18 @@ func policy(p obj) Policy {
 			*dst = v
 		}
 	}
-	for k, dst := range map[string]*bool{"requireSocialSpec": &out.RequireSocialSpec, "allowEdit": &out.AllowEdit, "allowDelete": &out.AllowDelete,
+	for k, dst := range map[string]*bool{"requireSocialSpec": &out.RequireSocialSpec,
 		"allowStyle": &out.AllowStyle, "allowLinks": &out.AllowLinks, "allowCode": &out.AllowCode, "allowQuote": &out.AllowQuote, "allowImages": &out.AllowImages,
 		"allowTables": &out.AllowTables, "allowLists": &out.AllowLists, "allowHeadlines": &out.AllowHeadlines, "urlAutoLinking": &out.UrlAutoLinking} {
 		if v, ok := p[k].(bool); ok {
 			*dst = v
+		}
+	}
+	for k, dst := range map[string]*TimedRule{"allowEdit": &out.AllowEdit, "allowDelete": &out.AllowDelete} {
+		if v, ok := p[k].(bool); ok {
+			dst.Always = v
+		} else if n, ok := policyInt(p[k]); ok && n >= 0 {
+			dst.Minutes = int64(n)
 		}
 	}
 	out.MaxDepth = int(maxDepthOf(out.MaxDepth))
@@ -857,25 +889,24 @@ func attribution(post *FeedItem, feed *Feed, sourceUrl string) (author, account 
 
 // --- Comments (Feed Submissions) ------------------------------------------------------------------------
 
-// withdrawComment removes a published comment and the replies to it from the comment feeds (unpublishComment()) and
-// from the inbox (those that auto-moderation published), and queues their mentions again, so that receivers drop
-// them. Returns what was removed.
-func withdrawComment(ctx *Ctx, target, id string) []UnpublishCommentResult {
+// withdrawComment deletes a published comment from the comment feeds (unpublishComment()), where a stub stays if it has
+// replies, and from the inbox if auto-moderation published it, and queues its mentions again, so that receivers drop
+// them. Returns the comment as it was, or nil.
+func withdrawComment(ctx *Ctx, target, id string) *UnpublishCommentResult {
 	var answered obj
 	if t := commentThread(ctx, target); t != nil {
 		answered = t.Parent
 	}
 	removed := unpublishComment(ctx, target, id)
-	var ids []string
-	for _, r := range removed {
-		ids = append(ids, derefStr(itemId(r.Item)))
+	if removed == nil {
+		return nil
 	}
 	try[*ForeignInbox](func() {
 		modifyInbox(ctx, func(items *[]any) bool {
 			before := len(*items)
 			kept := []any{}
 			for _, i := range *items {
-				if o := asObj(i); !contains(ids, str(o["id"])) || str(asObj(o["_inbox"])["type"]) == "submission" {
+				if o := asObj(i); str(o["id"]) != id || str(asObj(o["_inbox"])["type"]) == "submission" {
 					kept = append(kept, i)
 				}
 			}
@@ -883,20 +914,7 @@ func withdrawComment(ctx *Ctx, target, id string) []UnpublishCommentResult {
 			return len(kept) < before
 		})
 	})
-	var changes []MentionChange
-	for i, r := range removed {
-		parent := answered
-		if i > 0 {
-			parent = nil
-			for _, p := range removed {
-				if sameRef(p.Address, replyRef(asObj(r.Item["_source"])["inReplyTo"])) {
-					parent = p.Item
-				}
-			}
-		}
-		changes = append(changes, MentionChange{Address: r.Address, Before: r.Item, Answered: parent})
-	}
-	queueMentions(ctx, changes)
+	queueMentions(ctx, []MentionChange{{Address: removed.Address, Before: removed.Item, Answered: answered}})
 	return removed
 }
 
@@ -974,7 +992,11 @@ func processComment(ctx *Ctx, job *QueueEntry) {
 			Log.Event("reaction.deleted", "source", source, "target", ref)
 			return
 		}
-		if (existing != nil || published != nil) && policy != nil && policy.AllowDelete {
+		if isDeletedComment(published) {
+			writeStatus(ctx, id, obj{"status": "deleted"})
+			return
+		}
+		if (existing != nil || published != nil) && policy != nil && policy.AllowDelete.Allows(published, job.ReceivedAt) {
 			removeInboxItem(ctx, id)
 			if published != nil {
 				withdrawComment(ctx, ref, id)
@@ -983,7 +1005,11 @@ func processComment(ctx *Ctx, job *QueueEntry) {
 			Log.Event("comment.deleted", "source", source)
 			return
 		}
-		fail("item-not-found", "The comment is not in the author feed.")
+		if published != nil && policy != nil && policy.AllowDelete.Any() {
+			fail("item-not-found", "It is too late to delete this comment; it stays published.")
+		} else {
+			fail("item-not-found", "The comment is not in the author feed.")
+		}
 		return
 	}
 	post := found.Item
@@ -1022,6 +1048,15 @@ func processComment(ctx *Ctx, job *QueueEntry) {
 			}
 		}
 	}
+	// Its replies answered what it said: a stub never gets a new text, and takes no new replies or reactions.
+	if isDeletedComment(published) {
+		fail("edit-not-allowed", "The comment was deleted, and can't be published again.")
+		return
+	}
+	if target.Deleted && published == nil {
+		fail("target-gone", "The comment was deleted.")
+		return
+	}
 	if len(reactions) > 0 {
 		if kind := submissionKind(post); kind.Kind != "comment" {
 			processReaction(ctx, job, reactions, post, found.Feed, kind.Text, existing != nil, fail)
@@ -1037,10 +1072,14 @@ func processComment(ctx *Ctx, job *QueueEntry) {
 		return
 	}
 	editNotAllowed := func() {
-		fail("edit-not-allowed", "This comment was submitted already, and the feed doesn't allow edits.")
+		if policy.AllowEdit.Any() {
+			fail("edit-not-allowed", "It is too late to edit this comment.")
+		} else {
+			fail("edit-not-allowed", "This comment was submitted already, and the feed doesn't allow edits.")
+		}
 	}
 	// An edit of a published comment that changes only notifyReplies is allowed anyway, so that is decided below.
-	if existing != nil && published == nil && !policy.AllowEdit {
+	if existing != nil && published == nil && !policy.AllowEdit.Any() {
 		editNotAllowed()
 		return
 	}
@@ -1175,7 +1214,7 @@ func processComment(ctx *Ctx, job *QueueEntry) {
 		publishNow("notify-replies")
 		return
 	}
-	if published != nil && !policy.AllowEdit {
+	if published != nil && !policy.AllowEdit.Allows(published, job.ReceivedAt) {
 		editNotAllowed()
 		return
 	}
