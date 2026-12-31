@@ -88,6 +88,9 @@ export interface SiteFeed {
     /** The name of a named feed (/feed/<name>.json), undefined for the main feed (/feed.json). */
     name?: string;
     url: string;
+    /** Where readers follow it, if not at `url`: its feed_url on another host that host-meta.json names, e.g. a proxy that
+     *  adds comments. */
+    followUrl?: string;
     json: JsonFeed;
     /** The title of its link in host-meta.json (PUPS Feeds, Registering feeds), if it has one. */
     title?: string;
@@ -443,11 +446,17 @@ export async function loadSite(origin = location.origin): Promise<Site> {
     const names = new Set<string>();
     const restricted = new Set<string>();
     const titles = new Map<string, string>();
+    // The feeds on other hosts, with the titles of their links.
+    const elsewhere = new Map<string, string | undefined>();
     for (const link of Array.isArray(hostMeta?.links) ? hostMeta!.links : [])
         if (link?.rel == FEED_REL && typeof link.href == 'string') {
             const name = feedNameOf(link.href, origin);
-            if (name == undefined)
+            if (name == undefined) {
+                const url = isPublicFeed(link) && httpUrl(link.href, origin);
+                if (url)
+                    elsewhere.set(url, titleOfLink(link, props.language));
                 continue;
+            }
             if (!isPublicFeed(link)) {
                 restricted.add(name);
                 continue;
@@ -469,7 +478,11 @@ export async function loadSite(origin = location.origin): Promise<Site> {
     const main = mainText && !restricted.has('') ? parseJsonFeed(mainText) : undefined;
     const feeds = [main && {url: `${origin}/feed.json`, json: main}, ...named]
         .filter((f): f is Omit<SiteFeed, 'archives'> => !!f && isPublicFile(f.json))
-        .map(f => ({...f, ...titles.has(f.name ?? '') && {title: titles.get(f.name ?? '')}, archives: archivesOf(f.json, origin)}));
+        .map(f => {
+            const own = httpUrl(f.json.feed_url, origin), followUrl = own && elsewhere.has(own) ? own : undefined;
+            const title = titles.get(f.name ?? '') ?? (followUrl && elsewhere.get(followUrl));
+            return {...f, ...followUrl && {followUrl}, ...title && {title}, archives: archivesOf(f.json, origin)};
+        });
 
     const about = aboutText != undefined ? parseAbout(aboutText) : undefined;
     const [{pages, home: marked}, footerText] = await Promise.all([pagesLoading, footerLoading]);

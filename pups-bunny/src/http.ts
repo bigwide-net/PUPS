@@ -71,7 +71,8 @@ const FIELD_LIMITS: Record<string, number> = {
   code: LIMITS.token, refresh_token: LIMITS.token, token: LIMITS.token, code_verifier: 128,
   password: LIMITS.password, new_password: LIMITS.password, new_password2: LIMITS.password, secret: LIMITS.password,
   request: LIMITS.signed, setup: LIMITS.signed, authorize: LIMITS.query, passkey: LIMITS.signed, passkey_registration: LIMITS.signed,
-  remove_link: 4096, remove_property: 512, path: LIMITS.rawPath,
+  remove_link: 4096, remove_property: 512, backup_url: LIMITS.url, remove_backup: LIMITS.url, path: LIMITS.rawPath,
+  replacing_feed: LIMITS.url, replaced_url: LIMITS.url, remove_replaced: 2 * LIMITS.url + 1,
   // the owner's textareas: 2000 characters (up to 4 UTF-16 units each), and up to 100 domains
   moderation_criteria: 8000, websub_trusted: 20000,
 }

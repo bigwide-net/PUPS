@@ -207,12 +207,15 @@ function addLink(doc: HostMeta, body: any, grant: Grant, s: Settings, restricted
   const link: Link = { rel, href, ...type && { type }, ...titles && { titles }, properties: { ...props, ...restricted && { [ACCESS_PROP]: 'restricted' }, [PUPS_CLIENT_PROP]: grant.clientId } }
   const existing = links.find(l => relOf(l) == rel && l.href == href)
   if (existing) {
-    // The app's own link takes the request's type, titles and properties; anyone else's stays.
+    // The app's own link takes the request's type, titles and properties, but keeps what the owner says that it replaces;
+    // anyone else's stays.
     if (owner(existing) != grant.clientId) {
       if (body.titles != undefined || body.properties != undefined)
         throw new HttpError(409, 'conflict', "This link exists already and belongs to the owner or another app; it can't be changed")
       return false
     }
+    const replaces = existing.properties?.[REPLACES_PROP]
+    if (replaces) link.properties![REPLACES_PROP] = replaces
     const { rel: _r, href: _h, type: _t, titles: _ti, properties: _p, ...rest } = existing
     if (sameJson({ ...link, ...rest }, existing)) return false
     Object.keys(existing).forEach(k => delete existing[k])

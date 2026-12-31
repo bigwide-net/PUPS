@@ -299,7 +299,8 @@ silly (Retro). See [themes/README.md](themes/README.md).
 The follow dialog of rssdirectory.org and sodir.org (`follow` in bigwide-net/lib): the visitor picks their reader
 (Downread first, then Feedbin, Feedly, Inoreader, NetNewsWire, NewsBlur, HyperTexting on iOS, or a
 custom subscribe URL), webpup opens the feed there; "Remember" makes the next Follow go straight to
-it. The feed URL can also be copied. The list is `READERS` in `src/follow.ts`. **TODO:** check that
+it. The feed URL can also be copied. If `host-meta.json` names a feed on another host, and that is the `feed_url` of one of the
+site's feeds, e.g. a proxy that adds comments, visitors follow it there. The posts still come from the site. The list is `READERS` in `src/follow.ts`. **TODO:** check that
 every listed reader subscribes to JSON Feeds (PUPS feeds are JSON only), and drop those that don't.
 
 ## Development

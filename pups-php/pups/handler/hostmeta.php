@@ -323,13 +323,16 @@ function addLink(object $doc, array $body, array $grant, Config $c, bool $restri
     $props = linkProperties($body['properties'] ?? null, $entry['linkProperties'] ?? []) + ($restricted ? [ACCESS_PROP => 'restricted'] : []);
     foreach ($doc->links as $i => $l)
         if (linkRel($l) === $rel && ($l->href ?? null) === $href) {
-            // The app's own link takes the request's type, titles and properties; anyone else's stays.
+            // The app's own link takes the request's type, titles and properties, but keeps what the owner says that it
+            // replaces; anyone else's stays.
             if (linkOwner($l) !== $grant['clientId']) {
                 if (isset($body['titles']) || isset($body['properties']))
                     throw new HttpError(409, 'conflict', "This link exists already and belongs to the owner or another app; it can't be changed");
                 return false;
             }
             $changed = newLink($rel, $href, $type, $titles, $props, $grant['clientId']);
+            if (isset($l->properties->{REPLACES_PROP}))
+                $changed->properties->{REPLACES_PROP} = $l->properties->{REPLACES_PROP};
             foreach ($l as $k => $v)
                 if (!in_array($k, ['rel', 'href', 'type', 'titles', 'properties'], true))
                     $changed->{$k} = $v;

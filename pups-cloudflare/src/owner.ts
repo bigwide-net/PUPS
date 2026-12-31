@@ -367,35 +367,48 @@ export async function mentionSettings(req: Request, s: Settings, env: Env): Prom
 
 // --- Backup ------------------------------------------------------------------------------
 
-/** /pups/backup-settings: the links to the domain's backup files in host-meta.json, and their content (Site Profiles). */
+/** /pups/backup-settings: the links to the domain's backup files in host-meta.json, and their content; the redirect to a new domain, and the former domains (Site Profiles). */
 export async function backupSettings(req: Request, s: Settings, env: Env): Promise<Response> {
   const stop = await guard(req, s, env, '/pups/backup-settings')
   if (stop) return stop
-  const page = async (o: { message?: string; error?: string; url?: string } = {}) => {
+  const page = async (o: { message?: string; error?: string; url?: string; former?: string; newDomain?: string; feed?: string; oldFeed?: string } = {}) => {
     const { doc, error } = await readHostMeta(s, env)
-    return ui.backupPage(s, { urls: ui.backupUrls(doc), confirm: await confirmOptions(s, env), error, ...o })
+    return ui.backupPage(s, { urls: ui.backupUrls(doc), formers: ui.formerProfiles(doc), redirect: ui.redirectProfile(doc), feeds: ui.feedAddresses(doc), confirm: await confirmOptions(s, env), error, ...o })
   }
   const session = await ownerSession(req, s, env)
   if (req.method == 'GET') return session.reply(session.active ? page() : ui.backupUnlockPage(s, await confirmOptions(s, env)))
   const form = await readForm(req)
-  const input = form.get('backup_url')?.toString()
-  if (session.active && !changes(form, ['add_backup', 'remove_backup'])) return session.reply(page())
+  const value = (name: string) => form.get(name)?.toString()
+  const input = value('backup_url')
+  const entered = { url: input, former: value('former_domain'), newDomain: value('redirect_domain'), feed: value('replacing_feed'), oldFeed: value('replaced_url') }
+  if (session.active && !changes(form, ['add_backup', 'remove_backup', ...ui.MOVE_ACTIONS])) return session.reply(page())
   const err = await session.confirm(form)
-  if (err) return session.reply(session.active ? page({ error: err, url: input }) : ui.backupUnlockPage(s, await confirmOptions(s, env), err))
+  if (err) return session.reply(session.active ? page({ error: err, ...entered }) : ui.backupUnlockPage(s, await confirmOptions(s, env), err))
   const remove = form.get('remove_backup')?.toString()
   if (remove != undefined) {
     await modifyHostMeta(s, env, doc => ui.removeBackup(doc, remove), false)
     return session.reply(page({ message: `${remove} is no longer a backup of your domain.` }))
   }
+  const action = ui.MOVE_ACTIONS.find(a => form.has(a))
+  if (action) {
+    const change = ui.moveChange(action, ui.moveValue(action, value), s.ownerHost)
+    if ('error' in change) return session.reply(page({ error: change.error, ...entered }))
+    let refused: string | undefined
+    await modifyHostMeta(s, env, doc => {
+      refused = change.refuse?.(doc)
+      return !refused && change.apply(doc)
+    })
+    return session.reply(page(refused ? { error: refused, ...entered } : { message: change.message }))
+  }
   if (!form.has('add_backup')) return session.reply(page())
   const backup = ui.backupUrl(input ?? '', s.ownerHost)
-  if ('error' in backup) return session.reply(page({ error: backup.error, url: input }))
+  if ('error' in backup) return session.reply(page({ error: backup.error, ...entered }))
   let full = false
   await modifyHostMeta(s, env, doc => {
     full = ui.backupUrls(doc).length >= ui.MAX_BACKUPS
     return !full && ui.addBackup(doc, backup.url)
   })
-  return session.reply(page(full ? { error: `At most ${ui.MAX_BACKUPS} backup files. Remove one first.`, url: input }
+  return session.reply(page(full ? { error: `At most ${ui.MAX_BACKUPS} backup files. Remove one first.`, ...entered }
     : { message: 'Added. Apps that follow you remember this address from now on.' }))
 }
 

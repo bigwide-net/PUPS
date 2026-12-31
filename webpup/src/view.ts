@@ -113,7 +113,7 @@ const iconLink = (url: string, label: string, name: IconName, cls = 'wp-icon-btn
     newHtml('a', {href: url, class: cls, 'aria-label': label, title: label, ...(/^(https?|mailto):/i.test(url) && {target: '_blank', rel: 'noopener'})}, icon(name, 18));
 
 export const followData = (s: Site, feed: SiteFeed): FollowFeed =>
-    ({title: feed.name ? feedTitle(feed) : siteName(s), url: feed.url, meta: '@' + s.host, site: s.host, iconUrl: feed.json.icon});
+    ({title: feed.name ? feedTitle(feed) : siteName(s), url: feed.followUrl ?? feed.url, meta: '@' + s.host, site: s.host, iconUrl: feed.json.icon});
 
 function header(s: Site, feed: SiteFeed | undefined): HTMLElement {
     const top = newHtml('header', {class: 'wp-header'});
@@ -386,7 +386,7 @@ function footer(s: Site): HTMLElement {
     if (s.footer?.markdown.trim())
         addHtml(foot, 'div', {class: 'wp-footer-text wp-md'}, siteMarkdown(s, s.footer.markdown, s.footer.url));
     if (s.feeds.length)
-        addHtml(foot, 'p', {}, ['Feeds: ', ...s.feeds.flatMap((f, i) => [i ? ', ' : '', external(f.url, {type: 'application/feed+json'}, f.name ? feedTitle(f) : 'Posts')])]);
+        addHtml(foot, 'p', {}, ['Feeds: ', ...s.feeds.flatMap((f, i) => [i ? ', ' : '', external(f.followUrl ?? f.url, {type: 'application/feed+json'}, f.name ? feedTitle(f) : 'Posts')])]);
     if (s.config.pupsBadge)
         addHtml(foot, 'p', {class: 'wp-pups-badge'}, newHtml('a', {href: PUPS_URL, title: 'Running on PUPS, the Personal Upload Server'},
             newHtml('img', {src: '/pups-badge.png', alt: 'Running on PUPS', width: '128', height: '128'})));

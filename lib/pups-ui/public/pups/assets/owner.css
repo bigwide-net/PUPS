@@ -192,7 +192,7 @@ summary { cursor: pointer; }
 details p, details ul { margin: .25rem 0; }
 details ul { padding-left: 1.1rem; }
 details code { word-break: normal; overflow-wrap: anywhere; }
-input[type=password], input[type=text], input[type=url], input[type=number], textarea { display: block; width: 100%; margin-top: .25rem;
+input[type=password], input[type=text], input[type=url], input[type=number], select, textarea { display: block; width: 100%; margin-top: .25rem;
   padding: .6rem .75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; }
 input[type=number] { width: 10rem; }
 textarea { resize: vertical; }

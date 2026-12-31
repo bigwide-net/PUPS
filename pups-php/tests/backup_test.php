@@ -47,6 +47,77 @@ test('backup: refuses addresses that can\'t be a backup, and more than 10', func
     eq(count(array_filter(metaLinks($t), fn($l) => $l['rel'] === \Pups\BACKUP_REL)), 10);
 });
 
+test('backup: redirects the profile to a new domain, and stops that', function () {
+    $t = new T();
+    $redirect = fn() => $t->get('/.well-known/host-meta.json')->json()['properties'][\Pups\REDIRECT_PROFILE_PROP] ?? null;
+    eq(saveBackup($t, ['set_redirect' => '1', 'redirect_domain' => 'new.example'], 'wrong password!')->status, 401);
+    eq($redirect(), null);
+    contains(saveBackup($t, ['set_redirect' => '1', 'redirect_domain' => ' New.example '])->text, 'This profile redirects to <strong>new.example</strong>');
+    eq($redirect(), 'https://new.example/');
+    // It would be a circle.
+    $r = saveBackup($t, ['add_former' => '1', 'former_domain' => 'new.example']);
+    eq($r->status, 400);
+    contains($r->text, 'Stop the redirect first');
+    eq(saveBackup($t, ['remove_redirect' => '1'])->status, 200);
+    eq($redirect(), null);
+});
+
+test('backup: adds and removes former domains', function () {
+    $t = new T();
+    $before = metaLinks($t);
+    contains(saveBackup($t, ['add_former' => '1', 'former_domain' => 'https://old.example/'])->text, 'name="remove_former" value="https://old.example/"');
+    saveBackup($t, ['add_former' => '1', 'former_domain' => '@old.example']);
+    eq(metaLinks($t), [...$before, ['rel' => \Pups\FORMER_PROFILE_REL, 'href' => 'https://old.example/']]);
+    eq(saveBackup($t, ['remove_former' => 'https://old.example/'])->status, 200);
+    eq(metaLinks($t), $before);
+});
+
+test('backup: refuses what isn\'t another domain, and shows it again', function () {
+    $t = new T();
+    $own = substr(ORIGIN, strlen('https://'));
+    foreach (['', 'example', '192.0.2.1', 'https://new.example/me', 'new.example:8443', 'me@new.example', $own, "https://www.$own/"] as $domain)
+        foreach (['add_former' => 'former_domain', 'set_redirect' => 'redirect_domain'] as $button => $field) {
+            $r = saveBackup($t, [$button => '1', $field => $domain]);
+            eq($r->status, 400, $domain);
+            contains($r->text, "name=\"$field\" value=\"$domain\"");
+        }
+});
+
+test('backup: adds and removes former addresses of feeds, which apps can\'t change', function () {
+    $t = new T();
+    $feed = ORIGIN . '/feed.json';
+    $old = 'https://old.example/feed.json';
+    contains(saveBackup($t, ['show' => '1'])->text, 'lists no feeds yet');
+    $tok = $t->connect($t->registerClient('writer.example'), 'write:/feed.json')['access_token'];
+    $register = fn(array $body = []) => $t->hostMeta($tok, ['action' => 'add', 'rel' => \Pups\FEED_REL, 'href' => $feed] + $body)->status;
+    $link = fn() => current(array_filter(metaLinks($t), fn($l) => $l['href'] === $feed));
+    $add = fn(string $url, ?string $to = null) => saveBackup($t, ['add_replaced' => '1', 'replacing_feed' => $to ?? $feed, 'replaced_url' => $url]);
+    eq($register(), 201);
+    $before = $link();
+
+    eq(saveBackup($t, ['add_replaced' => '1', 'replacing_feed' => $feed, 'replaced_url' => $old], 'wrong password!')->status, 401);
+    contains($add(" $old ")->text, "name=\"remove_replaced\" value=\"$feed $old\"");
+    $add($old);
+    $add('http://old.example/rss?a=1');
+    eq($link()['properties'][\Pups\REPLACES_PROP], "$old http://old.example/rss?a=1");
+
+    // The app registers its feed again: the owner's entry stays.
+    eq($register(['titles' => ['default' => 'Blog']]), 201);
+    eq([$link()['titles']['default'], $link()['properties'][\Pups\REPLACES_PROP]], ['Blog', "$old http://old.example/rss?a=1"]);
+    eq($register(['properties' => [\Pups\REPLACES_PROP => 'https://evil.example/']]), 403);
+
+    foreach (['', 'feed.json', 'old.example/feed.json', 'ftp://old.example/x', 'https://me:pw@old.example/x', "$old#x", ORIGIN . '/old.json'] as $url) {
+        $r = $add($url);
+        eq($r->status, 400, $url);
+        contains($r->text, "name=\"replaced_url\" value=\"$url\"");
+    }
+    eq($add($old, ORIGIN . '/feed/other.json')->status, 400);
+
+    foreach ([$old, 'http://old.example/rss?a=1'] as $url)
+        eq(saveBackup($t, ['remove_replaced' => "$feed $url"])->status, 200);
+    eq($link()['properties'], $before['properties']);
+});
+
 test('backup: no app can move the profile', function () {
     $t = new T();
     $tok = $t->connect($t->registerClient('mover.example'), 'write:/appdata/mover.example/ write:/.well-known/about.md')['access_token'];

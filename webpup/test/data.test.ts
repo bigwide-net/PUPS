@@ -1,4 +1,5 @@
 import { archivesOf, archiveUrl, feedNameOf, findItem, LEGACY_PAGES_REL, loadMarkdown, loadSite, MAX_LINKS, MD_ACCEPT, PAGES_REL, PROFILE_LINK_REL, profileLinksOf, WEB_LINK_REL, type SiteFeed } from '../src/data';
+import { followData } from '../src/view';
 import { feedTitle } from '../src/posts';
 
 const O = 'https://tim.example';
@@ -197,6 +198,21 @@ describe('loadSite', () => {
         });
         const feeds = (await loadSite(O)).feeds;
         expect(feeds.map(f => [f.title, feedTitle(f)])).toEqual([['Notes from Tim', 'Notes from Tim'], ['Fotos', 'Fotos'], [undefined, 'Links']]);
+    });
+
+    it('lets readers follow a feed on another host if host-meta.json names it and it is the feed\'s own address', async () => {
+        const proxy = 'https://proxy.example/photos.json', link = {rel: 'https://bigwide.net/ns/feed', href: proxy, titles: {default: 'Photos'}};
+        const load = async (links: object[], feed_url: string) => {
+            mockFetch({'/.well-known/host-meta.json': JSON.stringify({links}), '/feed.json': feed('Notes', {feed_url})});
+            const site = await loadSite(O);
+            return [site.feeds[0].url, followData(site, site.feeds[0]).url, site.feeds[0].title];
+        };
+        expect(await load([link], proxy)).toEqual([`${O}/feed.json`, proxy, 'Photos']);
+        for (const [links, feedUrl] of [
+            [[], proxy], [[link], `${O}/feed.json`], [[link], 'https://old.example/feed.json'],
+            [[{...link, properties: {'https://bigwide.net/ns/access': 'restricted'}}], proxy],
+        ] as [object[], string][])
+            expect(await load(links, feedUrl)).toEqual([`${O}/feed.json`, `${O}/feed.json`, undefined]);
     });
 
     it('works without host-meta.json and config: /feed.json only, embeds on', async () => {

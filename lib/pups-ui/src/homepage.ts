@@ -268,7 +268,7 @@ ${o.hasOwner ? '' : '<p role="note">This server has no owner yet. <a href="/pups
 <li><a href="/pups/feed-settings"><strong>Feeds</strong>Send updates to feed readers when you publish.</a></li>
 ${site.comments ? '<li><a href="/pups/comment-settings"><strong>Comments</strong>Review new comments and set up automatic moderation.</a></li>' : ''}
 ${site.mentions ? '<li><a href="/pups/mention-settings"><strong>Mentions</strong>Choose which sites can forward mentions to you.</a></li>' : ''}
-<li><a href="/pups/backup-settings"><strong>Backup</strong>Make sure people find you if you ever lose your domain.</a></li>
+<li><a href="/pups/backup-settings"><strong>Backup</strong>Make sure people find you if you move to another domain, or ever lose yours.</a></li>
 </ul>
 ${o.hasOwner ? homepageSummary(site, o.homepage) : ''}
 <details data-discovery-links>

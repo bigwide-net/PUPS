@@ -511,7 +511,8 @@ func addLink(doc obj, body obj, grant Grant, c *Config, restricted bool) bool {
 	}
 	for i, l := range links {
 		if linkRel(l) == any(r) && asObj(l)["href"] == any(href) {
-			// The app's own link takes the request's type, titles and properties; anyone else's stays.
+			// The app's own link takes the request's type, titles and properties, but keeps what the owner says that it
+			// replaces; anyone else's stays.
 			if linkOwner(l) != grant.ClientID {
 				if body["titles"] != nil || body["properties"] != nil {
 					fail(409, "conflict", "This link exists already and belongs to the owner or another app; it can't be changed")
@@ -519,6 +520,9 @@ func addLink(doc obj, body obj, grant Grant, c *Config, restricted bool) bool {
 				return false
 			}
 			changed := newLink(r, href, typPtr, titles, props, grant.ClientID)
+			if v, ok := asObj(asObj(l)["properties"])[REPLACES_PROP]; ok {
+				asObj(changed["properties"])[REPLACES_PROP] = v
+			}
 			for k, v := range asObj(l) {
 				if !contains([]string{"rel", "href", "type", "titles", "properties"}, k) {
 					changed[k] = v

@@ -70,6 +70,7 @@ Don't move a Worker that is set up to another domain by changing `OWNER_HOST`: p
 | `/pups/feed-settings` | *Feeds*: the kept feeds with who can read them (the members of restricted feeds) and their WebSub subscribers, and real-time updates (WebSub) on or off, how many subscriptions, and the trusted feed readers (see [Feeds](#feeds)). |
 | `/pups/comment-settings` | *Comments*, with comments on: how many comments wait in your inbox, and the settings of auto-moderation. |
 | `/pups/mention-settings` | *Mentions*, with mentions on: the sites that may forward mentions to you (see [Inbox](#inbox)). |
+| `/pups/backup-settings` | *Backup*: the links to backup files on other hosts, which lead readers to your new domain if you ever lose this one, and a generator for their content. Also the redirect to a new domain, the former domains of this one, and the former addresses of your feeds, for a move. |
 | `/pups/password` | Change the password, or set one as a fallback if you log in with a passkey. In auth subdomain mode this logs out every other session. |
 | `/pups/login` | Auth subdomain mode only. |
 | `/oauth/authorize` | The consent screen apps send you to. |

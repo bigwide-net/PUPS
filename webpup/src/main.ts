@@ -31,7 +31,7 @@ function applySite(s: Site): void {
         document.head.appendChild(Object.assign(document.createElement('link'), {rel: 'icon', href: favicon}));
     // Feed autodiscovery for the named feeds (index.html links /feed.json itself).
     for (const f of s.feeds.filter(f => f.name))
-        document.head.appendChild(Object.assign(document.createElement('link'), {rel: 'alternate', type: 'application/feed+json', href: f.url, title: feedTitle(f)}));
+        document.head.appendChild(Object.assign(document.createElement('link'), {rel: 'alternate', type: 'application/feed+json', href: f.followUrl ?? f.url, title: feedTitle(f)}));
 }
 
 /** Scrolls to the post of the #fragment and marks it. */
