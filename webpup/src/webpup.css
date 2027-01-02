@@ -157,6 +157,11 @@ body:not([data-state="loading"]) .wp-loading { display: none; }
 .wp-summary { margin: 8px 0 0; font-size: 19px; line-height: 1.45; color: var(--wp-text-2); }
 .wp-links { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 16px; line-height: 1.45; }
 .wp-link { overflow-wrap: anywhere; }
+/* A post's own page: the name is smaller than the post's title, and between the avatar and the buttons. */
+.wp-header-brief .wp-head { padding-bottom: 18px; }
+.wp-header-brief .wp-id { flex: 1; min-width: 0; padding: 0; gap: 2px; margin-top: calc(var(--overlap) + 14px); }
+.wp-header-brief .wp-name { font-size: 20px; }
+.wp-header-brief .wp-handle { font-size: 14px; }
 .wp-link-label { color: var(--wp-text-2); }
 
 /* Follow split button: "Follow" and the chevron menu (feed URL, "Choose a reader…"). */
@@ -436,6 +441,8 @@ button.wp-post-action { border: 0; background: none; cursor: pointer; }
     .wp-actions { margin-top: calc(var(--overlap) + 10px); gap: 8px; }
     .wp-id { padding: 10px 16px 18px; }
     .wp-name { font-size: 24px; }
+    .wp-header-brief .wp-head { flex-wrap: wrap; row-gap: 10px; padding-bottom: 14px; }
+    .wp-header-brief .wp-id { order: 1; flex-basis: 100%; margin-top: 0; }
     .fd-head h2 { font-size: 22px; }
     .wp-banner-plain { height: 84px; }
     .wp-main { margin-top: 12px; padding: 0 8px; }

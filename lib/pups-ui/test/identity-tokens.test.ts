@@ -69,6 +69,10 @@ describe('identity tokens', () => {
     const html = permissionGroups(scopes, 'tim.example.com')
     expect(html).toContain('<input type="checkbox" name="scope" value="identity-tokens" checked> <span>Authenticate you on other sites</span>')
     expect(html).toContain('It can prove to any site that it acts for you')
+    const both = permissionGroups(new Map<string, ScopeView>([['profile-links', { kind: 'profile-links' }], ['identity-tokens', { kind: 'identity-tokens' }]]), 'tim.example.com')
+    expect(both.indexOf('value="profile-links" checked')).toBeGreaterThan(0)
+    expect(both.indexOf('value="profile-links"')).toBeLessThan(both.indexOf('value="identity-tokens"'))
+    expect(permissionList([['profile-links', { kind: 'profile-links' }]], 'tim.example.com')).toContain('<li>Change the links in your profile')
     expect(permissionList([['identity-tokens', { kind: 'identity-tokens' }]], 'tim.example.com')).toContain('<li>Authenticate you on other sites')
     const log = [
       { at: 1, clientId: 'a', audience: 'https://polls.example.com' }, { at: 3, clientId: 'a', audience: 'https://polls.example.com' },

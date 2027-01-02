@@ -22,17 +22,21 @@ export interface WellKnownView {
 export type PathScopeView = { kind: 'write' | 'read'; prefix: string; wellKnown?: WellKnownView }
 /**
  * A parsed scope. Without `wellKnown`, a path scope is the app's own directory. `identity-tokens` lets the app act as the
- * owner on other sites (Identity Tokens).
+ * owner on other sites (Identity Tokens), `profile-links` edit the links of the profile (PUPS "Profile links").
  */
-export type ScopeView = { kind: 'identify' } | { kind: 'identity-tokens' } | PathScopeView
+export type ScopeView = { kind: 'identify' } | { kind: 'identity-tokens' } | { kind: 'profile-links' } | PathScopeView
 
 const FEED_PATHS = ['/feed.json', '/feed/', '/.well-known/following.opml']
 /** The groups with path scopes, in the order of the consent screen. */
 const PATH_GROUPS = ['appdata', 'feeds', 'profile', 'private'] as const
 
 /** The consent screen's group of a scope (PUPS "Consent", Identity Tokens "Scope and consent"). */
-export const scopeGroup = (sc: ScopeView) => sc.kind == 'identify' ? 'identity' : sc.kind == 'identity-tokens' ? 'actAs' : !sc.wellKnown ? 'appdata'
+export const scopeGroup = (sc: ScopeView) => sc.kind == 'identify' ? 'identity' : sc.kind == 'identity-tokens' ? 'actAs' : sc.kind == 'profile-links' ? 'links' : !sc.wellKnown ? 'appdata'
   : isPrivate(sc.wellKnown.path) ? 'private' : FEED_PATHS.includes(sc.wellKnown.path) ? 'feeds' : 'profile'
+
+/** The group of `profile-links`, after the path groups. */
+const linksLabel = () => t('group.links')
+const linksDetails = () => details(`<p>${t('details.links')}</p>\n`)
 
 /** The group of `identity-tokens`, after the path groups, with what it means in its details. */
 const actAsLabel = () => t('group.actAs')
@@ -80,8 +84,8 @@ const scopesOf = (entries: [string, ScopeView][]) => entries.map(([, sc]) => sc 
 const pathGroups = (groups: Map<string, [string, ScopeView][]>) => PATH_GROUPS.filter(g => groups.has(g))
 
 /**
- * The permissions of the consent screen, at most three: identity; one checkbox for every path scope ("Fully access"),
- * with the groups, paths, rels and properties in a collapsed details element; acting as the owner on other sites.
+ * The permissions of the consent screen, at most four: identity; one checkbox for every path scope ("Fully access"),
+ * with the groups, paths, rels and properties in a collapsed details element; the profile's links; acting as the owner on other sites.
  */
 export function permissionGroups(scopes: Map<string, ScopeView>, ownerHost: string): string {
   const groups = groupScopes(scopes), me = `<strong>${h(ownerHost)}</strong>`, paths = pathGroups(groups)
@@ -91,6 +95,10 @@ export function permissionGroups(scopes: Map<string, ScopeView>, ownerHost: stri
     ...paths.length ? [`<div>
 <label><input type="checkbox" name="scope" value="${h(paths.flatMap(g => groups.get(g)!.map(([str]) => str)).join(' '))}" checked> <span>${t('group.fullAccess')}</span></label>
 ${details(paths.map(g => `<p><strong>${groupLabel(g, scopesOf(groups.get(g)!))}</strong></p>\n${groupBody(g, scopesOf(groups.get(g)!))}`).join(''))}
+</div>`] : [],
+    ...groups.has('links') ? [`<div>
+<label><input type="checkbox" name="scope" value="profile-links" checked> <span>${linksLabel()}</span></label>
+${linksDetails()}
 </div>`] : [],
     ...groups.has('actAs') ? [`<div>
 <label><input type="checkbox" name="scope" value="identity-tokens" checked> <span>${actAsLabel()}</span></label>
@@ -109,6 +117,7 @@ export function permissionList(scopes: [string, ScopeView | undefined][], ownerH
 ${[
     ...groups.has('identity') ? [`<li>${t('group.identity', { me: `<strong>${h(ownerHost)}</strong>` })}</li>`] : [],
     ...pathGroups(groups).map(g => `<li>${groupLabel(g, scopesOf(groups.get(g)!))}\n${groupDetails(g, scopesOf(groups.get(g)!))}</li>`),
+    ...groups.has('links') ? [`<li>${linksLabel()}\n${linksDetails()}</li>`] : [],
     ...groups.has('actAs') ? [`<li>${actAsLabel()}\n${actAsDetails()}</li>`] : [],
     ...scopes.filter(([, sc]) => !sc).map(([str]) => `<li><code>${h(visible(str))}</code></li>`),
   ].join('\n')}

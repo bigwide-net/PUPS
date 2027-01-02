@@ -8,6 +8,7 @@
   "group.privateRead": "Read non-public content",
   "group.identity": "Learn that you are {me}",
   "group.fullAccess": "Fully access your domain",
+  "group.links": "Change the links in your profile, also to other websites",
   "group.actAs": "Authenticate you on other sites",
 
   "scope.ownFolder": "its own folder ({path})",
@@ -20,6 +21,7 @@
   "details.write": "Create, replace and delete:",
   "details.rels": "Add links to your <code>host-meta.json</code>: {list}",
   "details.properties": "Set in your <code>host-meta.json</code>: {list}",
+  "details.links": "Add, change, order and remove the links to websites and to other profiles that your profile shows. They may lead anywhere.",
   "details.actAs": "It can prove to any site that it acts for you, whenever you use it there, e.g. to vote in polls, moderate a group or read your personal feeds. Your apps page shows where it did.",
 
   "title.signIn": "Sign in to {app} as {me}",

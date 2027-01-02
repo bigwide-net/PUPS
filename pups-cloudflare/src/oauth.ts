@@ -1,7 +1,7 @@
 import { restrictsFeeds } from './access'
 import * as ui from 'pups-ui'
 import {
-  errorPage, exchangeRequest, exchangeResponse, IDENTITY_SCOPE, JWKS_PATH, jwksResponse, newSigningKey, type SigningKey, signIdentityToken, TOKEN_EXCHANGE,
+  errorPage, exchangeRequest, exchangeResponse, IDENTITY_SCOPE, JWKS_PATH, jwksResponse, newSigningKey, PROFILE_LINKS_SCOPE, type SigningKey, signIdentityToken, TOKEN_EXCHANGE,
 } from 'pups-ui'
 import { commentUrl, mentionUrl } from 'pups-inbox'
 import { passkeyGetOptions, session, verifyCredential } from './auth'
@@ -28,7 +28,7 @@ export const configDocument = (s: Settings, hasOwner: boolean) => ({
   ...endpoints(s),
   storage_base: s.storageBase,
   public_base: s.publicBase,
-  scopes_supported: ['identify', 'write:/appdata/', IDENTITY_SCOPE],
+  scopes_supported: ['identify', 'write:/appdata/', PROFILE_LINKS_SCOPE, IDENTITY_SCOPE],
   // The keys that check identity tokens. Servers that check a token find them through host-meta.json
   // (identityLink()); this field is for apps built for earlier versions, which look for it here.
   jwks_uri: `${s.issuer}${JWKS_PATH}`,
@@ -72,7 +72,7 @@ export const oauthMetadata = (s: Settings) => ({
   revocation_endpoint_auth_methods_supported: ['none'],
   authorization_response_iss_parameter_supported: true,
   client_id_metadata_document_supported: true,
-  scopes_supported: ['identify', 'write:/appdata/', IDENTITY_SCOPE, ...s.wellKnown.flatMap(e => [`write:${e.path}`, ...isPrivate(e.path) ? [`read:${e.path}`] : []])],
+  scopes_supported: ['identify', 'write:/appdata/', PROFILE_LINKS_SCOPE, IDENTITY_SCOPE, ...s.wellKnown.flatMap(e => [`write:${e.path}`, ...isPrivate(e.path) ? [`read:${e.path}`] : []])],
   service_documentation: `${s.ownerOrigin}${CONFIG_PATH}`,
 })
 
@@ -132,7 +132,7 @@ export async function authorize(req: Request, s: Settings, env: Env): Promise<Re
   if (!/^[A-Za-z0-9_-]{43}$/.test(codeChallenge)) return fail('invalid_request', 'Invalid code_challenge')
   const scope = q.get('scope') ?? ''
   const scopes = parseScopes(scope, client.clientHost, s)
-  if (!scopes) return fail('invalid_scope', "Only identify, identity-tokens, the app's own directory, declared well-known paths and read scopes for declared private paths can be requested")
+  if (!scopes) return fail('invalid_scope', "Only identify, profile-links, identity-tokens, the app's own directory, declared well-known paths and read scopes for declared private paths can be requested")
 
   const sid = await session(req, s, env)
   if (s.subdomainMode && !sid) return loginPage(s, env, url.pathname + url.search)

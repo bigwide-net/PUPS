@@ -12,7 +12,8 @@ export interface ThemeInfo {
     title: string;
 }
 
-const themeLink = () => document.querySelector<HTMLLinkElement>('link[rel="stylesheet"][href="/theme.css"]');
+// pups-php adds a version: /theme.css?v=….
+const themeLink = () => document.querySelector<HTMLLinkElement>('link[rel="stylesheet"]:is([href="/theme.css"], [href^="/theme.css?"])');
 
 /** Whether /theme.css has any rules: a theme replaces webpup's look, and the theme color. */
 export function hasTheme(): boolean {

@@ -650,6 +650,109 @@ func removeLink(doc obj, body obj, grant Grant) bool {
 	return len(kept) != len(links)
 }
 
+// The named links of the profile (Site Profiles "Links"): the only links apps may point to other sites.
+const WEB_LINK_REL = "https://bigwide.net/ns/web-link"
+const PROFILE_LINK_REL = "https://bigwide.net/ns/profile-link"
+
+// MAX_PROFILE_LINKS: at most this many named links of the profile.
+const MAX_PROFILE_LINKS = 50
+
+var profileHrefRe = regexp.MustCompile(`^https://([a-z0-9-]+\.)+[a-z][a-z0-9-]*/$`)
+
+func isProfileLink(l any) bool {
+	rel := asObj(l)["rel"]
+	return rel == any(WEB_LINK_REL) || rel == any(PROFILE_LINK_REL)
+}
+
+// setProfileLinks replaces the named links of the profile (PUPS "Profile links"), web links and profile links in one
+// list, whoever added them. The only links that may lead to other sites: no other rel is accepted, and no other link
+// touched. `previous` are the hrefs the app has read; if they are others by now, nothing changes. A link that stays
+// keeps its other members.
+func setProfileLinks(doc obj, body obj, grant Grant) bool {
+	if !contains(strings.Split(grant.Scope, " "), PROFILE_LINKS_SCOPE) {
+		fail(403, "insufficient_scope", "The grant has no "+PROFILE_LINKS_SCOPE+" scope")
+	}
+	wanted, isList := body["links"].([]any)
+	previous, prevIsList := body["previous"].([]any)
+	if !isList || !prevIsList {
+		fail(400, "invalid_request", "links and previous must be arrays")
+	}
+	if len(wanted) > MAX_PROFILE_LINKS {
+		fail(413, "limit_reached", fmt.Sprintf("At most %d links", MAX_PROFILE_LINKS))
+	}
+	links := asList(doc["links"])
+	current, others := []any{}, []any{}
+	at := -1
+	for _, l := range links {
+		if !isProfileLink(l) {
+			others = append(others, l)
+			continue
+		}
+		if at < 0 {
+			at = len(others)
+		}
+		current = append(current, l)
+	}
+	next := []any{}
+	seen := map[string]bool{}
+	for _, x := range wanted {
+		w := asObj(x)
+		if w == nil {
+			fail(400, "invalid_request", "links must be an array of objects")
+		}
+		if !isProfileLink(w) {
+			fail(403, "rel_not_allowed", "set-links takes only the rels "+WEB_LINK_REL+" and "+PROFILE_LINK_REL)
+		}
+		for k := range w {
+			if k != "rel" && k != "href" && k != "titles" {
+				fail(400, "invalid_request", "A link may only have rel, href and titles")
+			}
+		}
+		// Refuses a user name and password too.
+		href := canonicalHref(w["href"])
+		if w["rel"] == any(PROFILE_LINK_REL) && !profileHrefRe.MatchString(href) {
+			fail(400, "invalid_request", "The href of a profile link must be https://<domain>/")
+		}
+		key := str(w["rel"]) + " " + href
+		if seen[key] {
+			fail(400, "invalid_request", "Each link may be listed only once")
+		}
+		seen[key] = true
+		link := obj{}
+		for _, l := range current {
+			if o := asObj(l); o["rel"] == w["rel"] && (o["href"] == w["href"] || o["href"] == any(href)) {
+				link = copyObj(o)
+				break
+			}
+		}
+		link["rel"], link["href"] = w["rel"], href
+		delete(link, "titles")
+		if titles := linkTitles(w["titles"]); titles != nil {
+			link["titles"] = titles
+		}
+		next = append(next, link)
+	}
+	hrefs := []any{}
+	for _, l := range current {
+		hrefs = append(hrefs, asObj(l)["href"])
+	}
+	if jsonEncode(previous) != jsonEncode(hrefs) {
+		fail(409, "conflict", "previous must list the hrefs of the current links in their order; reread host-meta.json")
+	}
+	if jsonEncode(next) == jsonEncode(current) {
+		return false
+	}
+	if len(others)+len(next) > MAX_LINKS {
+		fail(413, "limit_reached", fmt.Sprintf("host-meta.json has %d links already", MAX_LINKS))
+	}
+	// At the place of the first one, so that all others keep their order.
+	if at < 0 {
+		at = len(others)
+	}
+	doc["links"] = append(append(append([]any{}, others[:at]...), next...), others[at:]...)
+	return true
+}
+
 // propertyEntries are the granted well-known paths that declare the `property` of a request; without one, the request
 // is refused.
 func propertyEntries(body obj, grant Grant, c *Config) (string, []WellKnown) {
@@ -806,7 +909,10 @@ func hostMetaEndpoint(req *Request, ctx *Ctx) *Response {
 	case "order":
 		modifyHostMeta(ctx, func(doc obj) bool { return orderLinks(doc, body, grant, ctx.Config) }, true)
 		return newResponse(204, nil, "")
+	case "set-links":
+		modifyHostMeta(ctx, func(doc obj) bool { return setProfileLinks(doc, body, grant) }, true)
+		return newResponse(204, nil, "")
 	}
-	fail(400, "invalid_request", "action must be add, remove, set-property, remove-property or order")
+	fail(400, "invalid_request", "action must be add, remove, set-property, remove-property, order or set-links")
 	return nil
 }

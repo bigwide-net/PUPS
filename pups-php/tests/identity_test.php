@@ -52,7 +52,7 @@ test('identity tokens: audiences are https origins without path, port 443, local
 test('identity tokens: are announced, with the key set', function () {
     $t = new T();
     $cfg = $t->get('/personal-storage.json')->json();
-    eq([$cfg['scopes_supported'], $cfg['jwks_uri']], [['identify', 'write:/appdata/', 'identity-tokens'], ORIGIN . '/pups/jwks.json']);
+    eq([$cfg['scopes_supported'], $cfg['jwks_uri']], [['identify', 'write:/appdata/', 'profile-links', 'identity-tokens'], ORIGIN . '/pups/jwks.json']);
     $m = $t->get('/.well-known/oauth-authorization-server')->json();
     eq([$m['jwks_uri'], $m['grant_types_supported'], in_array('identity-tokens', $m['scopes_supported'], true)],
         [ORIGIN . '/pups/jwks.json', ['authorization_code', 'refresh_token', TOKEN_EXCHANGE], true]);
@@ -262,7 +262,7 @@ test('identity tokens: without the openssl extension, the server offers none', f
     $t = new T();
     $t->config->identityTokens = false;
     $cfg = $t->get('/personal-storage.json')->json();
-    eq([$cfg['scopes_supported'], isset($cfg['jwks_uri'])], [['identify', 'write:/appdata/'], false]);
+    eq([$cfg['scopes_supported'], isset($cfg['jwks_uri'])], [['identify', 'write:/appdata/', 'profile-links'], false]);
     $m = $t->get('/.well-known/oauth-authorization-server')->json();
     eq([isset($m['jwks_uri']), $m['grant_types_supported'], in_array('identity-tokens', $m['scopes_supported'], true)], [false, ['authorization_code', 'refresh_token'], false]);
     eq($t->get('/pups/jwks.json')->status, 404);

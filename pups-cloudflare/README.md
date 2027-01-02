@@ -205,7 +205,7 @@ On the page *Homepage* (`/pups/homepage`) you can make **webpup** the homepage o
 | owner | `/personal-storage.json` | Configuration document | yes |
 | owner | `/files/<path>` | Upload API (`PUT`, `DELETE`), public reads (`GET`, `HEAD`, ranges, conditional requests), fresh reads (the same with a token) and private reads; `POST` of an item to a feed file (see [Feeds](#feeds)) | yes |
 | owner | `/.well-known/about.md`, `/feed.json`, `/feed/…`, `/pups/images/…`, `/pups/pages/…` etc. | Declared well-known files at their own URL | yes |
-| owner | `/pups/host-meta` | `host_meta_endpoint`: apps add, change, order and remove links and set properties | yes |
+| owner | `/pups/host-meta` | `host_meta_endpoint`: apps add, change, order and remove links and set properties. With the scope `profile-links`, they replace the profile's web and profile links, the only ones that may lead to other sites | yes |
 | owner | `/pups/post` | `post_endpoint` (only with `POST_FALLBACK`) | yes |
 | owner | `/pups/mention`, `/pups/comments`, `/pups/comments/status/s-…` | The receiver: webmentions, comments and their status (see [Inbox](#inbox)) | yes |
 | owner | `/pups/inbox/action` | Dismissing, publishing and rejecting inbox items (feed action) | yes |

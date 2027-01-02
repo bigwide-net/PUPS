@@ -1,4 +1,4 @@
-import { hasUnsafeChars, IDENTITY_SCOPE, isPrivate } from 'pups-ui'
+import { hasUnsafeChars, IDENTITY_SCOPE, isPrivate, PROFILE_LINKS_SCOPE } from 'pups-ui'
 import type { Settings, WellKnownEntry } from './settings'
 
 /** Storage key of a path: the path without its leading slash. */
@@ -49,7 +49,7 @@ export function parsePath(raw: string, s: Settings): { path: string } | { error:
   return { path }
 }
 
-export type Scope = { kind: 'identify' } | { kind: 'identity-tokens' }
+export type Scope = { kind: 'identify' } | { kind: 'identity-tokens' } | { kind: 'profile-links' }
   | { kind: 'write'; prefix: string; wellKnown?: WellKnownEntry }
   | { kind: 'read'; prefix: string; wellKnown: WellKnownEntry }
 
@@ -63,11 +63,12 @@ export const appdataPrefix = (clientHost: string) => `/appdata/${clientHost}/`
 
 /**
  * Parses one scope string for a client. Returns undefined if the scope is invalid: only
- * `identify`, `identity-tokens` (Identity Tokens), the app's own directory, declared well-known paths
+ * `identify`, `profile-links`, `identity-tokens` (Identity Tokens), the app's own directory, declared well-known paths
  * and, with `read:`, declared private paths in /pups/private/ exist.
  */
 export function parseScope(scope: string, clientHost: string, s: Settings): Scope | undefined {
   if (scope == 'identify') return { kind: 'identify' }
+  if (scope == PROFILE_LINKS_SCOPE) return { kind: 'profile-links' }
   if (scope == IDENTITY_SCOPE) return { kind: 'identity-tokens' }
   const m = SCOPE_SYNTAX.exec(scope)
   if (!m) return
@@ -123,7 +124,7 @@ export const canReadPrivate = (scope: string, path: string) =>
  * always, so that its consent screen is never skipped (Identity Tokens "Scope and consent").
  */
 export const needsStepUp = (scope: Scope, clientHost: string) =>
-  scope.kind == 'identity-tokens' || scope.kind != 'identify' && scope.prefix != appdataPrefix(clientHost)
+  scope.kind == 'identity-tokens' || scope.kind == 'profile-links' || scope.kind != 'identify' && scope.prefix != appdataPrefix(clientHost)
 
 /**
  * Can a path hold an uploaded file? Only the app directories and declared well-known

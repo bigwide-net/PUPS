@@ -137,7 +137,7 @@ The default host name is `alice-php.pups.test`, so that it doesn't collide with 
 | `/oauth/token`, `/oauth/revoke` | Token and revocation endpoints. The token endpoint also exchanges access tokens for identity tokens (see [Identity tokens](#identity-tokens)). |
 | `/pups/jwks.json` | The public key that checks identity tokens, a JWK Set, linked in `host-meta.json`. |
 | `/<path>` | Upload API (`PUT`, `DELETE`) and public reads (`GET`, `HEAD`, ranges, conditional requests) at the domain root, e.g. `/appdata/app.example/feed.json` and `/.well-known/about.md`. With an app's token, `GET` and `HEAD` are fresh reads. `POST` to a feed file adds, changes or deletes an item (see [Feeds](#feeds)). |
-| `/pups/host-meta` | `host_meta_endpoint`: apps add, change, remove and order links and set properties. |
+| `/pups/host-meta` | `host_meta_endpoint`: apps add, change, remove and order links and set properties. With the scope `profile-links`, they replace the profile's web and profile links, the only ones that may lead to other sites. |
 | `/pups/post` | `post_endpoint`, if `PUT`/`DELETE` are blocked or `post_fallback` is set. |
 | `/pups/websub` | The WebSub hub of your feeds, while it is on (see [Feeds](#feeds)). |
 | `/pups/probe` | Used by the checks: echoes the method and whether the `Authorization` header arrived. |

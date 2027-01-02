@@ -59,6 +59,17 @@ describe('view', () => {
         expect(render(site(), {page: 'feed'}).app.querySelector('.wp-links')).toBeNull();
     });
 
+    it('shows a brief header on a post page: the name next to the avatar, no summary and links', () => {
+        const s = site({props: {summary: 'Hi'}, links: [{kind: 'web', url: 'https://shop.example.com/'}]});
+        const {app} = render(s, {page: 'post', index: 1});
+        expect(app.querySelector('.wp-name')?.textContent).toBe('Notes');
+        expect(app.querySelector('.wp-handle')?.textContent).toBe('@tim.example');
+        expect(app.querySelector('.wp-actions .wp-follow, .wp-actions [data-follow]')).not.toBeNull();
+        expect(app.querySelector('.wp-summary, .wp-links')).toBeNull();
+        expect(Array.from(app.querySelector('.wp-header-brief .wp-head')!.children).map(e => e.classList[0])).toEqual(['wp-avatar', 'wp-id', 'wp-actions']);
+        expect(render(s, {page: 'feed'}).app.querySelectorAll('.wp-summary, .wp-links').length).toBe(2);
+    });
+
     it('has a tab per feed and per SocialSpec file, hidden when there is only one', () => {
         const s = site({feeds: [feed(undefined, []), feed('photos', [])], about: {fields: {}, markdown: 'Hi'}});
         expect(tabsOf(s).map(t => t.label)).toEqual(['Posts', 'photos', 'About']);
@@ -67,6 +78,12 @@ describe('view', () => {
         expect(result.title).toBe('About · Notes');
         expect(app.querySelector('.wp-about')?.textContent).toContain('Hi');
         expect(render(site(), {page: 'feed'}).app.querySelector<HTMLElement>('.wp-tabs')!.hidden).toBe(true);
+    });
+
+    it('resolves relative links and images of about.md against its URL (AboutSpec)', () => {
+        const {app} = render(site({about: {fields: {}, markdown: '![me](images/me.jpg) [cv](../cv.pdf) [shop](/shop)'}}), {page: 'about'});
+        expect(app.querySelector('.wp-about img')?.getAttribute('src')).toBe(`${O}/.well-known/images/me.jpg`);
+        expect(Array.from(app.querySelectorAll('.wp-about a')).map(a => a.getAttribute('href'))).toEqual([`${O}/cv.pdf`, `${O}/shop`]);
     });
 
     it('starts with the first tab when there is no main feed', () => {

@@ -5,8 +5,8 @@ import { HttpError, json, methodNotAllowed, readLimited } from './http'
 import { appdataPrefix, covers, isPrivate, pathFromPublicUrl, writePrefixes } from './paths'
 import { mentionLink, MENTION_REL } from 'pups-inbox'
 import {
-  BACKUP_REL, FORMER_PROFILE_REL, hasUnsafeChars, IDENTITY_KEYS_REL, identityLink, POST_URL_TEMPLATE_PROP, REDIRECT_PROFILE_PROP, REPLACES_PROP,
-  webpupPostUrlTemplate,
+  BACKUP_REL, FORMER_PROFILE_REL, hasUnsafeChars, IDENTITY_KEYS_REL, identityLink, POST_URL_TEMPLATE_PROP, PROFILE_LINK_REL, PROFILE_LINKS_SCOPE,
+  REDIRECT_PROFILE_PROP, REPLACES_PROP, WEB_LINK_REL, webpupPostUrlTemplate,
 } from 'pups-ui'
 import { BIGWIDE_NS, currentRel, type Env, LEGACY_PAGES_REL, PAGES_REL, PROFILE_TYPE_PROP, PUPS_CLIENT_PROP, PUPS_PROP_PREFIX, PUPS_REL, type Settings, store } from './settings'
 import type { Grant } from './store'
@@ -267,6 +267,45 @@ function removeLink(doc: HostMeta, body: any, grant: Grant): boolean {
   return (doc.links?.length ?? 0) != before
 }
 
+/** At most this many named links of the profile. */
+const MAX_PROFILE_LINKS = 50
+const isProfileLink = (l: Link) => l?.rel == WEB_LINK_REL || l?.rel == PROFILE_LINK_REL
+
+/**
+ * Replaces the named links of the profile (PUPS "Profile links"), web links and profile links in one list, whoever added
+ * them. The only links that may lead to other sites: no other rel is accepted, and no other link touched. `previous` are
+ * the hrefs the app has read; if they are others by now, nothing changes. A link that stays keeps its other members.
+ */
+function setProfileLinks(doc: HostMeta, body: any, grant: Grant): boolean {
+  if (!grant.scope.split(' ').includes(PROFILE_LINKS_SCOPE)) throw new HttpError(403, 'insufficient_scope', `The grant has no ${PROFILE_LINKS_SCOPE} scope`)
+  const { links: wanted, previous } = body
+  if (!Array.isArray(wanted) || !Array.isArray(previous)) throw new HttpError(400, 'invalid_request', 'links and previous must be arrays')
+  if (wanted.length > MAX_PROFILE_LINKS) throw new HttpError(413, 'limit_reached', `At most ${MAX_PROFILE_LINKS} links`)
+  const links = doc.links ?? [], current = links.filter(isProfileLink)
+  const next = wanted.map((w): Link => {
+    if (!w || typeof w != 'object' || Array.isArray(w)) throw new HttpError(400, 'invalid_request', 'links must be an array of objects')
+    if (!isProfileLink(w)) throw new HttpError(403, 'rel_not_allowed', `set-links takes only the rels ${WEB_LINK_REL} and ${PROFILE_LINK_REL}`)
+    if (Object.keys(w).some(k => !['rel', 'href', 'titles'].includes(k))) throw new HttpError(400, 'invalid_request', 'A link may only have rel, href and titles')
+    const href = canonicalHref(w.href), url = new URL(href)
+    if (url.username || url.password) throw new HttpError(400, 'invalid_request', 'href must not contain a user name or password')
+    if (w.rel == PROFILE_LINK_REL && !/^https:\/\/([a-z0-9-]+\.)+[a-z][a-z0-9-]*\/$/.test(href))
+      throw new HttpError(400, 'invalid_request', 'The href of a profile link must be https://<domain>/')
+    const titles = linkTitles(w.titles)
+    const { rel: _r, href: _h, titles: _t, ...rest } = current.find(l => l.rel == w.rel && (l.href == w.href || l.href == href)) ?? {} as Link
+    return { rel: w.rel, href, ...titles && { titles }, ...rest }
+  })
+  if (new Set(next.map(l => `${l.rel} ${l.href}`)).size != next.length) throw new HttpError(400, 'invalid_request', 'Each link may be listed only once')
+  if (!sameJson(previous, current.map(l => l.href ?? null)))
+    throw new HttpError(409, 'conflict', 'previous must list the hrefs of the current links in their order; reread host-meta.json')
+  if (sameJson(next, current)) return false
+  if (links.length - current.length + next.length > MAX_LINKS) throw new HttpError(413, 'limit_reached', `host-meta.json has ${MAX_LINKS} links already`)
+  // At the place of the first one, so that all others keep their order.
+  const at = links.findIndex(isProfileLink), others = links.filter(l => !isProfileLink(l))
+  others.splice(at < 0 ? others.length : at, 0, ...next)
+  doc.links = others
+  return true
+}
+
 /** The granted well-known paths that declare the `property` of a request; without one, the request is refused. */
 function propertyEntries(property: unknown, grant: Grant, s: Settings) {
   if (typeof property != 'string' || !property || property.length > 512 || hasControl(property))
@@ -335,8 +374,11 @@ export async function hostMetaEndpoint(req: Request, s: Settings, env: Env): Pro
     case 'order':
       await modifyHostMeta(s, env, doc => orderLinks(doc, body, grant, s))
       return new Response(null, { status: 204 })
+    case 'set-links':
+      await modifyHostMeta(s, env, doc => setProfileLinks(doc, body, grant))
+      return new Response(null, { status: 204 })
     default:
-      throw new HttpError(400, 'invalid_request', 'action must be add, remove, set-property, remove-property or order')
+      throw new HttpError(400, 'invalid_request', 'action must be add, remove, set-property, remove-property, order or set-links')
   }
 }
 

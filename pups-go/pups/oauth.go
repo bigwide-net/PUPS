@@ -45,13 +45,15 @@ var FEED_PATHS = []string{"/feed.json", "/feed/", "/.well-known/following.opml"}
 var PATH_GROUPS = []string{"appdata", "feeds", "profile", "private"}
 
 // scopeGroup is the consent screen's group of a scope (PUPS "Consent", Identity Tokens "Scope and consent"): identity,
-// appdata, feeds, profile, private or actAs.
+// appdata, feeds, profile, private, links or actAs.
 func scopeGroup(sc *Scope) string {
 	switch {
 	case sc.Kind == "identify":
 		return "identity"
 	case sc.Kind == IDENTITY_SCOPE:
 		return "actAs"
+	case sc.Kind == PROFILE_LINKS_SCOPE:
+		return "links"
 	case sc.WellKnown == nil:
 		return "appdata"
 	case isPrivate(sc.WellKnown.Path):
@@ -180,6 +182,11 @@ func groupBody(scopes *ParsedScopes) string {
 	return out
 }
 
+// linksDetails is what `profile-links` allows, the details of its group after the path groups.
+func linksDetails() string {
+	return details("<p>" + t("details.links") + "</p>\n")
+}
+
 // actAsText is the name of the group of `identity-tokens`, after the path groups (Identity Tokens).
 func actAsText() string {
 	return t("group.actAs")
@@ -190,9 +197,9 @@ func actAsDetails() string {
 	return details("<p>" + t("details.actAs") + "</p>\n")
 }
 
-// permissionGroups are the permissions of the consent screen, at most three: identity; one checkbox for every path
-// scope ("Fully access"), with the groups, paths, rels and properties in a collapsed details element; acting as the
-// owner on other sites.
+// permissionGroups are the permissions of the consent screen, at most four: identity; one checkbox for every path
+// scope ("Fully access"), with the groups, paths, rels and properties in a collapsed details element; the profile's links;
+// acting as the owner on other sites.
 func permissionGroups(scopes *ParsedScopes, c *Config) string {
 	groups := groupScopes(scopes)
 	me := "<strong>" + h(c.Host) + "</strong>"
@@ -211,6 +218,10 @@ func permissionGroups(scopes *ParsedScopes, c *Config) string {
 	if len(names) > 0 {
 		out += "\n<div>\n" + `<label><input type="checkbox" name="scope" value="` + h(strings.Join(names, " ")) + `" checked> <span>` +
 			t("group.fullAccess") + "</span></label>\n" + details(body) + "\n</div>"
+	}
+	if groups["links"] != nil {
+		out += "\n<div>\n" + `<label><input type="checkbox" name="scope" value="` + PROFILE_LINKS_SCOPE + `" checked> <span>` + t("group.links") +
+			"</span></label>\n" + linksDetails() + "\n</div>"
 	}
 	if groups["actAs"] != nil {
 		out += "\n<div>\n" + `<label><input type="checkbox" name="scope" value="` + IDENTITY_SCOPE + `" checked> <span>` + actAsText() +
@@ -240,6 +251,9 @@ func permissionList(scope, clientHost string, c *Config) string {
 		if groups[g] != nil {
 			items = append(items, "<li>"+groupText(g, groups[g])+"\n"+groupDetails(groups[g])+"</li>")
 		}
+	}
+	if groups["links"] != nil {
+		items = append(items, "<li>"+t("group.links")+"\n"+linksDetails()+"</li>")
 	}
 	if groups["actAs"] != nil {
 		items = append(items, "<li>"+actAsText()+"\n"+actAsDetails()+"</li>")
@@ -292,7 +306,7 @@ func consentPage(ar *AuthRequest, scopes *ParsedScopes, ctx *Ctx, errorMessage s
 	identifyOnly, writes := true, false
 	for _, s := range scopes.each() {
 		identifyOnly = identifyOnly && s.Kind == "identify"
-		writes = writes || s.Kind == "write"
+		writes = writes || s.Kind == "write" || s.Kind == PROFILE_LINKS_SCOPE
 	}
 	approvedBefore := ctx.State.ClientApproved(ar.ClientID)
 	// Sanitized when the metadata document was read; again here, as it comes back from the signed form.
@@ -396,7 +410,7 @@ func authorize(req *Request, ctx *Ctx) *Response {
 	}
 	scopes := parseScopes(scopeText, client.ClientHost, c)
 	if scopes == nil {
-		return reject("invalid_scope", "Only identify, the app's own directory, declared well-known paths and read scopes for declared private paths can be requested")
+		return reject("invalid_scope", "Only identify, profile-links, the app's own directory, declared well-known paths and read scopes for declared private paths can be requested")
 	}
 	Log.Event("authorize.request", "clientId", *clientId, "clientHost", client.ClientHost, "clientName", client.Name,
 		"redirectUri", *redirectUri, "scope", scope, "state", state)

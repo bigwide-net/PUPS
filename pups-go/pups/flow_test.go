@@ -742,6 +742,66 @@ func TestFlowHostMetaRemoveProperty(t *testing.T) {
 	eq(t, now(), nil, "no empty properties")
 }
 
+func TestFlowHostMetaSetLinks(t *testing.T) {
+	// host-meta.json: set-links replaces the web and profile links, the only ones that may lead elsewhere
+	ns := "https://bigwide.net/ns/"
+	web, profile, feed := ns+"web-link", ns+"profile-link", ns+"feed"
+	a := newApp(t)
+	ok(t, contains(asList(a.Get("/personal-storage.json").Obj()["scopes_supported"]), any("profile-links")), "announced as a scope")
+	write := func(links ...any) { flowWriteHostMeta(t, a, obj{"links": append([]any{}, links...)}) }
+	links := func() any { return a.Get("/.well-known/host-meta.json").Obj()["links"] }
+	app := a.RegisterClient("app.example")
+	includes(t, a.Get(authorizeUrl(app, "identify profile-links", pkce().Challenge)).Text, `<input type="checkbox" name="scope" value="profile-links" checked>`)
+	tok := str(a.Connect(app, "identify profile-links")["access_token"])
+	other := str(a.Connect(app, "write:/.well-known/about.md write:/feed.json")["access_token"])
+	set := func(with string, links any, previous any) int {
+		return a.HostMeta(with, obj{"action": "set-links", "links": links, "previous": previous}).Status
+	}
+
+	me := obj{"rel": "me", "href": "https://a.example/"}
+	mainFeed := obj{"rel": feed, "href": ORIGIN + "/feed.json"}
+	shop := func(title string) obj {
+		return obj{"rel": web, "href": "https://shop.example/a", "titles": obj{"default": title}, "type": "text/html", "properties": obj{"x": "y"}}
+	}
+	write(me, shop("Shop"), mainFeed, obj{"rel": profile, "href": "https://old.example/"})
+	eq(t, set(tok, []any{obj{"rel": profile, "href": "https://New.example", "titles": obj{"default": "Editor at"}},
+		obj{"rel": web, "href": "https://shop.example/a", "titles": obj{"default": "My shop"}}}, []any{"https://shop.example/a", "https://old.example/"}), 204)
+	eq(t, links(), []any{me, obj{"rel": profile, "href": "https://new.example/", "titles": obj{"default": "Editor at"}}, shop("My shop"), mainFeed})
+	eq(t, set(tok, []any{}, []any{"https://shop.example/a", "https://new.example/"}), 409, "out of date")
+	eq(t, set(tok, []any{}, []any{"https://new.example/", "https://shop.example/a"}), 204)
+	eq(t, links(), []any{me, mainFeed})
+
+	write()
+	href := "https://elsewhere.example/"
+	for _, rel := range []any{feed, ns + "pages", ns + "identity-keys", ns + "personal-storage", ns + "former-profile", ns + "backup", ns + "mention", "me", nil} {
+		eq(t, set(tok, []any{obj{"rel": rel, "href": href}}, []any{}), 403)
+	}
+	for _, link := range []any{obj{"rel": web, "href": "javascript:alert(1)"}, obj{"rel": web, "href": "https://u:p@x.example/"}, obj{"rel": web},
+		obj{"rel": web, "href": href, "properties": obj{}}, obj{"rel": web, "href": href, "titles": obj{"default": "a\nb"}},
+		obj{"rel": profile, "href": "http://x.example/"}, obj{"rel": profile, "href": "https://x.example/a"},
+		obj{"rel": profile, "href": "https://x.example:8443/"}, obj{"rel": profile, "href": "https://127.0.0.1/"}, nil, "x"} {
+		eq(t, set(tok, []any{link}, []any{}), 400, jsonEncode(link))
+	}
+	one := obj{"rel": web, "href": href}
+	eq(t, set(tok, []any{one, one}, []any{}), 400, "twice")
+	eq(t, set(tok, []any{one}, nil), 400)
+	var many []any
+	for i := 0; i < 51; i++ {
+		many = append(many, obj{"rel": web, "href": href + strings.Repeat("a", i)})
+	}
+	eq(t, set(tok, many, []any{}), 413)
+
+	eq(t, set(other, []any{one}, []any{}), 403, "needs its scope")
+	// External targets stay refused everywhere else, with either grant.
+	for _, x := range []string{tok, other} {
+		for _, rel := range []string{web, profile, feed} {
+			eq(t, a.HostMeta(x, obj{"action": "add", "rel": rel, "href": href}).Status, 403, rel)
+		}
+		eq(t, a.HostMeta(x, obj{"action": "set-property", "property": ns + "avatar", "value": href}).Status, 403)
+	}
+	eq(t, links(), []any{})
+}
+
 func TestFlowHostMetaPages(t *testing.T) {
 	// host-meta.json: publishes pages with titles, hidden flags and a footer, and orders them
 	a := newApp(t)

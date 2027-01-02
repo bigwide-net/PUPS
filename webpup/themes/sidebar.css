@@ -30,6 +30,7 @@
     .wp-head { --overlap: 44px; flex-direction: column; align-items: flex-start; }
     .wp-avatar { width: 96px; height: 96px; }
     .wp-actions { margin-top: 4px; }
+    .wp-header-brief .wp-id { margin-top: 0; }
     .wp-name { font-size: 28px; }
     .wp-summary { font-size: 17px; }
 }

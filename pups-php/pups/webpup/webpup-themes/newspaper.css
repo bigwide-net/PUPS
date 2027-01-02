@@ -59,6 +59,13 @@
   align-items: center;
   text-align: center;
 }
+.wp-header-brief .wp-id {
+  order: 0;
+  flex: 1;
+  align-items: flex-start;
+  text-align: left;
+  margin-top: 0;
+}
 .wp-name {
   font-size: 54px;
   font-weight: 700;

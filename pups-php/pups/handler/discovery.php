@@ -33,7 +33,7 @@ function configDocument(Config $c, bool $hasOwner): array
         ...endpoints($c),
         'storage_base' => $c->storageBase,
         'public_base' => $c->publicBase,
-        'scopes_supported' => ['identify', 'write:/appdata/', ...($c->identityTokens ? [IDENTITY_SCOPE] : [])],
+        'scopes_supported' => ['identify', 'write:/appdata/', PROFILE_LINKS_SCOPE, ...($c->identityTokens ? [IDENTITY_SCOPE] : [])],
         // The keys that check identity tokens. Servers that check a token find them through host-meta.json
         // (identityLink()); this field is for apps built for earlier versions, which look for it here.
         ...($c->identityTokens ? ['jwks_uri' => $c->base . JWKS_PATH] : []),
@@ -79,7 +79,7 @@ function oauthMetadata(Config $c): array
         'revocation_endpoint_auth_methods_supported' => ['none'],
         'authorization_response_iss_parameter_supported' => true,
         'client_id_metadata_document_supported' => true,
-        'scopes_supported' => ['identify', 'write:/appdata/', ...($c->identityTokens ? [IDENTITY_SCOPE] : []), ...array_map(fn($e) => "write:$e[path]", $c->wellKnown),
+        'scopes_supported' => ['identify', 'write:/appdata/', PROFILE_LINKS_SCOPE, ...($c->identityTokens ? [IDENTITY_SCOPE] : []), ...array_map(fn($e) => "write:$e[path]", $c->wellKnown),
             ...array_map(fn($e) => "read:$e[path]", array_values(array_filter($c->wellKnown, fn($e) => isPrivate($e['path']))))],
         'service_documentation' => $c->configUrl,
     ];

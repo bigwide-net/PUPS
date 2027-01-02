@@ -110,7 +110,7 @@ func TestIdentityAnnounced(t *testing.T) {
 	// identity tokens: are announced, with the key set
 	a := newApp(t)
 	cfg := a.Get("/personal-storage.json").Obj()
-	eq(t, []any{cfg["scopes_supported"], cfg["jwks_uri"]}, []any{[]any{"identify", "write:/appdata/", "identity-tokens"}, ORIGIN + "/pups/jwks.json"})
+	eq(t, []any{cfg["scopes_supported"], cfg["jwks_uri"]}, []any{[]any{"identify", "write:/appdata/", "profile-links", "identity-tokens"}, ORIGIN + "/pups/jwks.json"})
 	m := a.Get("/.well-known/oauth-authorization-server").Obj()
 	eq(t, []any{m["jwks_uri"], m["grant_types_supported"], contains(asList(m["scopes_supported"]), any("identity-tokens"))},
 		[]any{ORIGIN + "/pups/jwks.json", []any{"authorization_code", "refresh_token", TOKEN_EXCHANGE}, true})
@@ -370,7 +370,7 @@ func TestIdentityTurnedOff(t *testing.T) {
 	a.Config.IdentityTokens = false
 	cfg := a.Get("/personal-storage.json").Obj()
 	_, hasJwks := cfg["jwks_uri"]
-	eq(t, []any{cfg["scopes_supported"], hasJwks}, []any{[]any{"identify", "write:/appdata/"}, false})
+	eq(t, []any{cfg["scopes_supported"], hasJwks}, []any{[]any{"identify", "write:/appdata/", "profile-links"}, false})
 	m := a.Get("/.well-known/oauth-authorization-server").Obj()
 	_, hasJwks = m["jwks_uri"]
 	eq(t, []any{hasJwks, m["grant_types_supported"], contains(asList(m["scopes_supported"]), any("identity-tokens"))}, []any{false, []any{"authorization_code", "refresh_token"}, false})

@@ -115,8 +115,10 @@ const iconLink = (url: string, label: string, name: IconName, cls = 'wp-icon-btn
 export const followData = (s: Site, feed: SiteFeed): FollowFeed =>
     ({title: feed.name ? feedTitle(feed) : siteName(s), url: feed.followUrl ?? feed.url, meta: '@' + s.host, site: s.host, iconUrl: feed.json.icon});
 
-function header(s: Site, feed: SiteFeed | undefined): HTMLElement {
-    const top = newHtml('header', {class: 'wp-header'});
+/** `brief` (a post's own page): a small name next to the avatar, without the summary and the links. The post is what
+ *  the visitor came for. */
+function header(s: Site, feed: SiteFeed | undefined, brief: boolean): HTMLElement {
+    const top = newHtml('header', {class: brief ? 'wp-header wp-header-brief' : 'wp-header'});
     const banner = addHtml(top, 'div', {class: s.props.banner ? 'wp-banner' : 'wp-banner wp-banner-plain'});
     if (s.props.banner)
         addHtml(banner, 'img', {src: s.props.banner, alt: ''});
@@ -134,10 +136,16 @@ function header(s: Site, feed: SiteFeed | undefined): HTMLElement {
     if (feed)
         actions.appendChild(followButton(followData(s, feed)));
 
-    const id = addHtml(top, 'div', {class: 'wp-id'});
+    const id = newHtml('div', {class: 'wp-id'});
+    if (brief)
+        actions.before(id);
+    else
+        top.appendChild(id);
     addHtml(id, 'h1', {class: 'wp-name'}, newHtml('a', {href: href({page: 'home'})}, siteName(s)));
     const name = s.props.title && s.props.name && s.props.name != s.props.title ? s.props.name : undefined;
     addHtml(id, 'p', {class: 'wp-handle'}, name ? [newHtml('span', {class: 'wp-owner'}, name), ' · @' + s.host] : '@' + s.host);
+    if (brief)
+        return top;
     const summary = siteSummary(s);
     if (summary)
         addHtml(id, 'p', {class: 'wp-summary'}, summary);
@@ -194,7 +202,7 @@ export function siteMarkdown(s: Site, markdown: string, base: string): DocumentF
 function aboutPanel(s: Site): HTMLElement {
     const panel = newHtml('section', {class: 'wp-about wp-md'});
     if (s.about?.markdown)
-        panel.appendChild(siteMarkdown(s, s.about.markdown, s.origin + '/'));
+        panel.appendChild(siteMarkdown(s, s.about.markdown, `${s.origin}/.well-known/about.md`));
     else
         addHtml(panel, 'p', {class: 'wp-empty'}, 'The about page is empty.');
     return panel;
@@ -374,7 +382,7 @@ export function renderPage(app: HTMLElement, s: Site, requested: Route, ctx: Pos
         done();
     }
     const main = newHtml('main', {id: 'wp-main', class: 'wp-main', tabindex: '-1'}, panel);
-    app.replaceChildren(...[header(s, followed), tabBar(s, route), main, themeSelector, footer(s)].filter((e): e is HTMLElement => !!e));
+    app.replaceChildren(...[header(s, followed, route.page == 'post'), tabBar(s, route), main, themeSelector, footer(s)].filter((e): e is HTMLElement => !!e));
     return {title, feed: followed};
 }
 

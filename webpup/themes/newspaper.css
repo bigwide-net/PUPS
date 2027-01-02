@@ -23,6 +23,7 @@
 .wp-avatar { display: none; }
 .wp-actions { margin-top: 0; }
 .wp-id { align-items: center; text-align: center; }
+.wp-header-brief .wp-id { order: 0; flex: 1; align-items: flex-start; text-align: left; margin-top: 0; }
 .wp-name { font-size: 54px; font-weight: 700; letter-spacing: -0.01em; }
 .wp-summary { font-style: italic; }
 .wp-tabs { justify-content: center; border-top: 1px solid #121212; border-bottom: 4px double #121212; }

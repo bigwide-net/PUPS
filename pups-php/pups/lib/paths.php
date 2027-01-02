@@ -106,14 +106,16 @@ function isPrivate(string $path): bool
 
 /**
  * Parses one scope string for a client (PUPS "Scopes"). Null if the scope is invalid: only
- * `identify`, `identity-tokens` (Identity Tokens, if the server issues them), the app's own directory,
+ * `identify`, `profile-links`, `identity-tokens` (Identity Tokens, if the server issues them), the app's own directory,
  * declared well-known paths and, for reading, declared paths in /pups/private/ exist.
- * Returns ['kind' => 'identify'|'identity-tokens'] or ['kind' => 'write'|'read', 'prefix' => …, 'wellKnown' => entry|null].
+ * Returns ['kind' => 'identify'|'profile-links'|'identity-tokens'] or ['kind' => 'write'|'read', 'prefix' => …, 'wellKnown' => entry|null].
  */
 function parseScope(string $scope, string $clientHost, Config $c): ?array
 {
     if ($scope === 'identify')
         return ['kind' => 'identify'];
+    if ($scope === PROFILE_LINKS_SCOPE)
+        return ['kind' => PROFILE_LINKS_SCOPE];
     if ($scope === IDENTITY_SCOPE)
         return $c->identityTokens ? ['kind' => IDENTITY_SCOPE] : null;
     if (!preg_match('#^(write|read):(/(?:[A-Za-z0-9\-._~/]|%[0-9A-Fa-f]{2})*)$#D', $scope, $m))
@@ -184,7 +186,7 @@ function readPrefixes(string $scope): array
  */
 function needsStepUp(array $scope, string $clientHost): bool
 {
-    return $scope['kind'] === IDENTITY_SCOPE || $scope['kind'] !== 'identify' && $scope['prefix'] !== appdataPrefix($clientHost);
+    return in_array($scope['kind'], [IDENTITY_SCOPE, PROFILE_LINKS_SCOPE], true) || $scope['kind'] !== 'identify' && $scope['prefix'] !== appdataPrefix($clientHost);
 }
 
 /** The public URL of a stored file (PUPS "Public URLs"). */

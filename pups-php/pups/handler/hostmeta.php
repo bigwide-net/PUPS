@@ -14,6 +14,11 @@ namespace Pups;
 const MAX_LINKS = 1000;
 const MAX_APPDATA_LINKS = 10;
 const MAX_TITLES = 20;
+/** At most this many named links of the profile. */
+const MAX_PROFILE_LINKS = 50;
+/** The named links of the profile (Site Profiles "Links"): the only links apps may point to other sites. */
+const WEB_LINK_REL = 'https://bigwide.net/ns/web-link';
+const PROFILE_LINK_REL = 'https://bigwide.net/ns/profile-link';
 /** host-meta.json may be edited by hand; larger files are neither read nor changed. */
 const MAX_HOST_META_BYTES = 1024 * 1024;
 
@@ -400,6 +405,71 @@ function removeLink(object $doc, array $body, array $grant): bool
     return count($doc->links ?? []) !== $before;
 }
 
+function isProfileLink(mixed $l): bool
+{
+    return is_object($l) && in_array($l->rel ?? null, [WEB_LINK_REL, PROFILE_LINK_REL], true);
+}
+
+/**
+ * Replaces the named links of the profile (PUPS "Profile links"), web links and profile links in one list, whoever added
+ * them. The only links that may lead to other sites: no other rel is accepted, and no other link touched. `previous` are
+ * the hrefs the app has read; if they are others by now, nothing changes. A link that stays keeps its other members.
+ */
+function setProfileLinks(object $doc, array $body, array $grant): bool
+{
+    if (!in_array(PROFILE_LINKS_SCOPE, explode(' ', $grant['scope']), true))
+        throw new HttpError(403, 'insufficient_scope', 'The grant has no ' . PROFILE_LINKS_SCOPE . ' scope');
+    $wanted = $body['links'] ?? null;
+    $previous = $body['previous'] ?? null;
+    if (!is_array($wanted) || !array_is_list($wanted) || !is_array($previous) || !array_is_list($previous))
+        throw new HttpError(400, 'invalid_request', 'links and previous must be arrays');
+    if (count($wanted) > MAX_PROFILE_LINKS)
+        throw new HttpError(413, 'limit_reached', 'At most ' . MAX_PROFILE_LINKS . ' links');
+    $links = $doc->links ?? [];
+    $current = array_values(array_filter($links, isProfileLink(...)));
+    $next = [];
+    foreach ($wanted as $w) {
+        if (!is_array($w) || ($w && array_is_list($w)))
+            throw new HttpError(400, 'invalid_request', 'links must be an array of objects');
+        $rel = $w['rel'] ?? null;
+        if (!in_array($rel, [WEB_LINK_REL, PROFILE_LINK_REL], true))
+            throw new HttpError(403, 'rel_not_allowed', 'set-links takes only the rels ' . WEB_LINK_REL . ' and ' . PROFILE_LINK_REL);
+        if (array_diff(array_keys($w), ['rel', 'href', 'titles']))
+            throw new HttpError(400, 'invalid_request', 'A link may only have rel, href and titles');
+        // Refuses a user name and password too.
+        $href = canonicalHref($w['href'] ?? null);
+        if ($rel === PROFILE_LINK_REL && !preg_match('#^https://([a-z0-9-]+\.)+[a-z][a-z0-9-]*/$#D', $href))
+            throw new HttpError(400, 'invalid_request', 'The href of a profile link must be https://<domain>/');
+        if (isset($next["$rel $href"]))
+            throw new HttpError(400, 'invalid_request', 'Each link may be listed only once');
+        $link = (object) array_filter(['rel' => $rel, 'href' => $href, 'titles' => linkTitles($w['titles'] ?? null)], fn($v) => $v !== null);
+        foreach ($current as $l)
+            if ($l->rel === $rel && in_array($l->href ?? null, [$w['href'], $href], true)) {
+                foreach ($l as $k => $v)
+                    if (!in_array($k, ['rel', 'href', 'titles'], true))
+                        $link->{$k} = $v;
+                break;
+            }
+        $next["$rel $href"] = $link;
+    }
+    $next = array_values($next);
+    if ($previous !== array_map(fn($l) => $l->href ?? null, $current))
+        throw new HttpError(409, 'conflict', 'previous must list the hrefs of the current links in their order; reread host-meta.json');
+    if (json_encode($next) === json_encode($current))
+        return false;
+    if (count($links) - count($current) + count($next) > MAX_LINKS)
+        throw new HttpError(413, 'limit_reached', 'host-meta.json has ' . MAX_LINKS . ' links already');
+    // At the place of the first one, so that all others keep their order.
+    $out = [];
+    foreach ($links as $l)
+        if (!isProfileLink($l))
+            $out[] = $l;
+        elseif ($l === $current[0])
+            array_push($out, ...$next);
+    $doc->links = $current ? $out : [...$out, ...$next];
+    return true;
+}
+
 /**
  * The granted well-known paths that declare the `property` of a request; without one, the request is refused.
  * @return array{string, array<array>}
@@ -517,7 +587,10 @@ function hostMetaEndpoint(Request $req, Ctx $ctx): Response
         case 'order':
             modifyHostMeta($ctx, fn($doc) => orderLinks($doc, $body, $grant, $ctx->config));
             return new Response(204);
+        case 'set-links':
+            modifyHostMeta($ctx, fn($doc) => setProfileLinks($doc, $body, $grant));
+            return new Response(204);
         default:
-            throw new HttpError(400, 'invalid_request', 'action must be add, remove, set-property, remove-property or order');
+            throw new HttpError(400, 'invalid_request', 'action must be add, remove, set-property, remove-property, order or set-links');
     }
 }

@@ -220,11 +220,16 @@ function homepageRoute(Request $req, string $rel, Ctx $ctx): ?Response
  * webpup's index.html, with a link to the Markdown file that the URL shows, if any:
  * <link rel="alternate" type="text/markdown" href="…">. Markdown browsers like bonBon
  * (github.com/scripting/bonBon), which don't run webpup's script, show that file instead.
+ * The script and the styles get a version (?v=…), which changes with the file: Apache serves them, and hosts like
+ * Hostinger let browsers and their CDN keep them for a week, so an update would show old files, or a mix.
  */
 function webpupIndex(Request $req, string $rel, Ctx $ctx): Response
 {
     $c = $ctx->config;
     $html = file_get_contents("$c->siteDir/index.html");
+    foreach (['/webpups.js', '/webpup.css', '/theme.css'] as $f)
+        if (is_file($c->siteDir . $f))
+            $html = str_replace("=\"$f\"", "=\"$f?v=" . dechex(filemtime($c->siteDir . $f)) . '-' . dechex(filesize($c->siteDir . $f)) . '"', $html);
     $twin = markdownTwin($req, $rel, $ctx);
     if ($twin !== null)
         $html = preg_replace('#</head>#i', '<link rel="alternate" type="text/markdown" href="' . h($twin) . "\">\n</head>", $html, 1);

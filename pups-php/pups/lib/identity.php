@@ -13,6 +13,8 @@ namespace Pups;
  */
 
 const IDENTITY_SCOPE = 'identity-tokens';
+/** The scope for the action `set-links` of the host-meta endpoint (PUPS "Profile links"). */
+const PROFILE_LINKS_SCOPE = 'profile-links';
 const TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
 const ACCESS_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token';
 const JWT_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:jwt';

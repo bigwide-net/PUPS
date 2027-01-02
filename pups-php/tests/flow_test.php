@@ -602,6 +602,53 @@ test('host-meta.json: removes only bigwide.net properties of granted well-known 
     eq($now(), null, 'no empty properties');
 });
 
+test('host-meta.json: set-links replaces the web and profile links, the only ones that may lead elsewhere', function () {
+    $ns = 'https://bigwide.net/ns/';
+    [$web, $profile, $feed] = ["{$ns}web-link", "{$ns}profile-link", "{$ns}feed"];
+    $t = new T();
+    ok(in_array('profile-links', $t->get('/personal-storage.json')->json()['scopes_supported'], true), 'announced as a scope');
+    $write = fn($links) => $t->ctx->files->write('/.well-known/host-meta.json', json_encode(['links' => $links]));
+    $links = fn() => $t->get('/.well-known/host-meta.json')->json()['links'];
+    $app = $t->registerClient('app.example');
+    $page = $t->get(T::authorizeUrl($app, 'identify profile-links', T::pkce()['challenge']))->text;
+    contains($page, '<input type="checkbox" name="scope" value="profile-links" checked>');
+    $tok = $t->connect($app, 'identify profile-links')['access_token'];
+    $other = $t->connect($app, 'write:/.well-known/about.md write:/feed.json')['access_token'];
+    $set = fn($links, $previous, $with = null) => $t->hostMeta($with ?? $tok, ['action' => 'set-links', 'links' => $links, 'previous' => $previous])->status;
+
+    $me = ['rel' => 'me', 'href' => 'https://a.example/'];
+    $main = ['rel' => $feed, 'href' => ORIGIN . '/feed.json'];
+    $shop = ['rel' => $web, 'href' => 'https://shop.example/a', 'titles' => ['default' => 'Shop'], 'type' => 'text/html', 'properties' => ['x' => 'y']];
+    $write([$me, $shop, $main, ['rel' => $profile, 'href' => 'https://old.example/']]);
+    $wanted = [['rel' => $profile, 'href' => 'https://New.example', 'titles' => ['default' => 'Editor at']], ['rel' => $web, 'href' => $shop['href'], 'titles' => ['default' => 'My shop']]];
+    eq($set($wanted, [$shop['href'], 'https://old.example/']), 204);
+    eq($links(), [$me, ['rel' => $profile, 'href' => 'https://new.example/', 'titles' => ['default' => 'Editor at']], [...$shop, 'titles' => ['default' => 'My shop']], $main]);
+    eq($set([], [$shop['href'], 'https://new.example/']), 409, 'out of date');
+    eq($set([], ['https://new.example/', $shop['href']]), 204);
+    eq($links(), [$me, $main]);
+
+    $write([]);
+    $href = 'https://elsewhere.example/';
+    foreach ([$feed, "{$ns}pages", "{$ns}identity-keys", "{$ns}personal-storage", "{$ns}former-profile", "{$ns}backup", "{$ns}mention", 'me', null] as $rel)
+        eq($set([['rel' => $rel, 'href' => $href]], []), 403, (string) $rel);
+    foreach ([['rel' => $web, 'href' => 'javascript:alert(1)'], ['rel' => $web, 'href' => 'https://u:p@x.example/'], ['rel' => $web], ['rel' => $web, 'href' => $href, 'properties' => ['a' => 'b']],
+        ['rel' => $web, 'href' => $href, 'titles' => ['default' => "a\nb"]], ['rel' => $profile, 'href' => 'http://x.example/'], ['rel' => $profile, 'href' => 'https://x.example/a'],
+        ['rel' => $profile, 'href' => 'https://x.example:8443/'], ['rel' => $profile, 'href' => 'https://127.0.0.1/'], null, 'x'] as $link)
+        eq($set([$link], []), 400, json_encode($link));
+    eq($set([['rel' => $web, 'href' => $href], ['rel' => $web, 'href' => $href]], []), 400, 'twice');
+    eq($set([['rel' => $web, 'href' => $href]], null), 400);
+    eq($set(array_map(fn($i) => ['rel' => $web, 'href' => $href . $i], range(0, 50)), []), 413);
+
+    eq($set([['rel' => $web, 'href' => $href]], [], $other), 403, 'needs its scope');
+    // External targets stay refused everywhere else, with either grant.
+    foreach ([$tok, $other] as $x) {
+        foreach ([$web, $profile, $feed] as $rel)
+            eq($t->hostMeta($x, ['action' => 'add', 'rel' => $rel, 'href' => $href])->status, 403, $rel);
+        eq($t->hostMeta($x, ['action' => 'set-property', 'property' => "{$ns}avatar", 'value' => $href])->status, 403);
+    }
+    eq($links(), []);
+});
+
 test('host-meta.json: publishes pages with titles, hidden flags and a footer, and orders them', function () {
     $t = new T();
     $pages = 'https://bigwide.net/ns/pages';

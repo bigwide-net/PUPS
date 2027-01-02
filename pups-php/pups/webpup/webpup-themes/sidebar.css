@@ -78,6 +78,9 @@
   .wp-actions {
     margin-top: 4px;
   }
+  .wp-header-brief .wp-id {
+    margin-top: 0;
+  }
   .wp-name {
     font-size: 28px;
   }

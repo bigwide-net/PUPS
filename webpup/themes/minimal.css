@@ -22,6 +22,7 @@
 .wp-avatar { width: 72px; height: 72px; border: 0; }
 .wp-actions { margin-top: 0; }
 .wp-id { padding: 20px 0 8px; }
+.wp-header-brief .wp-id { margin-top: 0; }
 .wp-name { font-size: 26px; font-weight: 600; }
 .wp-summary { font-size: 17px; }
 .wp-tabs { padding: 0; gap: 20px; border-bottom: 1px solid var(--wp-line); }

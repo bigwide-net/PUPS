@@ -42,7 +42,7 @@ export function consentPage(o: ConsentOptions): Response {
   // After that, the name alone.
   const appName = name ? `<strong><bdi>${h(name)}</bdi></strong>` : host
   // A request with only read scopes doesn't write anything.
-  const verb = t(scopes.some(x => x.kind == 'write') ? 'consent.verbWrite' : 'consent.verbAccess')
+  const verb = t(scopes.some(x => x.kind == 'write' || x.kind == 'profile-links') ? 'consent.verbWrite' : 'consent.verbAccess')
   const title = t(identifyOnly ? 'title.signIn' : 'title.allow', { app: o.clientHost, me: o.ownerHost, verb })
 
   const body = `<h1>${o.logo ? `<img src="${h(o.logo)}" alt="" width="32" height="32"> ` : ''}${h(o.clientHost)}</h1>

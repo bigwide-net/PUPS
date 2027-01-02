@@ -20,7 +20,7 @@ const PATH_GROUPS = ['appdata', 'feeds', 'profile', 'private'];
 
 /**
  * The consent screen's group of a scope (PUPS "Consent", Identity Tokens "Scope and consent"): identity, appdata,
- * feeds, profile, private or actAs.
+ * feeds, profile, private, links or actAs.
  */
 function scopeGroup(array $sc): string
 {
@@ -28,6 +28,8 @@ function scopeGroup(array $sc): string
         return 'identity';
     if ($sc['kind'] === IDENTITY_SCOPE)
         return 'actAs';
+    if ($sc['kind'] === PROFILE_LINKS_SCOPE)
+        return 'links';
     if (!$sc['wellKnown'])
         return 'appdata';
     if (isPrivate($sc['wellKnown']['path']))
@@ -88,6 +90,12 @@ function groupBody(array $scopes): string
         . ($props ? '<p>' . t('details.properties', ['list' => $list($props)]) . "</p>\n" : '');
 }
 
+/** What `profile-links` allows, the details of its group after the path groups. */
+function linksDetails(): string
+{
+    return details('<p>' . t('details.links') . "</p>\n");
+}
+
 /** The group of `identity-tokens`, after the path groups (Identity Tokens): its name, and what it means in its details. */
 function actAsText(): string
 {
@@ -100,8 +108,8 @@ function actAsDetails(): string
 }
 
 /**
- * The permissions of the consent screen, at most three: identity; one checkbox for every path scope ("Fully access"),
- * with the groups, paths, rels and properties in a collapsed details element; acting as the owner on other sites.
+ * The permissions of the consent screen, at most four: identity; one checkbox for every path scope ("Fully access"),
+ * with the groups, paths, rels and properties in a collapsed details element; the profile's links; acting as the owner on other sites.
  */
 function permissionGroups(array $scopes, Config $c): string
 {
@@ -114,6 +122,9 @@ function permissionGroups(array $scopes, Config $c): string
         $out .= "\n<div>\n" . '<label><input type="checkbox" name="scope" value="' . h(implode(' ', array_merge(...array_map(fn($g) => array_keys($groups[$g]), $paths))))
             . '" checked> <span>' . t('group.fullAccess') . "</span></label>\n"
             . details(implode('', array_map(fn($g) => '<p><strong>' . groupText($g, $groups[$g]) . "</strong></p>\n" . groupBody($groups[$g]), $paths))) . "\n</div>";
+    if (isset($groups['links']))
+        $out .= "\n<div>\n" . '<label><input type="checkbox" name="scope" value="' . PROFILE_LINKS_SCOPE . '" checked> <span>' . t('group.links') . "</span></label>\n"
+            . linksDetails() . "\n</div>";
     if (isset($groups['actAs']))
         $out .= "\n<div>\n" . '<label><input type="checkbox" name="scope" value="' . IDENTITY_SCOPE . '" checked> <span>' . actAsText() . "</span></label>\n"
             . actAsDetails() . "\n</div>";
@@ -136,6 +147,8 @@ function permissionList(string $scope, string $clientHost, Config $c): string
     foreach (PATH_GROUPS as $group)
         if (isset($groups[$group]))
             $items[] = '<li>' . groupText($group, $groups[$group]) . "\n" . groupDetails($groups[$group]) . '</li>';
+    if (isset($groups['links']))
+        $items[] = '<li>' . t('group.links') . "\n" . linksDetails() . '</li>';
     if (isset($groups['actAs']))
         $items[] = '<li>' . actAsText() . "\n" . actAsDetails() . '</li>';
     return "<ul>\n" . implode("\n", [...$items, ...$unknown]) . "\n</ul>";
@@ -156,7 +169,7 @@ function consentPage(array $ar, array $scopes, Ctx $ctx, ?string $error = null, 
     $appName = $name ? '<strong><bdi>' . h($name) . '</bdi></strong>' : $host;
     $me = '<strong>' . h($c->host) . '</strong>';
     // A request with only read scopes doesn't write anything.
-    $verb = t(array_filter($scopes, fn($s) => $s['kind'] === 'write') ? 'consent.verbWrite' : 'consent.verbAccess');
+    $verb = t(array_filter($scopes, fn($s) => in_array($s['kind'], ['write', PROFILE_LINKS_SCOPE], true)) ? 'consent.verbWrite' : 'consent.verbAccess');
     $title = t($identifyOnly ? 'title.signIn' : 'title.allow', ['app' => $ar['clientHost'], 'me' => $c->host, 'verb' => $verb]);
     $loopback = loopbackWithoutPort($ar['redirectUri']);
     $redirectOrigin = preg_match('#^[a-z]+://[^/?\#]+#', $ar['redirectUri'], $m) ? $m[0] : '';
@@ -217,7 +230,7 @@ function authorize(Request $req, Ctx $ctx): Response
         return $fail('invalid_request', 'Invalid code_challenge');
     $scopes = parseScopes($scope ?? '', $client['clientHost'], $c);
     if (!$scopes)
-        return $fail('invalid_scope', "Only identify, the app's own directory, declared well-known paths and read scopes for declared private paths can be requested");
+        return $fail('invalid_scope', "Only identify, profile-links, the app's own directory, declared well-known paths and read scopes for declared private paths can be requested");
 
     Log::event('authorize.request', ['clientId' => $clientId, 'clientHost' => $client['clientHost'], 'clientName' => $client['name'],
         'redirectUri' => $redirectUri, 'scope' => $scope, 'state' => $state]);

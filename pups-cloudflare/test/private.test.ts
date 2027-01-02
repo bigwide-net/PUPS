@@ -154,7 +154,7 @@ describe('private well-known paths', () => {
     expect(c.well_known_paths.slice(2)).toEqual([
       { path: INBOX }, { path: '/pups/private/settings.json' }, { path: '/pups/private/inbox.json' }, { path: '/pups/private/mention-senders.json' },
     ])
-    expect(c.scopes_supported).toEqual(['identify', 'write:/appdata/', 'identity-tokens'])
+    expect(c.scopes_supported).toEqual(['identify', 'write:/appdata/', 'profile-links', 'identity-tokens'])
     const m = await (await call('/.well-known/oauth-authorization-server')).json() as any
     expect(m.scopes_supported).toContain(`read:${INBOX}`)
     expect(m.scopes_supported).not.toContain('read:/pups/images/')

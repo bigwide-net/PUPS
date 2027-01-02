@@ -16,6 +16,9 @@ const MAX_SCOPES = 20
 // IDENTITY_SCOPE lets an app ask for identity tokens (Identity Tokens, identity.go).
 const IDENTITY_SCOPE = "identity-tokens"
 
+// PROFILE_LINKS_SCOPE lets an app use the action `set-links` of the host-meta endpoint (PUPS "Profile links").
+const PROFILE_LINKS_SCOPE = "profile-links"
+
 func isDeclaredWellKnownFile(path string, c *Config) bool {
 	if !strings.HasPrefix(path, "/.well-known/") {
 		return false
@@ -126,7 +129,7 @@ func isPrivate(path string) bool {
 	return privateRe.MatchString(path)
 }
 
-// Scope is a parsed scope: Kind "identify", IDENTITY_SCOPE, "write" or "read"; the last two with a Prefix and the
+// Scope is a parsed scope: Kind "identify", PROFILE_LINKS_SCOPE, IDENTITY_SCOPE, "write" or "read"; the last two with a Prefix and the
 // declared well-known path it is in (nil for the app's own directory).
 type Scope struct {
 	Kind      string
@@ -135,11 +138,14 @@ type Scope struct {
 }
 
 // parseScope parses one scope string for a client (PUPS "Scopes"). Nil if the scope is invalid: only `identify`,
-// `identity-tokens` (Identity Tokens, if the server issues them), the app's own directory, declared well-known paths
+// `profile-links`, `identity-tokens` (Identity Tokens, if the server issues them), the app's own directory, declared well-known paths
 // and, for reading, declared paths in /pups/private/ exist.
 func parseScope(scope, clientHost string, c *Config) *Scope {
 	if scope == "identify" {
 		return &Scope{Kind: "identify"}
+	}
+	if scope == PROFILE_LINKS_SCOPE {
+		return &Scope{Kind: PROFILE_LINKS_SCOPE}
 	}
 	if scope == IDENTITY_SCOPE {
 		if c.IdentityTokens {
@@ -240,7 +246,7 @@ func readPrefixes(scope string) []string {
 // needsStepUp: does a scope need step-up confirmation? Everything but `identify` and the app's own directory does,
 // `identity-tokens` too.
 func needsStepUp(scope *Scope, clientHost string) bool {
-	return scope.Kind == IDENTITY_SCOPE || scope.Kind != "identify" && scope.Prefix != appdataPrefix(clientHost)
+	return scope.Kind == IDENTITY_SCOPE || scope.Kind == PROFILE_LINKS_SCOPE || scope.Kind != "identify" && scope.Prefix != appdataPrefix(clientHost)
 }
 
 // publicUrl is the public URL of a stored file (PUPS "Public URLs").

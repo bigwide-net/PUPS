@@ -56,6 +56,15 @@ test('homepage: install webpup with a theme and the theme browser, change it, re
     contains($home->text, \Pups\WEBPUP_GENERATOR);
     eq($t->get('/p/feed/photos/archive/3')->text, $home->text, 'pretty URLs serve index.html');
     eq($t->get('/index.html')->text, $home->text);
+    // The script and the styles have a version that changes with the file, so that no cache shows old ones.
+    foreach (['webpups.js', 'webpup.css', 'theme.css'] as $f)
+        ok(preg_match('#="/' . preg_quote($f) . '\?v=[0-9a-f]+-[0-9a-f]+"#', $home->text) === 1, "$f has a version");
+    touch("$site/webpup.css", 1);
+    clearstatcache();
+    contains($t->get('/')->text, '"/webpup.css?v=1-');
+    touch("$site/webpup.css");
+    clearstatcache();
+    $home = $t->get('/');
     eq($t->get('/webpups.js')->header('content-type'), 'text/javascript; charset=utf-8');
     eq($t->get('/webpup-themes/paper.css')->status, 200);
     eq($t->get('/webpup-config.json')->json(), ['theme-selector' => true, 'pups-badge' => true, 'settings-url' => '/pups/homepage', 'owner-link' => '/pups/']);

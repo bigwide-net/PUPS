@@ -5,7 +5,8 @@ A single-page website for a domain with a [Personal Upload Server](https://githu
 in the visitor's browser, without any server code:
 
 - the profile header: banner, avatar, name, summary (from `host-meta.json`), a reader-independent
-  **Follow** button and an email button (from `contact.vcf`);
+  **Follow** button and an email button (from `contact.vcf`). A post's own page shows a
+  smaller name next to the avatar, without the summary and the links;
 - **Posts**: every post of `/feed.json`, rendered like Downread's reader (images, audio and video,
   embeds), with archive pages for feeds that have archives ([PUPS Feeds](https://github.com/bigwide-net/RFCs/blob/main/PUPS/PUPS-Feeds.md));
 - **comments** on posts that have a comment feed ([JSON Feed Source](https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Source.md)

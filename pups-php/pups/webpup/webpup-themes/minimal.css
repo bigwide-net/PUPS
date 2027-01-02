@@ -59,6 +59,9 @@
 .wp-id {
   padding: 20px 0 8px;
 }
+.wp-header-brief .wp-id {
+  margin-top: 0;
+}
 .wp-name {
   font-size: 26px;
   font-weight: 600;

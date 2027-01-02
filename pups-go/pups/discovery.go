@@ -42,10 +42,10 @@ func iniBytes(v string) int64 {
 	return n
 }
 
-// scopesSupported are the scopes every installation has: identify, the app's own directory and, if the server
+// scopesSupported are the scopes every installation has: identify, the app's own directory, PROFILE_LINKS_SCOPE and, if the server
 // issues identity tokens, IDENTITY_SCOPE.
 func scopesSupported(c *Config) []any {
-	scopes := []any{"identify", "write:/appdata/"}
+	scopes := []any{"identify", "write:/appdata/", PROFILE_LINKS_SCOPE}
 	if c.IdentityTokens {
 		scopes = append(scopes, IDENTITY_SCOPE)
 	}
